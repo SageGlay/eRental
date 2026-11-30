@@ -10,6 +10,8 @@ import SecureDispute from './SecureDispute.jsx'
 import SecureTransactionAudit from './SecureTransactionAudit.jsx'
 import {downloadContract} from '../lib/secureContractDownload.js'
 import {paymentTiming} from '../lib/secureDispute.js'
+import {receiptRecords,receiptText} from '../lib/secureReceipts.js'
+import {downloadText} from '../lib/secureDashboard.js'
 import {checkoutState} from '../lib/secureCheckout.js'
 import '../styles/availability-calendar.css'
 const money=c=>formatPrice(c/100)
@@ -35,8 +37,9 @@ export default function SecureRentalContract({booking,owner}){
    const summary=a.data?secureContractSummary(a.data,o.data):null
    for(const row of o.data||[])checkoutState(row,Boolean(fundingRows(row.secure_funding_events)?.length))
    const release=terminalTotals(o.data||[],t.data?.outcome||null)
+   const receipts=a.data?receiptRecords(a.data,o.data||[],t.data):[]
    if(q.data?.balanced!==true||!['funded','released','refunded','deducted','held'].every(k=>q.data[k+'_centavos']===release[k]))throw Error('Reconciliation required.')
-   if(active.current===c)setState({agreement:a.data,obligations:o.data||[],summary,release,settlement:t.data,cancelling:Boolean(x.data),disputed:Boolean(d.data)})
+   if(active.current===c)setState({agreement:a.data,obligations:o.data||[],summary,release,receipts,settlement:t.data,cancelling:Boolean(x.data),disputed:Boolean(d.data)})
   }catch{if(active.current===c){setState({failed:true});setError('Secure rental records could not be checked. Financial records may require reconciliation. You can still open a dispute below.')}}
   finally{clearTimeout(timer);if(active.current===c)active.current=null}
  },[id])
@@ -93,6 +96,7 @@ export default function SecureRentalContract({booking,owner}){
    <p>Owner: {a.owner_accepted_at?'Accepted':'Awaiting acceptance'} · Renter: {a.renter_accepted_at?'Accepted':'Awaiting acceptance'}</p>
    {booking.status==='accepted'&&!state.settlement&&!state.cancelling&&!(owner?a.owner_accepted_at:a.renter_accepted_at)&&<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setDecision({kind:'accept',id:a.id})}>Accept this agreement</button>}
    {s.mutual&&<button type="button" className="btn btn-ghost" onClick={()=>{try{downloadContract(a,state.obligations)}catch(e){setError(e.message)}}}>Download accepted contract (printable HTML)</button>}
+   {s.mutual&&<section aria-label="Simulated transaction receipts"><h3>Payment, release and refund records</h3><p>Each confirmed ledger event has its own stable simulated reference, not a tax invoice.</p>{state.receipts.length===0?<p>No confirmed financial events.</p>:<ul>{state.receipts.map(r=><li key={r.reference}><strong>{r.type} · {money(r.amount_centavos)}</strong><p style={{overflowWrap:'anywhere'}}>{r.reference}</p><button type="button" className="btn btn-ghost" onClick={()=>{try{downloadText(receiptText(r),r.reference+'.txt')}catch(e){setError(e.message)}}}>Download simulated record</button></li>)}</ul>}</section>}
    {state.disputed&&<p role="status">Dispute active. New checkout requests and releases remain blocked.</p>}
    {s.mutual&&<p>{s.readyForHandoverReview?'Initial funding confirmed. Review the handover and release records below.':'Contract accepted. Start a test checkout for the required obligations. Funding depends on a trusted test callback.'}</p>}
   </>:<><p>No secure contract published yet.</p>{owner&&booking.status==='accepted'&&!state.settlement&&!state.cancelling&&!state.disputed&&<form onSubmit={publish}>
