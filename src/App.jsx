@@ -14,6 +14,8 @@ const ListingDetail = lazy(() => import('./pages/ListingDetail.jsx'))
 const ConversationPage = lazy(() => import('./pages/ConversationPage.jsx'))
 const MessagesPage = lazy(() => import('./pages/MessagesPage.jsx'))
 const AdminPage = lazy(() => import('./pages/AdminPage.jsx'))
+const AdminWorkspacePage = lazy(() => import('./pages/AdminWorkspacePage.jsx'))
+const MyUserReportsPage = lazy(() => import('./pages/MyUserReportsPage.jsx'))
 const AdminHandoverPage = lazy(() => import('./pages/AdminHandoverPage.jsx'))
 const AdminSettlementPage = lazy(() => import('./pages/AdminSettlementPage.jsx'))
 const AdminSecureDisputesPage = lazy(() => import('./pages/AdminSecureDisputesPage.jsx'))
@@ -70,6 +72,8 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Home />} />
+        <Route path="admin/workspace" element={<RequireAdmin><AdminWorkspacePage /></RequireAdmin>} />
+        <Route path="my-user-reports" element={<RequireAuth><MyUserReportsPage /></RequireAuth>} />
         <Route path="dashboard" element={<RequireAuth><UserDashboardPage /></RequireAuth>} />
         <Route path="dashboard/analytics" element={<RequireAuth><OwnerAnalyticsPage /></RequireAuth>} />
         <Route path="rentals/:id" element={<RequireAuth><RentalRecordPage /></RequireAuth>} />
