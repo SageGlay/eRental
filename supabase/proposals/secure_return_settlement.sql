@@ -23,7 +23,12 @@ CREATE TABLE public.secure_cancellation_requests (
  requested_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
  reason text NOT NULL CHECK(char_length(reason) BETWEEN 1 AND 1000),
  requested_at timestamptz NOT NULL DEFAULT clock_timestamp(),
- confirmed_at timestamptz
+ confirmed_at timestamptz,
+ confirmed_by uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
+ confirmation_note text CHECK(char_length(confirmation_note) BETWEEN 1 AND 1000),
+ CHECK((confirmed_at IS NULL)=(confirmed_by IS NULL)),
+ CHECK((confirmed_at IS NULL)=(confirmation_note IS NULL)),
+ CHECK(confirmed_by IS NULL OR confirmed_by<>requested_by)
 );
 CREATE TABLE public.secure_transaction_settlements (
  booking_id uuid PRIMARY KEY REFERENCES public.bookings(id) ON DELETE RESTRICT,
@@ -173,8 +178,8 @@ BEGIN
  OR EXISTS(SELECT FROM public.secure_handover_evidence WHERE booking_id=b.id) THEN RAISE EXCEPTION 'Pre-handover cancellation unavailable.'; END IF;
  SELECT * INTO x FROM public.secure_cancellation_requests WHERE booking_id=b.id;
  IF FOUND THEN
-  IF x.requested_by=actor THEN RETURN; END IF;
-  UPDATE public.secure_cancellation_requests SET confirmed_at=coalesce(confirmed_at,clock_timestamp()) WHERE booking_id=b.id;
+  IF x.requested_by=actor OR x.confirmed_at IS NOT NULL THEN RETURN; END IF;
+  UPDATE public.secure_cancellation_requests SET confirmed_at=clock_timestamp(),confirmed_by=actor,confirmation_note=note WHERE booking_id=b.id;
  ELSE INSERT INTO public.secure_cancellation_requests(booking_id,requested_by,reason) VALUES(b.id,actor,note); END IF;
  -- Block new release/checkout activity as soon as cancellation requested.
  INSERT INTO public.secure_release_holds(booking_id,requested_by,reason) VALUES(b.id,actor,note) ON CONFLICT(booking_id) DO NOTHING;
@@ -204,7 +209,7 @@ BEGIN
  OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='succeeded' AND NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id AND f.sandbox_reference=t.id))
  THEN RAISE EXCEPTION 'Payment records require reconciliation.'; END IF;
  IF p_outcome='cancelled' THEN
-  IF p_deduction<>0 OR NOT EXISTS(SELECT FROM public.secure_cancellation_requests WHERE booking_id=b.id AND confirmed_at IS NOT NULL)
+  IF p_deduction<>0 OR NOT EXISTS(SELECT FROM public.secure_cancellation_requests WHERE booking_id=b.id AND confirmed_at IS NOT NULL AND requested_by IN(b.owner_id,b.renter_id) AND confirmed_by IN(b.owner_id,b.renter_id) AND confirmed_by<>requested_by)
   OR EXISTS(SELECT FROM public.secure_handover_evidence WHERE booking_id=b.id)
   OR EXISTS(SELECT FROM public.secure_payment_obligations o JOIN public.secure_rental_releases l ON l.obligation_id=o.id WHERE o.booking_id=b.id)
   THEN RAISE EXCEPTION 'Mutual no-handover cancellation required.'; END IF;
