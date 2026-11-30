@@ -89,6 +89,7 @@ export default function SecureHandover({booking,owner,ready}){
      <div className="field"><label htmlFor="handover-code">Renter's single-use code</label><input id="handover-code" autoComplete="off" value={code} maxLength={36} required disabled={busy} onChange={e=>setCode(e.target.value)}/></div>
      <button className="btn btn-primary" type="submit" disabled={busy}>Confirm item transfer</button></form>)}
     {!owner&&issued&&!row.owner_confirmed_at&&<div className="booking-card__note"><p>Code valid for ten minutes from issuance. Replacing it invalidates the previous code.</p><p style={{overflowWrap:'anywhere'}}><strong>{issued}</strong></p><button className="btn btn-ghost" type="button" onClick={()=>setIssued(null)}>Hide code</button></div>}
+    {row.review_status==='approved'&&<p>Review reason: {(Array.isArray(row.secure_handover_decisions)?row.secure_handover_decisions[0]:row.secure_handover_decisions)?.reason||'Unavailable'}</p>}
     {row.owner_confirmed_at&&<p>{row.review_status==='approved'?'Handover approved; first rental payment recorded as released in simulation.':'Evidence is queued for admin review. Rental funds remain held.'}</p>}
    </>:owner&&ready&&booking.status==='accepted'?<form onSubmit={prepare}>
     <fieldset disabled={busy}><legend>Record item handover</legend><div className="field"><label htmlFor="handover-photo">Item photograph (JPEG)</label><input id="handover-photo" type="file" accept="image/jpeg" required onChange={e=>setFile(e.target.files?.[0]||null)}/></div>
