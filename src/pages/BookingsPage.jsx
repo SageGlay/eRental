@@ -721,6 +721,7 @@ export default function BookingsPage() {
     <section className="container page bookings-page">
       <PageHeading title="Bookings">
         <p>Manage the rentals you request and the items you rent out.</p>
+        <Link to="/payments" className="btn btn-ghost">Payment schedule and history</Link>
       </PageHeading>
       <div className="bookings-workspace">
         <div className="bookings-navigation">
