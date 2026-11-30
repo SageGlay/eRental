@@ -10,6 +10,7 @@ import LoadError from '../components/LoadError.jsx'
 import Dialog from '../components/Dialog.jsx'
 import RentalPaymentProof from '../components/RentalPaymentProof.jsx'
 import DepositSettlement from '../components/DepositSettlement.jsx'
+import FinancialRecords from '../components/FinancialRecords.jsx'
 
 const BUCKET='rental-agreements'
 // Storage calls do not reliably support cancellation. Bound the UI wait;
@@ -154,6 +155,7 @@ function RentalRecord({id}) {
    </section>
    <RentalPaymentProof key={b.id} booking={b} owner={owner}/>
    <DepositSettlement key={'deposit-'+b.id} booking={b} owner={owner}/>
+   <FinancialRecords key={'receipts-'+b.id+'-'+user.id} bookingId={b.id}/>
    {confirm&&<Dialog title="Accept this agreement version?" busy={busy} onClose={()=>setConfirm(null)}>
     <p>Confirm that you reviewed the current terms and any attached PDF. This records your acknowledgment.</p>
     <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setConfirm(null)}>Go back</button>
