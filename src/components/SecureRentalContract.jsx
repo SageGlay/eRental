@@ -24,18 +24,20 @@ export default function SecureRentalContract({booking,owner}){
   const timer=setTimeout(()=>c.abort(),15000)
   setState(null)
   try{
-   const [a,o,t,x,d]=await Promise.all([
+   const [a,o,t,x,d,q]=await Promise.all([
     supabase.from('rental_agreements').select('id,booking_id,version,terms,secure_contract,owner_accepted_at,renter_accepted_at').eq('booking_id',id).abortSignal(c.signal).maybeSingle(),
     supabase.from('secure_payment_obligations').select('id,booking_id,agreement_id,kind,installment_no,amount_centavos,due_date,secure_funding_events(obligation_id,amount_centavos,funded_at),secure_checkout_attempts(id,status,amount_centavos,currency),secure_rental_releases(obligation_id,amount_centavos,released_at),secure_terminal_allocations(obligation_id,refund_centavos,deduction_centavos)').eq('booking_id',id).order('installment_no').abortSignal(c.signal),
     supabase.from('secure_transaction_settlements').select('outcome,reason,settled_at').eq('booking_id',id).maybeSingle().abortSignal(c.signal),
     supabase.from('secure_cancellation_requests').select('booking_id').eq('booking_id',id).maybeSingle().abortSignal(c.signal),
-    supabase.from('secure_dispute_cases').select('id').eq('booking_id',id).neq('status','resolved').maybeSingle().abortSignal(c.signal)])
-   if(a.error||o.error||t.error||x.error||d.error||(!a.data&&o.data?.length))throw Error('Unavailable')
+    supabase.from('secure_dispute_cases').select('id').eq('booking_id',id).neq('status','resolved').maybeSingle().abortSignal(c.signal),
+    supabase.rpc('secure_transaction_reconciliation',{p_booking:id}).abortSignal(c.signal)])
+   if(a.error||o.error||t.error||x.error||d.error||q.error||(!a.data&&o.data?.length))throw Error('Unavailable')
    const summary=a.data?secureContractSummary(a.data,o.data):null
    for(const row of o.data||[])checkoutState(row,Boolean(fundingRows(row.secure_funding_events)?.length))
    const release=terminalTotals(o.data||[],t.data?.outcome||null)
+   if(q.data?.balanced!==true||!['funded','released','refunded','deducted','held'].every(k=>q.data[k+'_centavos']===release[k]))throw Error('Reconciliation required.')
    if(active.current===c)setState({agreement:a.data,obligations:o.data||[],summary,release,settlement:t.data,cancelling:Boolean(x.data),disputed:Boolean(d.data)})
-  }catch{if(active.current===c){setState({failed:true});setError('Secure rental records could not be checked. No funding or handover is authorized.')}}
+  }catch{if(active.current===c){setState({failed:true});setError('Secure rental records could not be checked. Financial records may require reconciliation. You can still open a dispute below.')}}
   finally{clearTimeout(timer);if(active.current===c)active.current=null}
  },[id])
  useEffect(()=>{load();return()=>{active.current?.abort();active.current=null;write.current?.abort();write.current=null}},[load])
@@ -101,7 +103,7 @@ export default function SecureRentalContract({booking,owner}){
   </form>}</>}
   {state&&!state.failed&&<SecureHandover key={id} booking={{...booking,status:state.settlement?.outcome||booking.status}} owner={owner} ready={Boolean(s?.readyForHandoverReview)&&!state.cancelling&&!state.settlement}/>} 
   {state&&!state.failed&&<SecureReturnSettlement key={id+'-return'} booking={booking} owner={owner} settlement={state.settlement}/>}
-  {state&&!state.failed&&<><SecureDispute booking={booking} closed={Boolean(state.settlement)}/><SecureTransactionAudit bookingId={id}/></>}
+  <SecureDispute booking={booking} closed={Boolean(state?.settlement)}/><SecureTransactionAudit bookingId={id}/>
   {decision&&<Dialog title={decision.kind==='checkout'?'Start simulated online checkout?':decision.kind==='publish'?'Publish immutable agreement?':'Accept the digital agreement?'} busy={busy} onClose={()=>setDecision(null)}>
     <p>{decision.kind==='checkout'?'Request test funding for '+money(decision.amount)+'. No real money or payment credentials are collected. This request alone does not mark the obligation paid.':decision.kind==='publish'?'The payment schedule is calculated from the stored booking rate and dates. Both parties must accept the published terms.':'I have reviewed the rental terms, amount, payment schedule and required deposit. This records my electronic acknowledgment, not a certified digital signature.'}</p>
     <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>Confirm</button>
