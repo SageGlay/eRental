@@ -219,11 +219,11 @@ BEGIN
 END $$;
 CREATE TRIGGER secure_case_status_gate BEFORE UPDATE OF status ON public.bookings FOR EACH ROW EXECUTE FUNCTION erental_events.block_unsafe_secure_status();
 
-CREATE FUNCTION erental_events.block_case_release() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+CREATE FUNCTION erental_events.block_case_release() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  IF EXISTS(SELECT FROM public.secure_payment_obligations o JOIN public.secure_dispute_cases c ON c.booking_id=o.booking_id WHERE o.id=NEW.obligation_id AND c.status<>'resolved') THEN RAISE EXCEPTION 'Dispute under review.'; END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER secure_case_release_gate BEFORE INSERT ON public.secure_rental_releases FOR EACH ROW EXECUTE FUNCTION erental_events.block_case_release();
 REVOKE ALL ON FUNCTION erental_events.block_case_release() FROM PUBLIC,anon,authenticated,service_role;
 
