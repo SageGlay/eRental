@@ -377,6 +377,7 @@ function BookingCard({ b, role, onChange, onResult }) {
           </Link>
         )}
         <div className="booking__actions">
+          {["accepted","completed","cancelled"].includes(b.status) && <Link className="btn btn-ghost" to={`/rentals/${b.id}`}>Rental record</Link>}
           {!isOwner && b.listings?.id && (
             <button
               type="button"
