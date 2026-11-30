@@ -18,7 +18,7 @@ CREATE TABLE public.secure_release_holds (
  requested_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE TABLE public.secure_rental_releases (
- obligation_id uuid PRIMARY KEY REFERENCES public.secure_funding_events(obligation_id) ON DELETE RESTRICT,
+ obligation_id uuid PRIMARY KEY REFERENCES public.secure_funding_events(obligation_id) ON DELETE RESTRICT REFERENCES public.secure_payment_obligations(id) ON DELETE RESTRICT,
  evidence_id uuid NOT NULL REFERENCES public.secure_handover_decisions(evidence_id) ON DELETE RESTRICT,
  released_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
  amount_centavos bigint NOT NULL CHECK(amount_centavos BETWEEN 1 AND 999999999999),
@@ -140,7 +140,10 @@ BEGIN
  IF NOT FOUND OR NOT EXISTS(SELECT FROM public.secure_handover_decisions d WHERE d.evidence_id=h.id AND d.decision='approved')
  THEN RAISE EXCEPTION 'Approved handover required.'; END IF;
  SELECT * INTO r FROM public.secure_rental_releases WHERE obligation_id=o.id;
- IF FOUND THEN RETURN; END IF;
+ IF FOUND THEN
+  IF r.evidence_id=p_evidence AND r.released_by=actor AND r.reason=note THEN RETURN; END IF;
+  RAISE EXCEPTION 'Release already recorded.' USING ERRCODE='40001';
+ END IF;
  IF EXISTS(SELECT FROM public.secure_release_holds WHERE booking_id=b.id)
  OR o.due_date>(now() AT TIME ZONE 'Asia/Manila')::date
  OR EXISTS(SELECT FROM public.simulated_payments WHERE booking_id=b.id)
