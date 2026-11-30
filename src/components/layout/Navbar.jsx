@@ -48,6 +48,7 @@ function AccountActions({ mobile = false }) {
     )
   const items = (
     <>
+      <Link to="/dashboard"><Icon name="grid" />Dashboard</Link>
       <Link to="/profile">
         <Icon name="user" />
         My profile
