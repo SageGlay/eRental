@@ -36,6 +36,8 @@ export async function recordView(userId, listingId) {
     const { error } = await supabase.rpc('record_listing_view', { p_listing_id: listingId })
       .abortSignal(AbortSignal.timeout(15000))
     if (error) throw error
+    // Independent aggregate analytics; personalization remains functional if the proposal is not installed.
+    await supabase.rpc('record_analytics_view', { p_listing: listingId }).abortSignal(AbortSignal.timeout(5000)).catch(() => {})
   } else {
     saveGuestIds([listingId, ...guestIds().filter(id => id !== listingId)].slice(0, LIMIT))
   }
