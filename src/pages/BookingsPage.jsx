@@ -33,7 +33,7 @@ import Icon from '../components/Icon.jsx'
 import '../styles/bookings.css'
 
 const SELECT =
-  'id, status, start_date, end_date, message, owner_response, price, price_period, deposit, application_requirement_mask, application_answers, application_terms, rental_payment_instructions(booking_id), simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
+  'id, status, start_date, end_date, message, owner_response, price, price_period, deposit, application_requirement_mask, application_answers, application_terms, rental_payment_instructions(booking_id), rental_payment_obligations(id), simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
 const STATUSES = Object.keys(STATUS_LABELS)
 const CONFIRMATION = {
   accepted: {
@@ -160,6 +160,7 @@ function BookingCard({ b, role, onChange, onResult }) {
   const sum = (list) => list.reduce((total, p) => total + Number(p.amount), 0)
   const estimate = estimateAmounts(b)
   const proofMode = Array.isArray(b.rental_payment_instructions) ? b.rental_payment_instructions.length > 0 : Boolean(b.rental_payment_instructions)
+  const installmentMode = Array.isArray(b.rental_payment_obligations) && b.rental_payment_obligations.length > 0
   const canPay = !isOwner && b.status === 'accepted' && payments.length === 0 && !proofMode
   const actions = []
   if (b.status === 'pending') {
@@ -350,7 +351,7 @@ function BookingCard({ b, role, onChange, onResult }) {
         {proofMode && <p className="detail__meta">Payment uses owner-reviewed synthetic proof. <Link to={'/rentals/'+b.id}>Open payment record</Link>.</p>}
         <ScreeningSummary booking={b} />
         <ApplicationHistory bookingId={b.id} status={b.status} />
-        {['accepted','completed','cancelled'].includes(b.status) && <RentalFinancialSummary booking={b} />}
+        {['accepted','completed','cancelled'].includes(b.status) && (installmentMode ? <p className="detail__meta">Installment ledger active. <Link to={'/rentals/'+b.id}>View payment obligations and balance</Link>.</p> : <RentalFinancialSummary booking={b} />)}
         {isOwner && b.status === 'pending' && <ApplicantReputation key={b.id} bookingId={b.id} />}
         {isOwner && b.status === 'completed' && <RenterEvaluation key={b.id} bookingId={b.id} />}
         {b.status === 'completed' && review && (
