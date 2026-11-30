@@ -9,6 +9,8 @@ import PageHeading from '../components/PageHeading.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadError from '../components/LoadError.jsx'
 import EmptyState from '../components/EmptyState.jsx'
+import NotificationPreferences from '../components/NotificationPreferences.jsx'
+import '../styles/availability-calendar.css'
 import '../styles/inbox.css'
 import '../styles/notifications.css'
 
@@ -159,6 +161,7 @@ function NotificationCenter({ userId }) {
       }>
         {unreadCount !== null ? `${unreadCount} unread` : countError ? 'Unread count unavailable.' : 'Checking unread count…'}
       </PageHeading>
+      <NotificationPreferences key={userId} userId={userId} />
       <div className="inbox-layout">
         <aside className="inbox-mailboxes" aria-label="Notification filters">
           <div role="group" aria-label="Show notifications">
