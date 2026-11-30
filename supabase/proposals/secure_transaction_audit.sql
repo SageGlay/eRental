@@ -92,4 +92,43 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.secure_recovery_queue(integer),public.open_secure_admin_case(uuid,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.secure_recovery_queue(integer),public.open_secure_admin_case(uuid,uuid,text,text) TO authenticated;
+-- Participant/admin read-only reconciliation, including closed bookings.
+CREATE FUNCTION public.secure_transaction_reconciliation(p_booking uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $
+DECLARE b public.bookings; s public.secure_transaction_settlements; actor uuid:=auth.uid(); funded numeric; released numeric; refunded numeric; deducted numeric; issues text[]:=ARRAY[]::text[];
+BEGIN
+ SELECT * INTO b FROM public.bookings WHERE id=p_booking;
+ IF NOT FOUND OR actor IS NULL OR NOT b.secure_payment_required OR (actor NOT IN(b.owner_id,b.renter_id) AND NOT public.is_admin())
+ THEN RAISE EXCEPTION 'Reconciliation unavailable.' USING ERRCODE='42501'; END IF;
+ SELECT * INTO s FROM public.secure_transaction_settlements WHERE booking_id=b.id;
+ SELECT coalesce(sum(f.amount_centavos),0),coalesce(sum(l.amount_centavos),0),coalesce(sum(x.refund_centavos),0),coalesce(sum(x.deduction_centavos),0)
+ INTO funded,released,refunded,deducted
+ FROM public.secure_payment_obligations o
+ LEFT JOIN public.secure_funding_events f ON f.obligation_id=o.id
+ LEFT JOIN public.secure_rental_releases l ON l.obligation_id=o.id
+ LEFT JOIN public.secure_terminal_allocations x ON x.obligation_id=o.id
+ WHERE o.booking_id=b.id;
+ IF EXISTS(SELECT FROM public.simulated_payments WHERE booking_id=b.id) THEN issues:=array_append(issues,'legacy_payment_present'); END IF;
+ IF EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND NOT EXISTS(SELECT FROM public.rental_agreements a WHERE a.id=o.agreement_id AND a.booking_id=b.id AND a.secure_contract IS NOT NULL))
+ OR EXISTS(SELECT FROM public.rental_agreements a WHERE a.booking_id=b.id AND (a.secure_contract IS NULL OR a.secure_contract->>'booking_id' IS DISTINCT FROM b.id::text OR a.secure_contract->>'owner_id' IS DISTINCT FROM b.owner_id::text OR a.secure_contract->>'renter_id' IS DISTINCT FROM b.renter_id::text OR (a.secure_contract->>'rental_centavos')::bigint IS DISTINCT FROM (SELECT coalesce(sum(o.amount_centavos),0) FROM public.secure_payment_obligations o WHERE o.agreement_id=a.id AND o.booking_id=b.id AND o.kind='rental') OR (a.secure_contract->>'deposit_centavos')::bigint IS DISTINCT FROM (SELECT coalesce(sum(o.amount_centavos),0) FROM public.secure_payment_obligations o WHERE o.agreement_id=a.id AND o.booking_id=b.id AND o.kind='deposit') OR (a.secure_contract->>'installment_count')::integer IS DISTINCT FROM (SELECT count(*) FROM public.secure_payment_obligations o WHERE o.agreement_id=a.id AND o.booking_id=b.id AND o.kind='rental')))
+ THEN issues:=array_append(issues,'contract_obligation_mismatch'); END IF;
+ IF EXISTS(SELECT FROM public.secure_payment_obligations o JOIN public.secure_funding_events f ON f.obligation_id=o.id WHERE o.booking_id=b.id AND (f.amount_centavos<>o.amount_centavos OR NOT EXISTS(SELECT FROM public.secure_checkout_attempts t WHERE t.id=f.sandbox_reference AND t.obligation_id=o.id AND t.status='succeeded' AND t.amount_centavos=o.amount_centavos AND t.currency='PHP')))
+ OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND (t.amount_centavos<>o.amount_centavos OR (t.status='succeeded' AND NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id AND f.sandbox_reference=t.id)) OR (t.status IN('succeeded','failed') AND NOT EXISTS(SELECT FROM erental_events.sandbox_checkout_callbacks e WHERE e.attempt_id=t.id AND e.outcome=t.status AND e.amount_centavos=t.amount_centavos))))
+ THEN issues:=array_append(issues,'checkout_funding_mismatch'); END IF;
+ IF EXISTS(SELECT FROM public.secure_payment_obligations o JOIN public.secure_rental_releases l ON l.obligation_id=o.id WHERE o.booking_id=b.id AND (o.kind<>'rental' OR l.amount_centavos<>o.amount_centavos OR NOT EXISTS(SELECT FROM public.secure_handover_evidence h JOIN public.secure_handover_decisions d ON d.evidence_id=h.id WHERE h.id=l.evidence_id AND h.booking_id=b.id AND h.agreement_id=o.agreement_id AND h.review_status='approved' AND d.decision='approved')))
+ THEN issues:=array_append(issues,'invalid_release'); END IF;
+ IF EXISTS(SELECT FROM public.secure_terminal_allocations x JOIN public.secure_payment_obligations o ON o.id=x.obligation_id WHERE (x.booking_id=b.id OR o.booking_id=b.id) AND (x.booking_id<>o.booking_id OR x.refund_centavos+x.deduction_centavos<>o.amount_centavos OR EXISTS(SELECT FROM public.secure_rental_releases l WHERE l.obligation_id=o.id) OR (x.deduction_centavos>0 AND o.kind<>'deposit') OR (s.outcome='cancelled' AND x.deduction_centavos>0) OR (s.outcome='completed' AND o.kind<>'deposit')))
+ THEN issues:=array_append(issues,'invalid_terminal_allocation'); END IF;
+ IF (s.booking_id IS NOT NULL AND s.outcome IS DISTINCT FROM b.status) OR (b.status='completed' AND s.booking_id IS NULL)
+ OR (b.status='cancelled' AND funded>0 AND s.booking_id IS NULL)
+ OR (s.booking_id IS NOT NULL AND (funded<>released+refunded+deducted OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='pending')))
+ OR (s.outcome='cancelled' AND released>0)
+ OR (s.outcome='completed' AND EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND (NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id) OR (o.kind='rental' AND NOT EXISTS(SELECT FROM public.secure_rental_releases l WHERE l.obligation_id=o.id)))))
+ OR funded<released+refunded+deducted
+ THEN issues:=array_append(issues,'terminal_balance_or_status_mismatch'); END IF;
+ RETURN jsonb_build_object('booking_status',b.status,'balanced',cardinality(issues)=0,'issues',to_jsonb(issues),'funded_centavos',funded,'released_centavos',released,'refunded_centavos',refunded,'deducted_centavos',deducted,'held_centavos',funded-released-refunded-deducted);
+END $;
+REVOKE ALL ON FUNCTION public.secure_transaction_reconciliation(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.secure_transaction_reconciliation(uuid) TO authenticated;
+
 COMMIT;
