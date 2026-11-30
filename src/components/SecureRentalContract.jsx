@@ -65,8 +65,10 @@ export default function SecureRentalContract({booking,owner}){
     <div><dt>Remaining to fund</dt><dd>{money(s.remaining)}</dd></div></dl>
    <h3>Agreed funding schedule</h3><ol>{state.obligations.map(o=>{
     const status=checkoutState(o,Boolean(fundingRows(o.secure_funding_events).length))
+    const pendingAttempt=o.secure_checkout_attempts?.find(a=>a.status==='pending')
     const earlierReady=o.kind!=='rental'||o.installment_no===1||state.obligations.filter(p=>p.kind==='deposit'||p.kind==='rental'&&p.installment_no<o.installment_no).every(p=>fundingRows(p.secure_funding_events).length)
     return <li key={o.id}>{o.kind==='deposit'?'Required deposit':'Rental installment '+o.installment_no} · {money(Number(o.amount_centavos))} · {formatDate(o.due_date)} · {{held:'Held (simulation)',pending:'Awaiting test confirmation',failed:'Test payment failed',unfunded:'Unfunded'}[status]}
+     {pendingAttempt&&<p className="detail__meta" style={{overflowWrap:'anywhere'}}>Checkout reference: {pendingAttempt.id}. Awaiting trusted test confirmation; refresh to check the outcome.</p>}
      {!owner&&booking.status==='accepted'&&s.mutual&&earlierReady&&['failed','unfunded'].includes(status)&&<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision({kind:'checkout',id:crypto.randomUUID(),obligation:o.id,amount:Number(o.amount_centavos)})}>{status==='failed'?'Retry test checkout':'Start test checkout'}</button>}
     </li>
    })}</ol>
