@@ -19,6 +19,7 @@ import {
 } from '../lib/bookings.js'
 import { StarRating } from '../components/Stars.jsx'
 import ReviewForm from '../components/ReviewForm.jsx'
+import { ScreeningSummary } from '../components/RentalScreening.jsx'
 import { startConversation } from '../lib/messages.js'
 import EmptyState from '../components/EmptyState.jsx'
 import LoadError from '../components/LoadError.jsx'
@@ -28,7 +29,7 @@ import Icon from '../components/Icon.jsx'
 import '../styles/bookings.css'
 
 const SELECT =
-  'id, status, start_date, end_date, message, owner_response, price, price_period, deposit, simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
+  'id, status, start_date, end_date, message, owner_response, price, price_period, deposit, application_requirement_mask, application_answers, application_terms, simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
 const STATUSES = Object.keys(STATUS_LABELS)
 const CONFIRMATION = {
   accepted: {
@@ -341,6 +342,7 @@ function BookingCard({ b, role, onChange, onResult }) {
             <PriceBreakdown estimate={estimate} simulated={canPay} />
           </div>
         </div>
+        <ScreeningSummary booking={b} />
         {b.status === 'completed' && review && (
           <div className="booking-card__review">
             <StarRating value={review.rating} />
