@@ -6,9 +6,13 @@ export default function AdminNavigation() {
     <nav className="admin-section-nav" aria-label="Administration">
       <p className="admin-section-nav__title">
         <Icon name="shield" />
-        Moderation
+        Administration
       </p>
       <div className="admin-section-nav__links">
+        <NavLink to="/admin/workspace">
+          <Icon name="grid" size={18} />
+          Management workspace
+        </NavLink>
         <NavLink to="/admin" end>
           <Icon name="grid" size={18} />
           Listing reports
