@@ -5,6 +5,7 @@ import {useAuth} from '../context/AuthContext.jsx'
 import {formatPrice,formatDate} from '../lib/format.js'
 import {SCHEDULE_STATUS,schedulePage,scheduleLabel} from '../lib/paymentSchedule.js'
 import PageHeading from '../components/PageHeading.jsx'
+import FinancialRecords from '../components/FinancialRecords.jsx'
 import LoadError from '../components/LoadError.jsx'
 import '../styles/bookings.css'
 import '../styles/availability-calendar.css'
@@ -54,5 +55,6 @@ function PaymentSchedule(){
    </div></li>)}</ul>}
    <div className="availability-calendar__navigation"><button className="btn btn-ghost" type="button" disabled={page===0} onClick={()=>setPage(n=>n-1)}>Previous page</button><button className="btn btn-ghost" type="button" disabled={!state.data.has_more||page===10000} onClick={()=>setPage(n=>n+1)}>Next page</button></div>
   </>}
+  {role==='owner'&&<FinancialRecords/>}
  </section>
 }
