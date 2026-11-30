@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { formatRange, friendlyBookingError, today } from '../lib/bookings.js'
 import { useListingAvailability } from '../hooks/useListingAvailability.js'
 import AvailabilityCalendar from './AvailabilityCalendar.jsx'
+import { useRentalScreening, ScreeningOwnerEditor, ScreeningQuestions } from './RentalScreening.jsx'
+import { buildApplicationAnswers } from '../lib/rentalScreening.js'
 
 export default function RequestForm({ listing }) {
   const { user } = useAuth()
@@ -14,11 +16,15 @@ export default function RequestForm({ listing }) {
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
+  const screening = useRentalScreening(listing.id, user?.id)
+  const [answers, setAnswers] = useState({})
+  useEffect(() => { setAnswers({}) }, [screening.mask, screening.terms])
 
   if (!user) return <p className="notice"><Link to="/login">Log in</Link> to request this rental.</p>
   if (user.id === listing.owner_id) return (
     <>
       <p className="notice">This is your listing. Requests will appear under Bookings.</p>
+      {!listing.removed_by_admin && ['available', 'unavailable'].includes(listing.status) && <ScreeningOwnerEditor listing={listing} userId={user.id} screening={screening} />}
       {!listing.removed_by_admin && ['available', 'unavailable'].includes(listing.status) && (
         availability.loading ? <p role="status">Checking booked dates…</p> :
           availability.error ? <div><p className="form-error" role="alert">{availability.error}</p><button type="button" className="btn btn-ghost" onClick={availability.refresh}>Try again</button></div> :
@@ -33,12 +39,14 @@ export default function RequestForm({ listing }) {
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (submitting.current || availability.loading || availability.error) return
+    if (submitting.current || availability.loading || availability.error || screening.loading || screening.error || screening.mask == null) return
     setError('')
     if (!form.start || !form.end) return setError('Please choose a start and end date.')
     if (form.start < today()) return setError('The start date can’t be in the past.')
     if (form.end < form.start) return setError('The end date can’t be before the start date.')
     if (form.message.trim().length > 1000) return setError('Messages can be up to 1,000 characters.')
+    let applicationAnswers
+    try { applicationAnswers = buildApplicationAnswers(screening.mask, answers, screening.terms) } catch (err) { return setError(err.message) }
     submitting.current = true
     setBusy(true)
     try {
@@ -48,7 +56,7 @@ export default function RequestForm({ listing }) {
       if (!booked) return
       if (booked.some((b) => form.start <= b.end_date && form.end >= b.start_date)) return setError('Those dates overlap with an existing booking.')
       const { error: insertError } = await supabase.from('bookings').insert({
-        listing_id: listing.id, renter_id: user.id, start_date: form.start, end_date: form.end, message: form.message.trim() || null,
+        listing_id: listing.id, renter_id: user.id, start_date: form.start, end_date: form.end, message: form.message.trim() || null, application_answers: applicationAnswers,
       })
       if (insertError) return setError(friendlyBookingError(insertError))
       setSent(true)
@@ -62,7 +70,9 @@ export default function RequestForm({ listing }) {
 
   return (
     <form className="request-form" onSubmit={handleSubmit} noValidate aria-busy={busy || availability.loading}>
-      <h2>Request to rent</h2>
+      <h2>{screening.mask ? 'Apply to rent' : 'Request to rent'}</h2>
+      {screening.loading && <p role="status">Checking application requirements…</p>}
+      {screening.error && <div><p className="form-error" role="alert">{screening.error}</p><button type="button" className="btn btn-ghost" onClick={screening.refresh}>Try again</button></div>}
       {availability.loading && <p role="status">Checking booked dates…</p>}
       {availability.error && (
         <div>
@@ -89,13 +99,14 @@ export default function RequestForm({ listing }) {
             <input id="end" type="date" min={form.start || today()} value={form.end} onChange={set('end')} />
           </div>
         </div>
+        <ScreeningQuestions mask={screening.mask} draft={answers} onChange={setAnswers} terms={screening.terms} />
         <div className="field">
           <label htmlFor="message">Message to the owner (optional)</label>
           <textarea className="resize-none" id="message" maxLength={1000} value={form.message} onChange={set('message')} />
         </div>
       </fieldset>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button type="submit" className="btn btn-primary btn-block" disabled={busy || availability.loading || Boolean(availability.error)}>{busy ? 'Sending…' : 'Send request'}</button>
+      <button type="submit" className="btn btn-primary btn-block" disabled={busy || availability.loading || Boolean(availability.error) || screening.loading || Boolean(screening.error) || screening.mask == null}>{busy ? 'Sending…' : screening.mask ? 'Submit application' : 'Send request'}</button>
       <p className="detail__meta">Sending a request doesn’t reserve the item until the owner accepts. Rentals are booked by whole days. No payment is taken.</p>
     </form>
   )
