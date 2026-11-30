@@ -8,6 +8,7 @@ import { CONDITIONS, rentalProgress, validateAgreementPdf } from '../lib/rentalA
 import PageHeading from '../components/PageHeading.jsx'
 import LoadError from '../components/LoadError.jsx'
 import Dialog from '../components/Dialog.jsx'
+import SecureRentalContract from '../components/SecureRentalContract.jsx'
 
 const BUCKET='rental-agreements'
 // Storage calls do not reliably support cancellation. Bound the UI wait;
@@ -44,7 +45,7 @@ function RentalRecord({id}) {
    const timer=setTimeout(()=>controller.abort(),15000)
    setState({loading:true,error:'',booking:null,agreements:[],handovers:[]})
    try{
-    const {data:booking,error}=await supabase.from('bookings').select('id,owner_id,renter_id,status,start_date,end_date,price,price_period,deposit,listings(title)').eq('id',id).abortSignal(controller.signal).maybeSingle()
+    const {data:booking,error}=await supabase.from('bookings').select('id,owner_id,renter_id,status,secure_payment_required,start_date,end_date,price,price_period,deposit,listings(title)').eq('id',id).abortSignal(controller.signal).maybeSingle()
     if(error||!booking||![booking.owner_id,booking.renter_id].includes(user.id)) throw Error('Unavailable')
     const [a,h]=await Promise.all([
      supabase.from('rental_agreements').select('*').eq('booking_id',id).order('version',{ascending:false}).abortSignal(controller.signal),
@@ -107,6 +108,11 @@ function RentalRecord({id}) {
  }
  if(state.loading)return <section className="container page"><p role="status">Loading rental record…</p></section>
  if(state.error)return <section className="container page"><LoadError onRetry={load}>{state.error}</LoadError><Link to="/bookings">Back to bookings</Link></section>
+ if(b.secure_payment_required)return <section className="container page">
+   <Link to={owner?'/bookings?tab=incoming':'/bookings'}>Back to bookings</Link>
+   <PageHeading title="Secure rental record"/>
+   <SecureRentalContract key={b.id+'-'+user.id} booking={b} owner={owner}/>
+ </section>
  return <section className="container page">
    <Link to={owner?'/bookings?tab=incoming':'/bookings'}>Back to bookings</Link>
    <PageHeading title="Rental record"/>
