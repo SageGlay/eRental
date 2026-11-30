@@ -35,19 +35,24 @@ BEGIN
  RETURN key;
 END $$;
 CREATE FUNCTION erental_events.validate_marketplace_catalog() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE field text; kind text; val text; old_val text; old_details jsonb;
+DECLARE field text; kind text; val text; old_val text; old_details jsonb; amenities jsonb;
 BEGIN
  IF TG_OP='UPDATE' THEN old_details:=OLD.details; END IF;
  IF TG_OP='INSERT' OR NEW.category_id IS DISTINCT FROM OLD.category_id THEN
   IF NOT EXISTS(SELECT FROM public.categories WHERE id=NEW.category_id AND active) THEN RAISE EXCEPTION 'Select an active category.'; END IF;
  END IF;
- FOREACH field IN ARRAY ARRAY['catalogBarangay','catalogLandmark','catalogAmenity'] LOOP
-  kind:=CASE field WHEN 'catalogBarangay' THEN 'barangay' WHEN 'catalogLandmark' THEN 'landmark' ELSE 'amenity' END;
+ FOREACH field IN ARRAY ARRAY['catalogBarangay','catalogLandmark'] LOOP
+  kind:=CASE field WHEN 'catalogBarangay' THEN 'barangay' ELSE 'landmark' END;
   val:=NEW.details->>field;old_val:=old_details->>field;
   IF val IS NOT NULL AND val<>'' AND val IS DISTINCT FROM old_val AND NOT EXISTS(SELECT FROM public.marketplace_catalog c WHERE c.id::text=val AND c.kind=kind AND c.active) THEN RAISE EXCEPTION 'Select an active directory entry.'; END IF;
  END LOOP;
+ amenities:=NEW.details->'catalogAmenities';
+ IF amenities IS NOT NULL AND amenities IS DISTINCT FROM old_details->'catalogAmenities' THEN
+  IF jsonb_typeof(amenities)<>'array' THEN RAISE EXCEPTION 'Invalid amenities.'; END IF;
+  IF jsonb_array_length(amenities)>20 OR (SELECT count(DISTINCT value) FROM jsonb_array_elements_text(amenities))<>jsonb_array_length(amenities) OR EXISTS(SELECT FROM jsonb_array_elements_text(amenities) v(value) WHERE NOT EXISTS(SELECT FROM public.marketplace_catalog c WHERE c.id::text=v.value AND c.kind='amenity' AND c.active)) THEN RAISE EXCEPTION 'Select up to twenty distinct active amenities.'; END IF;
+ END IF;
  RETURN NEW;
-END $$;
+END $;
 CREATE TRIGGER marketplace_catalog_gate BEFORE INSERT OR UPDATE OF category_id,details ON public.listings FOR EACH ROW EXECUTE FUNCTION erental_events.validate_marketplace_catalog();
 REVOKE ALL ON FUNCTION public.admin_catalog_action(text,text,text,boolean,text),erental_events.validate_marketplace_catalog() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.admin_catalog_action(text,text,text,boolean,text) TO authenticated;
