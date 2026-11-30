@@ -5,6 +5,8 @@ import { photoUrl, sortedPhotos } from '../lib/photos.js'
 import { fieldsFor } from '../data/categoryFields.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import ReportListing from '../components/ReportListing.jsx'
+import ReportMarketplaceUser from '../components/ReportMarketplaceUser.jsx'
+import {CatalogDetails} from '../components/MarketplaceCatalogFields.jsx'
 import ListingReviews from '../components/ListingReviews.jsx'
 import OwnerRating from '../components/OwnerRating.jsx'
 import MessageOwnerButton from '../components/MessageOwnerButton.jsx'
@@ -261,6 +263,7 @@ function RentalDetails({ id, user, trackViews }) {
               </dl>
             </section>
           )}
+          <CatalogDetails details={listing.details}/>
           {listing.terms && (
             <section className="listing-detail__section">
               <h2>Rental terms and conditions</h2>
@@ -316,6 +319,7 @@ function RentalDetails({ id, user, trackViews }) {
               key={`report-${listing.id}-${user?.id ?? 'guest'}`}
               listing={listing}
             />
+            <ReportMarketplaceUser key={'account-report-'+listing.owner_id} subjectId={listing.owner_id} label="Report listing owner"/>
           </section>
         </div>
       </div>
