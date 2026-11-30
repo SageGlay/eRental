@@ -27,6 +27,7 @@ BEGIN
   SELECT b.id,public.secure_transaction_reconciliation(b.id) AS q FROM scoped b WHERE b.secure_payment_required
  ), obligations AS MATERIALIZED (
   SELECT o.id,o.booking_id,o.kind,o.amount_centavos,o.due_date,b.status,
+   EXISTS(SELECT FROM public.rental_agreements a WHERE a.id=o.agreement_id AND a.booking_id=b.id AND a.secure_contract IS NOT NULL AND a.owner_accepted_at IS NOT NULL AND a.renter_accepted_at IS NOT NULL) AS agreed,
    f.obligation_id IS NOT NULL AS funded,l.obligation_id IS NOT NULL AS released,x.obligation_id IS NOT NULL AS settled
   FROM public.secure_payment_obligations o JOIN scoped b ON b.id=o.booking_id AND b.secure_payment_required
   LEFT JOIN public.secure_funding_events f ON f.obligation_id=o.id
@@ -41,9 +42,9 @@ BEGIN
    coalesce(sum((q->>'held_centavos')::numeric),0) AS held
   FROM checked
  ), schedule AS (
-  SELECT coalesce(sum(amount_centavos) FILTER(WHERE status='accepted' AND NOT funded),0) AS outstanding,
-   coalesce(sum(amount_centavos) FILTER(WHERE status='accepted' AND NOT funded AND due_date<d),0) AS overdue,
-   coalesce(sum(amount_centavos) FILTER(WHERE status='accepted' AND NOT funded AND due_date>=d AND due_date<=d+7),0) AS due_soon,
+  SELECT coalesce(sum(amount_centavos) FILTER(WHERE status='accepted' AND agreed AND NOT funded),0) AS outstanding,
+   coalesce(sum(amount_centavos) FILTER(WHERE status='accepted' AND agreed AND NOT funded AND due_date<d),0) AS overdue,
+   coalesce(sum(amount_centavos) FILTER(WHERE status='accepted' AND agreed AND NOT funded AND due_date>=d AND due_date<=d+7),0) AS due_soon,
    coalesce(sum(amount_centavos) FILTER(WHERE funded AND NOT settled AND NOT released AND kind='deposit'),0) AS deposit_held,
    coalesce(sum(amount_centavos) FILTER(WHERE funded AND NOT settled AND NOT released AND kind='rental'),0) AS rental_held
   FROM obligations
@@ -60,13 +61,13 @@ BEGIN
   WHERE p_filter='recent' OR (p_filter='applications' AND r.status IN('pending','rejected','accepted'))
    OR (p_filter='active' AND r.status='accepted' AND d BETWEEN r.start_date AND r.end_date)
    OR (p_filter='upcoming' AND r.status='accepted' AND r.start_date>d)
-   OR (p_filter='verification' AND r.secure_payment_required AND r.status='accepted' AND (r.handover_status IS DISTINCT FROM 'approved' OR (r.end_date<=d AND r.return_response IS NULL)))
+   OR (p_filter='verification' AND r.secure_payment_required AND r.status='accepted' AND (r.handover_status IS DISTINCT FROM 'approved' OR (r.handover_status='approved' AND r.end_date<=d AND r.return_response IS NULL)))
    OR (p_filter='disputes' AND (r.disputed OR r.frozen))
    OR (p_filter='history' AND r.status IN('cancelled','completed'))
   ORDER BY r.created_at DESC,r.id DESC LIMIT 26 OFFSET p_page*25
  ), due AS (
   SELECT o.id,o.booking_id,b.title,o.kind,o.amount_centavos,o.due_date
-  FROM obligations o JOIN scoped b ON b.id=o.booking_id WHERE o.status='accepted' AND NOT o.funded
+  FROM obligations o JOIN scoped b ON b.id=o.booking_id WHERE o.status='accepted' AND o.agreed AND NOT o.funded
   ORDER BY o.due_date,o.id LIMIT 8
  )
  SELECT jsonb_build_object('role',p_role,'as_of',d,'pending',(SELECT count(*) FROM scoped WHERE status='pending'),
@@ -81,7 +82,7 @@ BEGIN
  'balanced',t.balanced AND t.held=s.deposit_held+s.rental_held,
  'funded_centavos',t.funded,'released_centavos',t.released,'refunded_centavos',t.refunded,'deducted_centavos',t.deducted,'held_centavos',t.held,
  'outstanding_centavos',s.outstanding,'overdue_centavos',s.overdue,'due_soon_centavos',s.due_soon,'deposit_held_centavos',s.deposit_held,'rental_held_centavos',s.rental_held,
- 'recent',coalesce((SELECT jsonb_agg(to_jsonb(z) ORDER BY z.created_at DESC,z.id DESC) FROM (SELECT * FROM page LIMIT 25) z),'[]'::jsonb),
+ 'recent',coalesce((SELECT jsonb_agg(to_jsonb(z) ORDER BY z.created_at DESC,z.id DESC) FROM (SELECT * FROM page ORDER BY created_at DESC,id DESC LIMIT 25) z),'[]'::jsonb),
  'has_more',(SELECT count(*)>25 FROM page),
  'due',coalesce((SELECT jsonb_agg(to_jsonb(due) ORDER BY due.due_date,due.id) FROM due),'[]'::jsonb))
  INTO result FROM totals t CROSS JOIN schedule s CROSS JOIN inventory i;
