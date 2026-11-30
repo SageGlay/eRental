@@ -57,16 +57,22 @@ CREATE POLICY rental_agreement_download ON storage.objects FOR SELECT TO authent
  USING(bucket_id='rental-agreements' AND EXISTS(
  SELECT FROM public.rental_agreements a JOIN public.bookings b ON b.id=a.booking_id
  WHERE a.document_path=name AND auth.uid() IN(b.owner_id,b.renter_id)));
-CREATE POLICY rental_agreement_insert_boundary ON storage.objects AS RESTRICTIVE FOR INSERT TO PUBLIC
+CREATE POLICY rental_agreement_insert_boundary ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated
  WITH CHECK(bucket_id <> 'rental-agreements' OR EXISTS(
  SELECT FROM public.bookings b WHERE b.id::text=split_part(name,'/',1)
  AND b.owner_id=auth.uid() AND b.status='accepted'
  AND name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.]pdf$'
  AND NOT EXISTS(SELECT FROM public.rental_handovers h WHERE h.booking_id=b.id)));
-CREATE POLICY rental_agreement_select_boundary ON storage.objects AS RESTRICTIVE FOR SELECT TO PUBLIC
+CREATE POLICY rental_agreement_select_boundary ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated
  USING(bucket_id <> 'rental-agreements' OR EXISTS(
  SELECT FROM public.rental_agreements a JOIN public.bookings b ON b.id=a.booking_id
  WHERE a.document_path=name AND auth.uid() IN(b.owner_id,b.renter_id)));
+-- Anonymous users have no booking SELECT grant; do not reference private tables
+-- in their restrictive predicates, which could break unrelated bucket queries.
+CREATE POLICY rental_agreement_anon_insert_boundary ON storage.objects AS RESTRICTIVE FOR INSERT TO anon
+ WITH CHECK(bucket_id <> 'rental-agreements');
+CREATE POLICY rental_agreement_anon_select_boundary ON storage.objects AS RESTRICTIVE FOR SELECT TO anon
+ USING(bucket_id <> 'rental-agreements');
 CREATE POLICY rental_agreement_no_replace ON storage.objects AS RESTRICTIVE FOR UPDATE TO PUBLIC
  USING(bucket_id <> 'rental-agreements') WITH CHECK(bucket_id <> 'rental-agreements');
 CREATE POLICY rental_agreement_no_delete ON storage.objects AS RESTRICTIVE FOR DELETE TO PUBLIC
