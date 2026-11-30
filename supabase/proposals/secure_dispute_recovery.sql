@@ -107,7 +107,7 @@ BEGIN
  END IF;
  IF c.status='resolved' OR (p_kind='appeal' AND c.status NOT IN('proposed','appealed'))
  OR (SELECT count(*) FROM public.secure_dispute_statements WHERE case_id=c.id AND author_id=actor)>=20 THEN RAISE EXCEPTION 'Statement unavailable.'; END IF;
- IF p_photo AND NOT EXISTS(SELECT FROM storage.objects o WHERE o.bucket_id='secure-dispute-photos' AND o.name=path AND o.metadata->>'mimetype'='image/jpeg'
+ IF p_photo AND NOT EXISTS(SELECT FROM storage.objects o WHERE o.bucket_id='secure-dispute-photos' AND o.name=path AND o.owner_id=actor::text AND o.metadata->>'mimetype'='image/jpeg'
  AND CASE WHEN o.metadata->>'size' ~ '^[0-9]{1,8}$' THEN (o.metadata->>'size')::bigint BETWEEN 4 AND 5242880 ELSE false END) THEN RAISE EXCEPTION 'Photo not confirmed.'; END IF;
  INSERT INTO public.secure_dispute_statements(id,case_id,author_id,kind,note,photo_path) VALUES(p_statement,c.id,actor,p_kind,note,path);
  -- Any new evidence after a proposal requires a fresh review.
@@ -124,6 +124,7 @@ CREATE FUNCTION erental_events.secure_recovery_balanced(p_booking uuid) RETURNS 
  AND NOT EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=p_booking
  AND (t.amount_centavos<>o.amount_centavos OR (t.status='succeeded' AND NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id AND f.sandbox_reference=t.id))))
  AND NOT EXISTS(SELECT FROM public.secure_rental_releases r JOIN public.secure_payment_obligations o ON o.id=r.obligation_id WHERE o.booking_id=p_booking AND (o.kind<>'rental' OR r.amount_centavos<>o.amount_centavos))
+ AND NOT EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=p_booking AND t.status IN('succeeded','failed') AND NOT EXISTS(SELECT FROM erental_events.sandbox_checkout_callbacks e WHERE e.attempt_id=t.id AND e.outcome=t.status AND e.amount_centavos=t.amount_centavos))
  AND NOT EXISTS(SELECT FROM public.secure_terminal_allocations WHERE booking_id=p_booking)
  AND NOT EXISTS(SELECT FROM public.secure_transaction_settlements WHERE booking_id=p_booking)
 $$;
@@ -138,6 +139,7 @@ BEGIN
  SELECT * INTO c FROM public.secure_dispute_cases WHERE id=p_case FOR UPDATE;
  IF EXISTS(SELECT FROM public.secure_dispute_proposals WHERE id=p_proposal AND case_id=c.id AND reviewer_id=actor AND action=p_action AND reason=note) THEN RETURN; END IF;
  IF c.status<>'open' THEN RAISE EXCEPTION 'Reopen the previous proposal first.'; END IF;
+ IF NOT EXISTS(SELECT FROM public.secure_dispute_statements WHERE case_id=c.id) THEN RAISE EXCEPTION 'Case evidence required.'; END IF;
  IF p_action='refund_no_transfer' AND (EXISTS(SELECT FROM public.secure_handover_evidence h WHERE h.booking_id=b.id AND (h.renter_ack_at IS NOT NULL OR h.owner_confirmed_at IS NOT NULL OR h.review_status='approved'))
  OR EXISTS(SELECT FROM public.secure_rental_releases l JOIN public.secure_payment_obligations o ON o.id=l.obligation_id WHERE o.booking_id=b.id))
  THEN RAISE EXCEPTION 'Possible transfer or release requires manual investigation.'; END IF;
