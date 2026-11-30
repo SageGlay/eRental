@@ -20,6 +20,8 @@ import {
 import { StarRating } from '../components/Stars.jsx'
 import ReviewForm from '../components/ReviewForm.jsx'
 import { ScreeningSummary } from '../components/RentalScreening.jsx'
+import OwnerRentalSchedule from '../components/OwnerRentalSchedule.jsx'
+import ApplicationHistory from '../components/ApplicationHistory.jsx'
 import { RenterEvaluation, ApplicantReputation } from '../components/RenterEvaluation.jsx'
 import { startConversation } from '../lib/messages.js'
 import EmptyState from '../components/EmptyState.jsx'
@@ -344,6 +346,7 @@ function BookingCard({ b, role, onChange, onResult }) {
           </div>
         </div>
         <ScreeningSummary booking={b} />
+        <ApplicationHistory bookingId={b.id} status={b.status} />
         {isOwner && b.status === 'pending' && <ApplicantReputation key={b.id} bookingId={b.id} />}
         {isOwner && b.status === 'completed' && <RenterEvaluation key={b.id} bookingId={b.id} />}
         {b.status === 'completed' && review && (
@@ -609,6 +612,7 @@ function Panel({ role, userId, status, onStatusChange }) {
         </div>
       </div>
       {result}
+      {isOwner && <OwnerRentalSchedule rows={rows} />}
       {filtered.length === 0 ? (
         <EmptyState
           icon={<Icon name="calendar" size={32} />}
