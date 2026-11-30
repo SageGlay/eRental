@@ -9,7 +9,7 @@ export function reasonText(value,max=1000){
 }
 export function overviewData(d){
  if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d.as_of)||typeof d.balanced!=='boolean'||!COUNTS.every(k=>natural(d[k]))||d.suspended>d.accounts||d.verified>d.accounts||!Array.isArray(d.months)||d.months.length!==6)throw Error('Overview requires reconciliation.')
- if(d.months.some((m,i)=>!/^\d{4}-\d{2}-01$/.test(m.month)||!natural(m.registrations)||!natural(m.applications)||i>0&&m.month<=d.months[i-1].month))throw Error('Invalid monthly trend.')
+ if(d.months.some((m,i)=>!/^\d{4}-\d{2}-01$/.test(m.month)||!natural(m.registrations)||!natural(m.applications)||!natural(m.listings)||!natural(m.inquiries)||(m.views!==null&&!natural(m.views))||(d.balanced?(!natural(m.rent_funded)||!natural(m.rent_released)):(m.rent_funded!==null||m.rent_released!==null))||i>0&&m.month<=d.months[i-1].month))throw Error('Invalid monthly trend.')
  if(d.balanced?(!AMOUNTS.every(k=>natural(d[k]))||d.funded!==d.released+d.held+d.refunded+d.deducted):!AMOUNTS.every(k=>d[k]===null))throw Error('Overview requires reconciliation.')
  return d
 }
