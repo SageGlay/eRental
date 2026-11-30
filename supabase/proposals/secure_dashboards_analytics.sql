@@ -111,7 +111,7 @@ CREATE TABLE erental_events.analytics_coverage (
 );
 ALTER TABLE erental_events.analytics_coverage ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON erental_events.analytics_coverage FROM PUBLIC,anon,authenticated,service_role;
-INSERT INTO erental_events.analytics_coverage(begins_on) VALUES((now() AT TIME ZONE 'Asia/Manila')::date);
+INSERT INTO erental_events.analytics_coverage(begins_on) VALUES((now() AT TIME ZONE 'Asia/Manila')::date+1); -- first full calendar day, not partial activation day
 CREATE FUNCTION public.record_analytics_view(p_listing uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE actor uuid:=auth.uid(); d date:=(now() AT TIME ZONE 'Asia/Manila')::date;
