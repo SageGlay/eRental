@@ -3,6 +3,11 @@ BEGIN;
 ALTER TABLE public.categories ADD COLUMN active boolean NOT NULL DEFAULT true;
 -- Existing category slugs and IDs remain stable for historical listings.
 REVOKE INSERT,UPDATE,DELETE ON public.categories FROM PUBLIC,anon,authenticated;
+REVOKE INSERT(id,slug,name,sort_order,active),UPDATE(id,slug,name,sort_order,active) ON public.categories FROM PUBLIC,anon,authenticated;
+DROP POLICY IF EXISTS "admins delete categories" ON public.categories;
+DROP POLICY IF EXISTS "admins insert categories" ON public.categories;
+DROP POLICY IF EXISTS "admins update categories" ON public.categories;
+GRANT SELECT(active) ON public.categories TO anon,authenticated;
 CREATE TABLE public.marketplace_catalog (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  kind text NOT NULL CHECK(kind IN('barangay','landmark','amenity')),
@@ -49,7 +54,7 @@ BEGIN
  amenities:=NEW.details->'catalogAmenities';
  IF amenities IS NOT NULL AND amenities IS DISTINCT FROM old_details->'catalogAmenities' THEN
   IF jsonb_typeof(amenities)<>'array' THEN RAISE EXCEPTION 'Invalid amenities.'; END IF;
-  IF jsonb_array_length(amenities)>20 OR (SELECT count(DISTINCT value) FROM jsonb_array_elements_text(amenities))<>jsonb_array_length(amenities) OR EXISTS(SELECT FROM jsonb_array_elements_text(amenities) v(value) WHERE NOT EXISTS(SELECT FROM public.marketplace_catalog c WHERE c.id::text=v.value AND c.kind='amenity' AND c.active)) THEN RAISE EXCEPTION 'Select up to twenty distinct active amenities.'; END IF;
+  IF jsonb_array_length(amenities)>20 OR (SELECT count(DISTINCT value) FROM jsonb_array_elements_text(amenities))<>jsonb_array_length(amenities) OR EXISTS(SELECT FROM jsonb_array_elements_text(amenities) v(value) WHERE NOT EXISTS(SELECT FROM public.marketplace_catalog c WHERE c.id::text=v.value AND c.kind='amenity' AND (c.active OR coalesce(old_details->'catalogAmenities','[]'::jsonb) ? v.value))) THEN RAISE EXCEPTION 'Select up to twenty distinct active amenities.'; END IF;
  END IF;
  RETURN NEW;
 END $;
