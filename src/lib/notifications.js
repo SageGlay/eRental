@@ -27,6 +27,8 @@ const events = new Map([
   ['deposit_settlement_proposed', ['calendar','Deposit deduction proposed','Review the private settlement record.']],
   ['deposit_settlement_disputed', ['calendar','Deposit deduction disputed','Review the private settlement record.']],
   ['deposit_settlement_finalized', ['check','Simulated deposit settled','Open the rental record to see the return and deduction amounts.']],
+  ['payment_due_soon',['calendar','Simulated payment due soon','Review the upcoming obligation in your rental record.']],
+  ['payment_overdue',['calendar','Simulated payment overdue','Review the outstanding obligation in your rental record.']],
   ['payment_instructions_available', ['calendar','Simulated payment instructions available','Open your private rental record for test instructions.']],
   ['payment_proof_submitted', ['calendar','Test payment proof submitted','Review the private proof in the rental record.']],
   ['payment_proof_confirmed', ['check','Simulated payment confirmed','The owner confirmed your test payment. No money changed hands.']],
@@ -58,7 +60,7 @@ export function notificationDisplay({ event_type: type, recipient_role: role, en
       if (role === 'renter') to = `/listings/${id}#rental-reviews`
     } else if (role === 'owner' || role === 'renter') {
       if (type === 'inquiry_received' || type === 'message_received') to = '/messages/' + id
-      else if (type.startsWith('deposit_settlement_') || type.startsWith('payment_proof_') || type === 'payment_instructions_available') to = '/rentals/' + id
+      else if (type === 'payment_due_soon' || type === 'payment_overdue' || type.startsWith('deposit_settlement_') || type.startsWith('payment_proof_') || type === 'payment_instructions_available') to = '/rentals/' + id
       else if (type.startsWith('rental_agreement_') || type === 'rental_check_in' || type === 'rental_check_out') to = '/rentals/' + id
       else if (type.startsWith('viewing_')) to = '/viewings' + (role === 'owner' ? '?tab=incoming' : '') + '#viewing-' + id
       else to = '/bookings' + (role === 'owner' ? '?tab=incoming' : '') + '#booking-' + id
