@@ -27,6 +27,10 @@ const events = new Map([
   ['rental_agreement_published', ['check', 'Rental agreement available', 'Review the current private rental agreement.']],
   ['rental_agreement_accepted', ['check', 'Agreement acknowledged', 'The other participant accepted this version.']],
   ['rental_agreement_mutual', ['check', 'Agreement accepted by both parties', 'Open the rental record for the next steps.']],
+  ['secure_dispute_opened',['shield','Transaction dispute opened','Review the case and submit your statement. Remaining releases are frozen.']],
+  ['secure_dispute_proposed',['shield','Dispute resolution proposed','Review the proposed decision and submit any appeal before approval.']],
+  ['secure_dispute_appealed',['shield','Dispute evidence or appeal added','Review the case; a renewed administrative review is required.']],
+  ['secure_dispute_resolved',['check','Transaction dispute resolved','Review the decision and updated transaction records.']],
   ['secure_return_submitted',['calendar','Return evidence submitted','Review the returned item condition and any proposed deposit deduction.']],
   ['secure_return_responded',['check','Return response recorded','Review the renter response and settlement status.']],
   ['secure_cancellation_requested',['calendar','Cancellation review requested','Review the no-transfer cancellation statement.']],
@@ -61,7 +65,7 @@ export function notificationDisplay({ event_type: type, recipient_role: role, en
       if (role === 'renter') to = `/listings/${id}#rental-reviews`
     } else if (role === 'owner' || role === 'renter') {
       if (type === 'inquiry_received' || type === 'message_received') to = '/messages/' + id
-      else if (type.startsWith('secure_return_') || type === 'secure_cancellation_requested' || type === 'secure_transaction_settled' || type.startsWith('secure_handover_') || type === 'secure_rental_released' || type === 'secure_release_frozen' || type.startsWith('rental_agreement_') || type === 'rental_check_in' || type === 'rental_check_out') to = '/rentals/' + id
+      else if (type.startsWith('secure_dispute_') || type.startsWith('secure_return_') || type === 'secure_cancellation_requested' || type === 'secure_transaction_settled' || type.startsWith('secure_handover_') || type === 'secure_rental_released' || type === 'secure_release_frozen' || type.startsWith('rental_agreement_') || type === 'rental_check_in' || type === 'rental_check_out') to = '/rentals/' + id
       else if (type.startsWith('viewing_')) to = '/viewings' + (role === 'owner' ? '?tab=incoming' : '') + '#viewing-' + id
       else to = '/bookings' + (role === 'owner' ? '?tab=incoming' : '') + '#booking-' + id
     }
