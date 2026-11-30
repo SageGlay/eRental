@@ -33,7 +33,9 @@ BEGIN
  ), entries AS (
   SELECT 'obligation:'||o.id::text AS entry_id,b.id AS booking_id,b.title,b.status AS booking_status,
   o.kind,o.installment_no,o.amount_centavos,o.due_date,
-  CASE WHEN o.refunded_at IS NOT NULL THEN 'refunded' WHEN o.voided_at IS NOT NULL THEN 'cancelled'
+  CASE WHEN (b.status='cancelled' AND o.refunded_at IS NULL AND o.voided_at IS NULL)
+   OR (b.status<>'cancelled' AND (o.refunded_at IS NOT NULL OR o.voided_at IS NOT NULL)) THEN 'reconcile'
+   WHEN o.refunded_at IS NOT NULL THEN 'refunded' WHEN o.voided_at IS NOT NULL THEN 'cancelled'
    WHEN o.paid_at IS NOT NULL THEN 'paid' WHEN b.status<>'accepted' THEN 'reconcile'
    WHEN o.due_date<local_day THEN 'overdue' WHEN o.due_date=local_day THEN 'due_today' ELSE 'upcoming' END AS status,
   (b.status='accepted' AND o.paid_at IS NULL AND o.voided_at IS NULL AND EXISTS(
@@ -43,7 +45,7 @@ BEGIN
   WHERE NOT EXISTS(SELECT FROM public.simulated_payments p WHERE p.booking_id=b.id)
   UNION ALL
   SELECT 'legacy:'||p.id::text,b.id,b.title,b.status,p.kind,NULL::integer,(p.amount*100)::bigint,NULL::date,
-  CASE WHEN p.status='simulated_refunded' THEN 'refunded' WHEN b.status='cancelled' THEN 'reconcile' ELSE 'paid' END,
+  CASE WHEN p.status='simulated_refunded' AND b.status='cancelled' THEN 'refunded' WHEN p.status='simulated_refunded' OR b.status='cancelled' THEN 'reconcile' ELSE 'paid' END,
   false,coalesce(p.refunded_at,p.created_at)
   FROM owned b JOIN public.simulated_payments p ON p.booking_id=b.id
   WHERE NOT EXISTS(SELECT FROM public.rental_payment_obligations o WHERE o.booking_id=b.id)
@@ -83,9 +85,9 @@ GRANT EXECUTE ON FUNCTION public.rental_payment_schedule(text,text,integer) TO a
 -- At most 50 booking locks per run. Only immutable managed due dates qualify.
 CREATE FUNCTION erental_events.enqueue_payment_reminders()
 RETURNS integer LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
-DECLARE b record; o record; local_day date:=(now() AT TIME ZONE 'Asia/Manila')::date; kind text; emitted integer:=0;
+DECLARE booking_row record; obligation_row record; local_day date:=(now() AT TIME ZONE 'Asia/Manila')::date; kind text; emitted integer:=0;
 BEGIN
- FOR b IN
+ FOR booking_row IN
   SELECT b.id,b.renter_id FROM public.bookings b WHERE b.status='accepted'
    AND NOT EXISTS(SELECT FROM public.simulated_payments p WHERE p.booking_id=b.id)
    AND EXISTS(SELECT FROM public.rental_payment_obligations o WHERE o.booking_id=b.id
@@ -96,16 +98,16 @@ BEGIN
   ORDER BY b.id LIMIT 50 FOR UPDATE OF b SKIP LOCKED
  LOOP
   -- Lock the booking before re-reading its obligations, consistent with payment review.
-  IF NOT EXISTS(SELECT FROM public.bookings x WHERE x.id=b.id AND x.status='accepted')
-   OR EXISTS(SELECT FROM public.simulated_payments p WHERE p.booking_id=b.id) THEN CONTINUE; END IF;
-  FOR o IN SELECT o.id,o.due_date FROM public.rental_payment_obligations o WHERE o.booking_id=b.id
+  IF NOT EXISTS(SELECT FROM public.bookings x WHERE x.id=booking_row.id AND x.status='accepted')
+   OR EXISTS(SELECT FROM public.simulated_payments p WHERE p.booking_id=booking_row.id) THEN CONTINUE; END IF;
+  FOR obligation_row IN SELECT o.id,o.due_date FROM public.rental_payment_obligations o WHERE o.booking_id=booking_row.id
    AND o.paid_at IS NULL AND o.voided_at IS NULL AND o.due_date<=local_day+3
    AND NOT EXISTS(SELECT FROM public.rental_payment_proofs p WHERE p.obligation_id=o.id AND p.status='pending')
    ORDER BY o.due_date,o.id
   LOOP
-   kind:=CASE WHEN o.due_date<local_day THEN 'payment_overdue' ELSE 'payment_due_soon' END;
-   IF NOT EXISTS(SELECT FROM public.notifications n WHERE n.recipient_id=b.renter_id AND n.event_key=kind||':'||o.id::text) THEN
-    PERFORM erental_events.emit(b.renter_id,'renter',kind,b.id,o.id);
+   kind:=CASE WHEN obligation_row.due_date<local_day THEN 'payment_overdue' ELSE 'payment_due_soon' END;
+   IF NOT EXISTS(SELECT FROM public.notifications n WHERE n.recipient_id=booking_row.renter_id AND n.event_key=kind||':'||obligation_row.id::text) THEN
+    PERFORM erental_events.emit(booking_row.renter_id,'renter',kind,booking_row.id,obligation_row.id);
     emitted:=emitted+1;
    END IF;
   END LOOP;
