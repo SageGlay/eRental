@@ -27,6 +27,10 @@ const events = new Map([
   ['rental_agreement_published', ['check', 'Rental agreement available', 'Review the current private rental agreement.']],
   ['rental_agreement_accepted', ['check', 'Agreement acknowledged', 'The other participant accepted this version.']],
   ['rental_agreement_mutual', ['check', 'Agreement accepted by both parties', 'Open the rental record for the next steps.']],
+  ['secure_handover_approved',['check','Handover approved','Review the simulated release and rental record.']],
+  ['secure_handover_rejected',['shield','Handover evidence rejected','Review the decision reason and prepare new evidence.']],
+  ['secure_rental_released',['check','Simulated rental funds released','Review the rental record. No real money changed hands.']],
+  ['secure_release_frozen',['shield','Remaining rental releases frozen','Review the reported transaction problem.']],
   ['secure_handover_submitted', ['calendar','Handover evidence submitted','Review the private photograph and condition before acknowledging receipt.']],
   ['secure_handover_ready', ['check','Handover awaiting admin review','Both participants acknowledged the handover. No payout is authorized yet.']],
   ['rental_check_in', ['calendar', 'Rental check-in recorded', 'Review the recorded rental condition.']],
@@ -53,7 +57,7 @@ export function notificationDisplay({ event_type: type, recipient_role: role, en
       if (role === 'renter') to = `/listings/${id}#rental-reviews`
     } else if (role === 'owner' || role === 'renter') {
       if (type === 'inquiry_received' || type === 'message_received') to = '/messages/' + id
-      else if (type.startsWith('secure_handover_') || type.startsWith('rental_agreement_') || type === 'rental_check_in' || type === 'rental_check_out') to = '/rentals/' + id
+      else if (type.startsWith('secure_handover_') || type === 'secure_rental_released' || type === 'secure_release_frozen' || type.startsWith('rental_agreement_') || type === 'rental_check_in' || type === 'rental_check_out') to = '/rentals/' + id
       else if (type.startsWith('viewing_')) to = '/viewings' + (role === 'owner' ? '?tab=incoming' : '') + '#viewing-' + id
       else to = '/bookings' + (role === 'owner' ? '?tab=incoming' : '') + '#booking-' + id
     }
