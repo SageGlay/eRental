@@ -27,6 +27,8 @@ const events = new Map([
   ['rental_agreement_published', ['check', 'Rental agreement available', 'Review the current private rental agreement.']],
   ['rental_agreement_accepted', ['check', 'Agreement acknowledged', 'The other participant accepted this version.']],
   ['rental_agreement_mutual', ['check', 'Agreement accepted by both parties', 'Open the rental record for the next steps.']],
+  ['secure_handover_submitted', ['calendar','Handover evidence submitted','Review the private photograph and condition before acknowledging receipt.']],
+  ['secure_handover_ready', ['check','Handover awaiting admin review','Both participants acknowledged the handover. No payout is authorized yet.']],
   ['rental_check_in', ['calendar', 'Rental check-in recorded', 'Review the recorded rental condition.']],
   ['rental_check_out', ['calendar', 'Rental check-out recorded', 'Review the recorded return condition.']],
   ['conversation_report_resolved', ['shield', 'Conversation report resolved', 'Open your conversation to check the report status.']],
@@ -51,7 +53,7 @@ export function notificationDisplay({ event_type: type, recipient_role: role, en
       if (role === 'renter') to = `/listings/${id}#rental-reviews`
     } else if (role === 'owner' || role === 'renter') {
       if (type === 'inquiry_received' || type === 'message_received') to = '/messages/' + id
-      else if (type.startsWith('rental_agreement_') || type === 'rental_check_in' || type === 'rental_check_out') to = '/rentals/' + id
+      else if (type.startsWith('secure_handover_') || type.startsWith('rental_agreement_') || type === 'rental_check_in' || type === 'rental_check_out') to = '/rentals/' + id
       else if (type.startsWith('viewing_')) to = '/viewings' + (role === 'owner' ? '?tab=incoming' : '') + '#viewing-' + id
       else to = '/bookings' + (role === 'owner' ? '?tab=incoming' : '') + '#booking-' + id
     }
