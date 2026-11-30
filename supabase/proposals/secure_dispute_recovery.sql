@@ -142,7 +142,7 @@ BEGIN
  IF EXISTS(SELECT FROM public.secure_dispute_proposals WHERE id=p_proposal AND case_id=c.id AND reviewer_id=actor AND action=p_action AND reason=note) THEN RETURN; END IF;
  IF c.status<>'open' THEN RAISE EXCEPTION 'Reopen the previous proposal first.'; END IF;
  IF NOT EXISTS(SELECT FROM public.secure_dispute_statements WHERE case_id=c.id) THEN RAISE EXCEPTION 'Case evidence required.'; END IF;
- IF p_action='refund_no_transfer' AND (EXISTS(SELECT FROM public.secure_handover_evidence h WHERE h.booking_id=b.id AND (h.renter_ack_at IS NOT NULL OR h.owner_confirmed_at IS NOT NULL OR h.review_status='approved'))
+ IF p_action='refund_no_transfer' AND ((b.start_date>=(now() AT TIME ZONE 'Asia/Manila')::date AND NOT EXISTS(SELECT FROM public.secure_cancellation_requests x WHERE x.booking_id=b.id AND x.confirmed_at IS NOT NULL)) OR EXISTS(SELECT FROM public.secure_handover_evidence h WHERE h.booking_id=b.id AND (h.renter_ack_at IS NOT NULL OR h.owner_confirmed_at IS NOT NULL OR h.review_status='approved'))
  OR EXISTS(SELECT FROM public.secure_rental_releases l JOIN public.secure_payment_obligations o ON o.id=l.obligation_id WHERE o.booking_id=b.id))
  THEN RAISE EXCEPTION 'Possible transfer or release requires manual investigation.'; END IF;
  INSERT INTO public.secure_dispute_proposals(id,case_id,reviewer_id,action,reason,review_after) VALUES(p_proposal,c.id,actor,p_action,note,clock_timestamp()+interval '48 hours');
@@ -167,7 +167,7 @@ BEGIN
  IF p_decision='approved' AND (c.status<>'proposed' OR clock_timestamp()<p.review_after OR NOT erental_events.secure_recovery_balanced(b.id))
  THEN RAISE EXCEPTION 'Appeal, response window or reconciliation prevents approval.'; END IF;
  IF p_decision='approved' AND p.action='refund_no_transfer' THEN
-  IF EXISTS(SELECT FROM public.secure_handover_evidence h WHERE h.booking_id=b.id AND (h.renter_ack_at IS NOT NULL OR h.owner_confirmed_at IS NOT NULL OR h.review_status='approved'))
+  IF (b.start_date>=(now() AT TIME ZONE 'Asia/Manila')::date AND NOT EXISTS(SELECT FROM public.secure_cancellation_requests x WHERE x.booking_id=b.id AND x.confirmed_at IS NOT NULL)) OR EXISTS(SELECT FROM public.secure_handover_evidence h WHERE h.booking_id=b.id AND (h.renter_ack_at IS NOT NULL OR h.owner_confirmed_at IS NOT NULL OR h.review_status='approved'))
   OR EXISTS(SELECT FROM public.secure_rental_releases l JOIN public.secure_payment_obligations o ON o.id=l.obligation_id WHERE o.booking_id=b.id)
   OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='pending')
   THEN RAISE EXCEPTION 'No-transfer refund requires verified absence of transfer, release and unresolved checkout.'; END IF;
