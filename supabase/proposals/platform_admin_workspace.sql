@@ -40,16 +40,16 @@ BEGIN
  RETURN key;
 END $$;
 CREATE FUNCTION erental_events.validate_marketplace_catalog() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE field text; kind text; val text; old_val text; old_details jsonb; amenities jsonb;
+DECLARE field text; v_kind text; val text; old_val text; old_details jsonb; amenities jsonb;
 BEGIN
  IF TG_OP='UPDATE' THEN old_details:=OLD.details; END IF;
  IF TG_OP='INSERT' OR NEW.category_id IS DISTINCT FROM OLD.category_id THEN
   IF NOT EXISTS(SELECT FROM public.categories WHERE id=NEW.category_id AND active) THEN RAISE EXCEPTION 'Select an active category.'; END IF;
  END IF;
  FOREACH field IN ARRAY ARRAY['catalogBarangay','catalogLandmark'] LOOP
-  kind:=CASE field WHEN 'catalogBarangay' THEN 'barangay' ELSE 'landmark' END;
+  v_kind:=CASE field WHEN 'catalogBarangay' THEN 'barangay' ELSE 'landmark' END;
   val:=NEW.details->>field;old_val:=old_details->>field;
-  IF val IS NOT NULL AND val<>'' AND val IS DISTINCT FROM old_val AND NOT EXISTS(SELECT FROM public.marketplace_catalog c WHERE c.id::text=val AND c.kind=kind AND c.active) THEN RAISE EXCEPTION 'Select an active directory entry.'; END IF;
+  IF val IS NOT NULL AND val<>'' AND val IS DISTINCT FROM old_val AND NOT EXISTS(SELECT FROM public.marketplace_catalog c WHERE c.id::text=val AND c.kind=v_kind AND c.active) THEN RAISE EXCEPTION 'Select an active directory entry.'; END IF;
  END LOOP;
  amenities:=NEW.details->'catalogAmenities';
  IF amenities IS NOT NULL AND amenities IS DISTINCT FROM old_details->'catalogAmenities' THEN
@@ -129,7 +129,7 @@ BEGIN
  (SELECT count(*) FROM public.listing_photos p WHERE p.listing_id=l.id) AS photos,
  (SELECT count(*) FROM public.listing_reports r WHERE r.listing_id=l.id AND r.status='open') AS open_reports,
  EXISTS(SELECT FROM erental_events.listing_moderation m WHERE m.listing_id=l.id) AS restorable,
- p.expires_at AS promotion_until,erental_events.marketplace_suspended(l.owner_id) AS owner_suspended
+ p.expires_at AS promotion_until,erental_events.listing_quality_state(l.id) AS quality_state,erental_events.marketplace_suspended(l.owner_id) AS owner_suspended
  FROM public.listings l LEFT JOIN erental_events.listing_promotions p ON p.listing_id=l.id
  WHERE q='' OR strpos(lower(l.title||' '||l.id::text),q)>0 ORDER BY l.created_at DESC,l.id LIMIT 26 OFFSET p_page*25) x;
  ELSIF p_section='reports' THEN
