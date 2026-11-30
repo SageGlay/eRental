@@ -1,3 +1,5 @@
+// PostgREST may return an embedded to-one relation as an object or null.
+export const fundingRows=value=>value===null?[]:Array.isArray(value)?value:value&&typeof value==='object'?[value]:null
 export function secureContractSummary(contract, obligations) {
  const c=contract?.secure_contract
  if(!c||c.schema_version!==1||c.currency!=='PHP'||c.mode!=='sandbox_only'||!Number.isSafeInteger(c.rental_centavos)||c.rental_centavos<=0||!Number.isSafeInteger(c.deposit_centavos)||c.deposit_centavos<0||!Number.isInteger(c.installment_count)||c.installment_count<1||c.installment_count>12||!Array.isArray(obligations))throw Error('Contract unavailable.')
@@ -9,7 +11,7 @@ export function secureContractSummary(contract, obligations) {
   slots.add(slot)
   if(o.kind==='rental')rent+=amount
   else deposit+=amount
-  const events=o.secure_funding_events
+  const events=fundingRows(o.secure_funding_events)
   if(!Array.isArray(events)||events.length>1)throw Error('Invalid funding records.')
   const funded=events.length===1
   if(funded&&(events[0].obligation_id!==o.id||Number(events[0].amount_centavos)!==amount||!events[0].funded_at))throw Error('Funding requires reconciliation.')
