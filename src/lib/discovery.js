@@ -33,11 +33,18 @@ function saveGuestIds(ids) {
 export async function recordView(userId, listingId) {
   if (!uuid.test(listingId)) return
   if (userId) {
-    const { error } = await supabase.rpc('record_listing_view', { p_listing_id: listingId })
-      .abortSignal(AbortSignal.timeout(15000))
-    if (error) throw error
-    // Independent aggregate analytics; personalization remains functional if the proposal is not installed.
-    await supabase.rpc('record_analytics_view', { p_listing: listingId }).abortSignal(AbortSignal.timeout(5000)).catch(() => {})
+    // Keep analytics independent of the member's recently viewed history.
+    const [history] = await Promise.all([
+      supabase.rpc('record_listing_view', { p_listing_id: listingId }).abortSignal(AbortSignal.timeout(15000)),
+      (async () => {
+        try {
+          await supabase.rpc('record_analytics_view', { p_listing: listingId }).abortSignal(AbortSignal.timeout(5000))
+        } catch {
+          // Best-effort analytics must not block listing discovery.
+        }
+      })(),
+    ])
+    if (history.error) throw history.error
   } else {
     saveGuestIds([listingId, ...guestIds().filter(id => id !== listingId)].slice(0, LIMIT))
   }
