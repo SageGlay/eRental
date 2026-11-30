@@ -30,7 +30,7 @@ export function ScreeningOwnerEditor({ listing, userId, screening }) {
   const [busy,setBusy] = useState(false)
   const [saved,setSaved] = useState(false)
   const active = useRef(false)
-  useEffect(() => {setMask(screening.mask);setSaved(false)},[screening.mask])
+  useEffect(() => {if(screening.mask != null)setMask(screening.mask)},[screening.mask])
   if (screening.loading) return <p role="status">Loading application requirements…</p>
   if (screening.error) return <div><p role="alert" className="form-error">{screening.error}</p><button type="button" className="btn btn-ghost" onClick={screening.refresh}>Try again</button></div>
   async function save() {
