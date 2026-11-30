@@ -10,6 +10,13 @@ import LoadError from '../components/LoadError.jsx'
 import Dialog from '../components/Dialog.jsx'
 
 const BUCKET='rental-agreements'
+// Storage calls do not reliably support cancellation. Bound the UI wait;
+// an upload may still complete privately and must be reconciled by its stable path.
+async function boundedStorage(promise) {
+ let timer
+ try { return await Promise.race([promise, new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Storage response unavailable')),15000)})]) }
+ finally { clearTimeout(timer) }
+}
 const stamp=value=>new Date(value).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'})
 export default function RentalRecordPage() {
  const {id}=useParams()
@@ -73,9 +80,12 @@ function RentalRecord({id}) {
    if(attempt.terms!==text||attempt.file!==file){setError('An earlier upload is unresolved. Restore that draft or reload the record before preparing a new version.');return}
    await run(async()=>{
      if(attempt.file&&!attempt.uploaded){
-       const {error}=await supabase.storage.from(BUCKET).upload(id+'/'+attempt.id+'.pdf',attempt.file,{contentType:'application/pdf',upsert:false})
-       if(error)throw error
-       attempt.uploaded=true
+       try {
+         const {error}=await boundedStorage(supabase.storage.from(BUCKET).upload(id+'/'+attempt.id+'.pdf',attempt.file,{contentType:'application/pdf',upsert:false}))
+         if(!error)attempt.uploaded=true
+       } catch { /* Publication RPC will verify the exact immutable private object. */ }
+       // On uncertain/duplicate upload the RPC confirms whether that same path exists.
+       // Do not choose a new path or overwrite an attachment.
      }
      await rpc('publish_rental_agreement',{p_booking:id,p_version_id:attempt.id,p_terms:text,p_attach:Boolean(attempt.file)})
      uploadAttempt.current=null;setTerms('');setFile(null)
@@ -85,7 +95,7 @@ function RentalRecord({id}) {
    if(working.current||!a.document_path)return
    working.current=true;setBusy(true);setError('');setDownload(null)
    try{
-     const {data,error}=await supabase.storage.from(BUCKET).download(a.document_path)
+     const {data,error}=await boundedStorage(supabase.storage.from(BUCKET).download(a.document_path))
      if(error||!data)throw Error('Unavailable')
      if(mounted.current)setDownload({id:a.id,url:URL.createObjectURL(data)})
    }catch{if(mounted.current)setError('The private PDF could not be opened.')}
@@ -95,8 +105,8 @@ function RentalRecord({id}) {
    if(!notes.trim()){setError('Enter condition notes.');return}
    run(async()=>{await rpc('record_rental_handover',{p_booking:id,p_stage:stage,p_condition:condition,p_notes:notes.trim()});setNotes('')},'Condition record saved.')
  }
- if(state.loading)return <main className="container page"><p role="status">Loading rental record…</p></main>
- if(state.error)return <main className="container page"><LoadError onRetry={load}>{state.error}</LoadError><Link to="/bookings">Back to bookings</Link></main>
+ if(state.loading)return <section className="container page"><p role="status">Loading rental record…</p></section>
+ if(state.error)return <section className="container page"><LoadError onRetry={load}>{state.error}</LoadError><Link to="/bookings">Back to bookings</Link></section>
  return <section className="container page">
    <Link to={owner?'/bookings?tab=incoming':'/bookings'}>Back to bookings</Link>
    <PageHeading title="Rental record"/>
