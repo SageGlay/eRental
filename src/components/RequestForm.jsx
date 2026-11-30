@@ -107,7 +107,7 @@ export default function RequestForm({ listing }) {
       </fieldset>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button type="submit" className="btn btn-primary btn-block" disabled={busy || availability.loading || Boolean(availability.error) || screening.loading || Boolean(screening.error) || screening.mask == null}>{busy ? 'Sending…' : screening.mask ? 'Submit application' : 'Send request'}</button>
-      <p className="detail__meta">Sending a request doesn’t reserve the item until the owner accepts. Rentals are booked by whole days. No payment is taken.</p>
+      <p className="detail__meta">Sending a request doesn’t reserve the item until the owner accepts. Rentals are booked by whole days. No payment is taken. The owner may review a limited summary of prior completed-rental evaluations when enough independent evaluations exist.</p>
     </form>
   )
 }
