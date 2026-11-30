@@ -32,14 +32,14 @@ import Icon from '../components/Icon.jsx'
 import '../styles/bookings.css'
 
 const SELECT =
-  'id, status, start_date, end_date, message, owner_response, price, price_period, deposit, application_requirement_mask, application_answers, application_terms, simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
+  'id, status, secure_payment_required, start_date, end_date, message, owner_response, price, price_period, deposit, application_requirement_mask, application_answers, application_terms, simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
 const STATUSES = Object.keys(STATUS_LABELS)
 const CONFIRMATION = {
   accepted: {
     title: 'Accept this rental request?',
     action: 'Accept',
     description:
-      'This confirms the requested dates for your listing. The renter can then simulate payment and arrange the handover with you.',
+      'This confirms the requested dates for your listing. Secure bookings require a mutually accepted digital contract and verified online funding before handover.',
   },
   rejected: {
     title: 'Decline this request?',
@@ -158,7 +158,7 @@ function BookingCard({ b, role, onChange, onResult }) {
   const refunded = payments.filter((p) => p.status === 'simulated_refunded')
   const sum = (list) => list.reduce((total, p) => total + Number(p.amount), 0)
   const estimate = estimateAmounts(b)
-  const canPay = !isOwner && b.status === 'accepted' && payments.length === 0
+  const canPay = !b.secure_payment_required && !isOwner && b.status === 'accepted' && payments.length === 0
   const actions = []
   if (b.status === 'pending') {
     if (isOwner)
@@ -166,9 +166,9 @@ function BookingCard({ b, role, onChange, onResult }) {
     else actions.push(['Cancel request', 'cancelled', true])
   }
   if (b.status === 'accepted') {
-    if (b.start_date > today())
+    if (!b.secure_payment_required && b.start_date > today())
       actions.push(['Cancel booking', 'cancelled', true])
-    if (isOwner && b.end_date <= today())
+    if (!b.secure_payment_required && isOwner && b.end_date <= today())
       actions.push(['Mark completed', 'completed', true])
   }
 
@@ -345,6 +345,7 @@ function BookingCard({ b, role, onChange, onResult }) {
             <PriceBreakdown estimate={estimate} simulated={canPay} />
           </div>
         </div>
+        {b.secure_payment_required && <p className="detail__meta">Online-only secure rental. Contract, funding and verified handover are managed in the rental record. Funded cancellation and completion are not enabled in this development increment.</p>}
         <ScreeningSummary booking={b} />
         <ApplicationHistory bookingId={b.id} status={b.status} />
         {isOwner && b.status === 'pending' && <ApplicantReputation key={b.id} bookingId={b.id} />}
