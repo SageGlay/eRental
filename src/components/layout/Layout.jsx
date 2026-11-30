@@ -22,6 +22,11 @@ export default function Layout() {
       '/listings': 'Browse rentals',
       '/list': 'Create listing',
       '/bookings': 'Bookings',
+      '/dashboard': 'Dashboard',
+      '/dashboard/analytics': 'Business analytics',
+      '/admin/handovers': 'Handover verification',
+      '/admin/settlements': 'Return and refund review',
+      '/admin/transactions/disputes': 'Transaction disputes',
       '/messages': 'Messages',
       '/viewings': 'Viewings',
       '/review-disputes': 'Review disputes',
@@ -51,7 +56,7 @@ export default function Layout() {
           ? 'Conversation'
           : pathname.startsWith('/owners/')
             ? 'Rental owner'
-            : 'Page not found')
+            : pathname.startsWith('/rentals/') ? 'Rental record' : 'Page not found')
     document.title = `${title} · eRental`
   }, [pathname])
 
