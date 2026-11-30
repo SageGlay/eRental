@@ -68,6 +68,10 @@ function AccountActions({ mobile = false }) {
         <Icon name="star" />
         Review disputes
       </Link>
+      <Link to="/my-user-reports">
+        <Icon name="shield" />
+        My account reports
+      </Link>
       <Link to="/verification">
         <Icon name="shield" />
         Account verification
@@ -112,13 +116,13 @@ export default function Navbar() {
   const { user, isAdmin } = useAuth()
   const unread = useUnreadCount()
   const taskLinks = user
-    ? [bookings, messages, listings, ...(isAdmin ? [['/admin', 'Admin', 'shield']] : [])]
+    ? [bookings, messages, listings, ...(isAdmin ? [['/admin/workspace', 'Admin', 'shield']] : [])]
     : [discover, ['/#categories', 'Categories', 'grid'], ['/list', 'List an item', 'plus']]
   const shortcuts = user
     ? [discover, browse, bookings, messages]
     : [discover, browse, ['/list', 'List an item', 'plus'], ['/login', 'Log in', 'user']]
   const menuLinks = user
-    ? [listings, ...(isAdmin ? [['/admin', 'Admin', 'shield']] : [])]
+    ? [listings, ...(isAdmin ? [['/admin/workspace', 'Admin', 'shield']] : [])]
     : [['/#categories', 'Categories', 'grid'], ['/#how-it-works', 'How renting works', 'key']]
   const [open, setOpen] = useState(false)
   const toggle = useRef(null)
