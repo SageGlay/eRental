@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import SearchBar from '../components/SearchBar.jsx'
 import DiscoveryInventory from '../components/DiscoveryInventory.jsx'
+import PromotedRentals from '../components/PromotedRentals.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadError from '../components/LoadError.jsx'
@@ -62,6 +63,7 @@ export default function Home() {
         )}
       </section>
 
+      {!auth.loading&&<PromotedRentals key={auth.user?.id||'guest'}/>}
       {auth.loading
         ? <p role="status">Loading listings…</p>
         : <DiscoveryInventory key={auth.user?.id || 'guest'} userId={auth.user?.id || null} />}
