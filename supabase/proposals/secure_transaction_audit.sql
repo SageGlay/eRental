@@ -94,7 +94,7 @@ REVOKE ALL ON FUNCTION public.secure_recovery_queue(integer),public.open_secure_
 GRANT EXECUTE ON FUNCTION public.secure_recovery_queue(integer),public.open_secure_admin_case(uuid,uuid,text,text) TO authenticated;
 -- Participant/admin read-only reconciliation, including closed bookings.
 CREATE FUNCTION public.secure_transaction_reconciliation(p_booking uuid)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 DECLARE b public.bookings; s public.secure_transaction_settlements; actor uuid:=auth.uid(); funded numeric; released numeric; refunded numeric; deducted numeric; issues text[]:=ARRAY[]::text[];
 BEGIN
  SELECT * INTO b FROM public.bookings WHERE id=p_booking;
@@ -127,7 +127,7 @@ BEGIN
  OR funded<released+refunded+deducted
  THEN issues:=array_append(issues,'terminal_balance_or_status_mismatch'); END IF;
  RETURN jsonb_build_object('booking_status',b.status,'balanced',cardinality(issues)=0,'issues',to_jsonb(issues),'funded_centavos',funded,'released_centavos',released,'refunded_centavos',refunded,'deducted_centavos',deducted,'held_centavos',funded-released-refunded-deducted);
-END $;
+END $$;
 REVOKE ALL ON FUNCTION public.secure_transaction_reconciliation(uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.secure_transaction_reconciliation(uuid) TO authenticated;
 
