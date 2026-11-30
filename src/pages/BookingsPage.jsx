@@ -22,6 +22,7 @@ import ReviewForm from '../components/ReviewForm.jsx'
 import { ScreeningSummary } from '../components/RentalScreening.jsx'
 import OwnerRentalSchedule from '../components/OwnerRentalSchedule.jsx'
 import ApplicationHistory from '../components/ApplicationHistory.jsx'
+import RentalFinancialSummary from '../components/RentalFinancialSummary.jsx'
 import { RenterEvaluation, ApplicantReputation } from '../components/RenterEvaluation.jsx'
 import { startConversation } from '../lib/messages.js'
 import EmptyState from '../components/EmptyState.jsx'
@@ -347,6 +348,7 @@ function BookingCard({ b, role, onChange, onResult }) {
         </div>
         <ScreeningSummary booking={b} />
         <ApplicationHistory bookingId={b.id} status={b.status} />
+        {['accepted','completed','cancelled'].includes(b.status) && <RentalFinancialSummary booking={b} />}
         {isOwner && b.status === 'pending' && <ApplicantReputation key={b.id} bookingId={b.id} />}
         {isOwner && b.status === 'completed' && <RenterEvaluation key={b.id} bookingId={b.id} />}
         {b.status === 'completed' && review && (
