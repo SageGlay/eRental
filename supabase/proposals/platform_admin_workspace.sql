@@ -153,14 +153,20 @@ BEGIN
  RETURN result;
 END $$;
 CREATE FUNCTION public.admin_marketplace_overview() RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
-DECLARE actor uuid:=auth.uid(); result jsonb; today date:=(now() AT TIME ZONE 'Asia/Manila')::date;
+DECLARE actor uuid:=auth.uid(); result jsonb; today date:=(now() AT TIME ZONE 'Asia/Manila')::date; coverage date;
 BEGIN
  IF actor IS NULL OR NOT public.is_admin() THEN RAISE EXCEPTION 'Workspace unavailable.' USING ERRCODE='42501'; END IF;
+ SELECT begins_on INTO coverage FROM erental_events.analytics_coverage WHERE id=true;
  WITH scoped AS MATERIALIZED(SELECT b.id,b.status,b.created_at,b.secure_payment_required FROM public.bookings b WHERE actor NOT IN(b.owner_id,b.renter_id)),
  checked AS MATERIALIZED(SELECT public.secure_transaction_reconciliation(id) AS q FROM scoped WHERE secure_payment_required),
  money AS(SELECT coalesce(bool_and((q->>'balanced')::boolean),true) AS balanced,coalesce(sum((q->>'funded_centavos')::numeric),0) AS funded,coalesce(sum((q->>'released_centavos')::numeric),0) AS released,coalesce(sum((q->>'held_centavos')::numeric),0) AS held,coalesce(sum((q->>'refunded_centavos')::numeric),0) AS refunded,coalesce(sum((q->>'deducted_centavos')::numeric),0) AS deducted FROM checked),
  months AS(SELECT g::date AS month FROM generate_series(date_trunc('month',today::timestamp)-interval '5 months',date_trunc('month',today::timestamp),interval '1 month') g),
- trend AS(SELECT m.month,(SELECT count(*) FROM public.profiles p WHERE (p.created_at AT TIME ZONE 'Asia/Manila')::date>=m.month AND (p.created_at AT TIME ZONE 'Asia/Manila')::date<(m.month+interval '1 month')::date) AS registrations,(SELECT count(*) FROM scoped b WHERE (b.created_at AT TIME ZONE 'Asia/Manila')::date>=m.month AND (b.created_at AT TIME ZONE 'Asia/Manila')::date<(m.month+interval '1 month')::date) AS applications FROM months m)
+ trend AS(SELECT m.month,(SELECT count(*) FROM public.profiles p WHERE (p.created_at AT TIME ZONE 'Asia/Manila')::date>=m.month AND (p.created_at AT TIME ZONE 'Asia/Manila')::date<(m.month+interval '1 month')::date) AS registrations,(SELECT count(*) FROM scoped b WHERE (b.created_at AT TIME ZONE 'Asia/Manila')::date>=m.month AND (b.created_at AT TIME ZONE 'Asia/Manila')::date<(m.month+interval '1 month')::date) AS applications,
+ (SELECT count(*) FROM public.listings l WHERE (l.created_at AT TIME ZONE 'Asia/Manila')::date>=m.month AND (l.created_at AT TIME ZONE 'Asia/Manila')::date<(m.month+interval '1 month')::date) AS listings,
+ (SELECT count(*) FROM public.conversations c WHERE actor NOT IN(c.owner_id,c.renter_id) AND (c.created_at AT TIME ZONE 'Asia/Manila')::date>=m.month AND (c.created_at AT TIME ZONE 'Asia/Manila')::date<(m.month+interval '1 month')::date) AS inquiries,
+ (SELECT CASE WHEN coverage IS NULL OR m.month<coverage THEN NULL ELSE count(*) END FROM erental_events.analytics_daily_views v WHERE v.view_day>=m.month AND v.view_day<(m.month+interval '1 month')::date) AS views,
+ (SELECT coalesce(sum(f.amount_centavos),0) FROM public.secure_funding_events f JOIN public.secure_payment_obligations o ON o.id=f.obligation_id JOIN scoped b ON b.id=o.booking_id WHERE b.secure_payment_required AND o.kind='rental' AND (f.funded_at AT TIME ZONE 'Asia/Manila')::date>=m.month AND (f.funded_at AT TIME ZONE 'Asia/Manila')::date<(m.month+interval '1 month')::date) AS rent_funded,
+ (SELECT coalesce(sum(r.amount_centavos),0) FROM public.secure_rental_releases r JOIN public.secure_payment_obligations o ON o.id=r.obligation_id JOIN scoped b ON b.id=o.booking_id WHERE b.secure_payment_required AND o.kind='rental' AND (r.released_at AT TIME ZONE 'Asia/Manila')::date>=m.month AND (r.released_at AT TIME ZONE 'Asia/Manila')::date<(m.month+interval '1 month')::date) AS rent_released FROM months m)
  SELECT jsonb_build_object('as_of',today,'accounts',(SELECT count(*) FROM public.profiles),'suspended',(SELECT count(*) FROM erental_events.account_suspensions),'verified',(SELECT count(*) FROM public.profiles WHERE verified_at IS NOT NULL),
  'visible_listings',(SELECT count(*) FROM public.listings l WHERE public.marketplace_listing_visible(l.id)),
  'listing_reports',(SELECT count(*) FROM public.listing_reports r JOIN public.listings l ON l.id=r.listing_id WHERE r.status='open' AND actor NOT IN(r.reporter_id,l.owner_id)),
@@ -172,7 +178,7 @@ BEGIN
  'handover_pending',(SELECT count(*) FROM public.secure_handover_evidence h JOIN scoped b ON b.id=h.booking_id WHERE h.review_status='pending' AND h.owner_confirmed_at IS NOT NULL AND b.status='accepted'),
  'return_pending',(SELECT count(*) FROM public.secure_returns r JOIN scoped b ON b.id=r.booking_id WHERE r.renter_response IS NOT NULL AND b.status='accepted'),
  'balanced',money.balanced,'funded',CASE WHEN money.balanced THEN money.funded END,'released',CASE WHEN money.balanced THEN money.released END,'held',CASE WHEN money.balanced THEN money.held END,'refunded',CASE WHEN money.balanced THEN money.refunded END,'deducted',CASE WHEN money.balanced THEN money.deducted END,
- 'months',(SELECT jsonb_agg(to_jsonb(t) ORDER BY month) FROM trend t))
+ 'view_coverage_start',coverage,'months',(SELECT jsonb_agg(CASE WHEN money.balanced THEN to_jsonb(t) ELSE to_jsonb(t)||jsonb_build_object('rent_funded',NULL,'rent_released',NULL) END ORDER BY month) FROM trend t))
  INTO result FROM money;
  RETURN result;
 END $$;
