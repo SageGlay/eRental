@@ -10,7 +10,7 @@ import { buildApplicationAnswers } from '../lib/rentalScreening.js'
 
 export default function RequestForm({ listing }) {
   const { user } = useAuth()
-  const availability = useListingAvailability(listing.id, Boolean(user && !listing.removed_by_admin && (listing.status === 'available' || (user.id === listing.owner_id && listing.status === 'unavailable'))))
+  const availability = useListingAvailability(listing.id, Boolean(!listing.removed_by_admin && (listing.status === 'available' || (user?.id === listing.owner_id && listing.status === 'unavailable'))))
   const [form, setForm] = useState({ start: '', end: '', message: '' })
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
@@ -20,7 +20,14 @@ export default function RequestForm({ listing }) {
   const [answers, setAnswers] = useState({})
   useEffect(() => { setAnswers({}) }, [screening.mask, screening.terms])
 
-  if (!user) return <p className="notice"><Link to="/login">Log in</Link> to request this rental.</p>
+  if (!user) return <>
+    <p className="notice"><Link to="/login">Log in</Link> to request this rental.</p>
+    {listing.status === 'available' && !listing.removed_by_admin && (
+      availability.loading ? <p role="status">Checking booked dates…</p> :
+      availability.error ? <div><p className="form-error" role="alert">Availability could not be checked.</p><button type="button" className="btn btn-ghost" onClick={availability.refresh}>Try again</button></div> :
+      <AvailabilityCalendar ranges={availability.ranges} listingAvailable refresh={availability.refresh} />
+    )}
+  </>
   if (user.id === listing.owner_id) return (
     <>
       <p className="notice">This is your listing. Requests will appear under Bookings.</p>
