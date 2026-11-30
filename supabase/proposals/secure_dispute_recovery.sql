@@ -119,6 +119,8 @@ END $$;
 -- Validate source events before any recovery operation; no client amounts.
 CREATE FUNCTION erental_events.secure_recovery_balanced(p_booking uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT NOT EXISTS(SELECT FROM public.simulated_payments WHERE booking_id=p_booking)
+ AND NOT EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=p_booking AND NOT EXISTS(SELECT FROM public.rental_agreements a WHERE a.id=o.agreement_id AND a.booking_id=p_booking AND a.secure_contract IS NOT NULL))
+ AND NOT EXISTS(SELECT FROM public.rental_agreements a JOIN public.bookings b ON b.id=a.booking_id WHERE a.booking_id=p_booking AND (a.secure_contract IS NULL OR a.secure_contract->>'booking_id' IS DISTINCT FROM b.id::text OR a.secure_contract->>'owner_id' IS DISTINCT FROM b.owner_id::text OR a.secure_contract->>'renter_id' IS DISTINCT FROM b.renter_id::text OR (a.secure_contract->>'rental_centavos')::bigint IS DISTINCT FROM (SELECT coalesce(sum(o.amount_centavos),0) FROM public.secure_payment_obligations o WHERE o.agreement_id=a.id AND o.booking_id=b.id AND o.kind='rental') OR (a.secure_contract->>'deposit_centavos')::bigint IS DISTINCT FROM (SELECT coalesce(sum(o.amount_centavos),0) FROM public.secure_payment_obligations o WHERE o.agreement_id=a.id AND o.booking_id=b.id AND o.kind='deposit') OR (a.secure_contract->>'installment_count')::integer IS DISTINCT FROM (SELECT count(*) FROM public.secure_payment_obligations o WHERE o.agreement_id=a.id AND o.booking_id=b.id AND o.kind='rental')))
  AND NOT EXISTS(SELECT FROM public.secure_payment_obligations o JOIN public.secure_funding_events f ON f.obligation_id=o.id WHERE o.booking_id=p_booking
  AND (f.amount_centavos<>o.amount_centavos OR NOT EXISTS(SELECT FROM public.secure_checkout_attempts t WHERE t.id=f.sandbox_reference AND t.obligation_id=o.id AND t.status='succeeded' AND t.amount_centavos=o.amount_centavos AND t.currency='PHP')))
  AND NOT EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=p_booking
@@ -210,12 +212,20 @@ BEGIN
  IF OLD.secure_payment_required AND NEW.status IS DISTINCT FROM OLD.status AND NEW.status IN('cancelled','completed') THEN
   IF EXISTS(SELECT FROM public.secure_dispute_cases c WHERE c.booking_id=OLD.id AND c.status<>'resolved')
   OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=OLD.id AND t.status='pending')
-  OR (EXISTS(SELECT FROM public.secure_cancellation_requests WHERE booking_id=OLD.id) AND NOT EXISTS(SELECT FROM public.secure_transaction_settlements WHERE booking_id=OLD.id))
+  OR ((EXISTS(SELECT FROM public.secure_cancellation_requests WHERE booking_id=OLD.id) OR EXISTS(SELECT FROM public.secure_release_holds WHERE booking_id=OLD.id)) AND NOT EXISTS(SELECT FROM public.secure_transaction_settlements WHERE booking_id=OLD.id))
   THEN RAISE EXCEPTION 'Transaction recovery required before closure.'; END IF;
  END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER secure_case_status_gate BEFORE UPDATE OF status ON public.bookings FOR EACH ROW EXECUTE FUNCTION erental_events.block_unsafe_secure_status();
+
+CREATE FUNCTION erental_events.block_case_release() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+BEGIN
+ IF EXISTS(SELECT FROM public.secure_payment_obligations o JOIN public.secure_dispute_cases c ON c.booking_id=o.booking_id WHERE o.id=NEW.obligation_id AND c.status<>'resolved') THEN RAISE EXCEPTION 'Dispute under review.'; END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER secure_case_release_gate BEFORE INSERT ON public.secure_rental_releases FOR EACH ROW EXECUTE FUNCTION erental_events.block_case_release();
+REVOKE ALL ON FUNCTION erental_events.block_case_release() FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.secure_dispute_queue(p_page integer DEFAULT 0) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 DECLARE result jsonb;
@@ -225,6 +235,7 @@ BEGIN
  SELECT c.*,l.title,b.start_date,b.end_date,
  (SELECT to_jsonb(p) FROM public.secure_dispute_proposals p WHERE p.case_id=c.id AND NOT EXISTS(SELECT FROM public.secure_dispute_reviews d WHERE d.proposal_id=p.id) ORDER BY p.proposed_at DESC LIMIT 1) AS proposal,
  (SELECT count(*) FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='pending') AS pending_attempts,
+ coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'created_at',t.created_at,'amount_centavos',t.amount_centavos) ORDER BY t.created_at) FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='pending'),'[]'::jsonb) AS pending_references,
  (SELECT count(*) FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND o.due_date<(now() AT TIME ZONE 'Asia/Manila')::date AND NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id)) AS overdue,
  erental_events.secure_recovery_balanced(b.id) AS balanced
  FROM public.secure_dispute_cases c JOIN public.bookings b ON b.id=c.booking_id LEFT JOIN public.listings l ON l.id=b.listing_id
