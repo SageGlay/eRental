@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:unit": "node --test tests/unit/*.test.js",
     "test:db": "node --test tests/postgres/*.test.js",
     "dev": "vite",
     "build": "vite build",
