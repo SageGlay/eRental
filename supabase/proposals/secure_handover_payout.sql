@@ -112,7 +112,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION erental_events.secure_handover_funded(p_booking uuid)
-RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT EXISTS(
  SELECT FROM public.bookings b JOIN public.rental_agreements a ON a.booking_id=b.id
  WHERE b.id=p_booking AND b.secure_payment_required AND b.status='accepted'
@@ -125,7 +125,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
  AND (o.kind='deposit' OR o.installment_no=1)
  AND (o.agreement_id<>a.id OR NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id AND f.amount_centavos=o.amount_centavos)))
  )
-$;
+$$;
 REVOKE ALL ON FUNCTION erental_events.secure_handover_funded(uuid) FROM PUBLIC,anon,authenticated,service_role;
 
 -- Irreversible in this phase: a participant may freeze all remaining releases.
