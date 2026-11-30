@@ -71,7 +71,7 @@ BEGIN
    IF erental_events.marketplace_suspended(NEW.owner_id) OR erental_events.marketplace_suspended(NEW.renter_id) OR NOT public.marketplace_listing_visible(NEW.listing_id) OR NOT EXISTS(SELECT FROM public.listings l WHERE l.id=NEW.listing_id AND l.status='available')
    THEN RAISE EXCEPTION 'New rental activity restricted.' USING ERRCODE='42501'; END IF;
   END IF;
- ELSIF TG_TABLE_NAME='conversations' THEN
+ ELSIF TG_TABLE_NAME IN('conversations','viewing_appointments') THEN
   PERFORM 1 FROM public.profiles WHERE id IN(NEW.owner_id,NEW.renter_id) ORDER BY id FOR SHARE;
   IF erental_events.marketplace_suspended(NEW.owner_id) OR erental_events.marketplace_suspended(NEW.renter_id) THEN RAISE EXCEPTION 'New conversation restricted.' USING ERRCODE='42501'; END IF;
  END IF;
@@ -80,6 +80,7 @@ END $$;
 CREATE TRIGGER marketplace_listing_gate BEFORE INSERT OR UPDATE ON public.listings FOR EACH ROW EXECUTE FUNCTION erental_events.guard_marketplace_activity();
 CREATE TRIGGER marketplace_booking_gate BEFORE INSERT OR UPDATE OF status ON public.bookings FOR EACH ROW EXECUTE FUNCTION erental_events.guard_marketplace_activity();
 CREATE TRIGGER marketplace_conversation_gate BEFORE INSERT ON public.conversations FOR EACH ROW EXECUTE FUNCTION erental_events.guard_marketplace_activity();
+CREATE TRIGGER marketplace_viewing_gate BEFORE INSERT ON public.viewing_appointments FOR EACH ROW EXECUTE FUNCTION erental_events.guard_marketplace_activity();
 REVOKE ALL ON FUNCTION erental_events.guard_marketplace_activity() FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION public.admin_account_action(p_user uuid,p_action text,p_reason text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
