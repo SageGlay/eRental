@@ -42,6 +42,8 @@ export default function Layout() {
       '/profile': 'My profile',
       '/verification': 'Account verification',
       '/admin': 'Listing reports',
+      '/admin/workspace': 'Platform administration',
+      '/my-user-reports': 'My account reports',
       '/admin/verification': 'Verification review',
       '/admin/conversation-reports': 'Conversation reports',
       '/admin/review-disputes': 'Review dispute moderation',
