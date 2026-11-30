@@ -53,7 +53,7 @@ export function RenterEvaluation({bookingId}) {
   const r=state.record
   return <section className="booking-card__review" aria-label="Private renter evaluation">
     <h4>Private renter evaluation</h4>
-    <p className="detail__meta">Your ratings are private to you; qualifying owner-side applicant screening shows limited anonymous aggregate ratings. Simulated payments do not establish real payment performance.</p>
+    <p className="detail__meta">Your ratings are private to you; qualifying owner-side applicant screening shows limited aggregate ratings. Simulated payments do not establish real payment performance.</p>
     {state.loading?<p role="status">Checking evaluation…</p>:state.error?<><p role="alert" className="form-error">{state.error}</p><button type="button" className="btn btn-ghost" onClick={check} disabled={busy}>Check saved evaluation</button></>:r?<dl>
       {EVALUATION_DIMENSIONS.map(({key,label})=><div key={key}><dt>{label}</dt><dd><StarRating value={r[{payment:'payment_rating',conduct:'conduct_rating',care:'property_care_rating'}[key]]}/></dd></div>)}
     </dl>:<button type="button" className="btn btn-ghost" onClick={()=>setOpen(true)} disabled={busy||needsCheck}>Evaluate renter</button>}
