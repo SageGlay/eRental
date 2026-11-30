@@ -61,15 +61,18 @@ CREATE POLICY marketplace_visibility_member ON public.listings AS RESTRICTIVE FO
 CREATE FUNCTION erental_events.guard_marketplace_activity() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  IF TG_TABLE_NAME='listings' THEN
+  PERFORM 1 FROM public.profiles WHERE id=NEW.owner_id FOR SHARE;
   IF TG_OP='INSERT' OR (TG_OP='UPDATE' AND auth.uid()=NEW.owner_id AND NEW.status<>'removed') THEN
    IF erental_events.marketplace_suspended(NEW.owner_id) THEN RAISE EXCEPTION 'Marketplace activity suspended.' USING ERRCODE='42501'; END IF;
   END IF;
  ELSIF TG_TABLE_NAME='bookings' THEN
   IF TG_OP='INSERT' OR (TG_OP='UPDATE' AND OLD.status='pending' AND NEW.status='accepted') THEN
-   IF erental_events.marketplace_suspended(NEW.owner_id) OR erental_events.marketplace_suspended(NEW.renter_id) OR NOT public.marketplace_listing_visible(NEW.listing_id)
+   PERFORM 1 FROM public.profiles WHERE id IN(NEW.renter_id,NEW.owner_id,(SELECT owner_id FROM public.listings WHERE id=NEW.listing_id)) ORDER BY id FOR SHARE;
+   IF erental_events.marketplace_suspended(NEW.owner_id) OR erental_events.marketplace_suspended(NEW.renter_id) OR NOT public.marketplace_listing_visible(NEW.listing_id) OR NOT EXISTS(SELECT FROM public.listings l WHERE l.id=NEW.listing_id AND l.status='available')
    THEN RAISE EXCEPTION 'New rental activity restricted.' USING ERRCODE='42501'; END IF;
   END IF;
  ELSIF TG_TABLE_NAME='conversations' THEN
+  PERFORM 1 FROM public.profiles WHERE id IN(NEW.owner_id,NEW.renter_id) ORDER BY id FOR SHARE;
   IF erental_events.marketplace_suspended(NEW.owner_id) OR erental_events.marketplace_suspended(NEW.renter_id) THEN RAISE EXCEPTION 'New conversation restricted.' USING ERRCODE='42501'; END IF;
  END IF;
  RETURN NEW;
