@@ -111,6 +111,23 @@ BEGIN
  PERFORM erental_events.emit(b.renter_id,'renter','secure_handover_ready',b.id,h.id);
 END $$;
 
+CREATE FUNCTION erental_events.secure_handover_funded(p_booking uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
+ SELECT EXISTS(
+ SELECT FROM public.bookings b JOIN public.rental_agreements a ON a.booking_id=b.id
+ WHERE b.id=p_booking AND b.secure_payment_required AND b.status='accepted'
+ AND a.secure_contract IS NOT NULL AND a.owner_accepted_at IS NOT NULL AND a.renter_accepted_at IS NOT NULL
+ AND (SELECT count(*) FROM public.profiles p WHERE p.id IN(b.owner_id,b.renter_id) AND p.verified_at IS NOT NULL AND p.verified_kind IS NOT NULL)=2
+ AND NOT EXISTS(SELECT FROM public.simulated_payments p WHERE p.booking_id=b.id)
+ AND EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND o.agreement_id=a.id AND o.kind='rental' AND o.installment_no=1)
+ AND (SELECT coalesce(sum(o.amount_centavos),0) FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND o.kind='deposit')=(a.secure_contract->>'deposit_centavos')::bigint
+ AND NOT EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=b.id
+ AND (o.kind='deposit' OR o.installment_no=1)
+ AND (o.agreement_id<>a.id OR NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id AND f.amount_centavos=o.amount_centavos)))
+ )
+$;
+REVOKE ALL ON FUNCTION erental_events.secure_handover_funded(uuid) FROM PUBLIC,anon,authenticated,service_role;
+
 -- Irreversible in this phase: a participant may freeze all remaining releases.
 -- A later dispute-resolution increment will add reviewed resolution.
 CREATE FUNCTION public.freeze_secure_release(p_booking uuid,p_reason text)
@@ -179,7 +196,8 @@ BEGIN
  END IF;
  IF h.review_status<>'pending' THEN RAISE EXCEPTION 'Evidence is no longer pending.'; END IF;
  IF p_decision='approved' THEN
-  IF NOT erental_events.secure_handover_ready(b.id)
+  IF NOT erental_events.secure_handover_funded(b.id)
+   OR (h.owner_confirmed_at AT TIME ZONE 'Asia/Manila')::date NOT BETWEEN b.start_date AND b.end_date
    OR EXISTS(SELECT FROM public.secure_release_holds WHERE booking_id=b.id)
    OR EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND (o.kind='deposit' OR o.installment_no=1)
      AND NOT EXISTS(SELECT FROM public.secure_funding_events f JOIN public.secure_checkout_attempts t ON t.id=f.sandbox_reference
