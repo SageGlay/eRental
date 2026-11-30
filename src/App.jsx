@@ -15,6 +15,7 @@ const ConversationPage = lazy(() => import('./pages/ConversationPage.jsx'))
 const MessagesPage = lazy(() => import('./pages/MessagesPage.jsx'))
 const AdminPage = lazy(() => import('./pages/AdminPage.jsx'))
 const AdminHandoverPage = lazy(() => import('./pages/AdminHandoverPage.jsx'))
+const AdminSettlementPage = lazy(() => import('./pages/AdminSettlementPage.jsx'))
 import RequireAdmin from './components/RequireAdmin.jsx'
 const BookingsPage = lazy(() => import('./pages/BookingsPage.jsx'))
 const RentalRecordPage = lazy(() => import('./pages/RentalRecordPage.jsx'))
@@ -72,6 +73,7 @@ export default function App() {
         <Route path="viewings" element={<RequireAuth><ViewingsPage /></RequireAuth>} />
         <Route path="owners/:id" element={<OwnerProfilePage />} />
         <Route path="review-disputes" element={<RequireAuth><ReviewDisputesPage /></RequireAuth>} />
+        <Route path="admin/settlements" element={<RequireAdmin><AdminSettlementPage /></RequireAdmin>} />
         <Route path="admin/handovers" element={<RequireAdmin><AdminHandoverPage /></RequireAdmin>} />
         <Route path="admin/conversation-reports" element={<RequireAdmin><AdminConversationReportsPage /></RequireAdmin>} />
         <Route path="admin/review-disputes" element={<RequireAdmin><AdminReviewDisputesPage /></RequireAdmin>} />
