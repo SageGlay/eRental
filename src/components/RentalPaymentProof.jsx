@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabaseClient.js'
 import { validateAgreementPdf } from '../lib/rentalAgreement.js'
 import { PAYMENT_METHODS, paymentReviewArgs } from '../lib/paymentProof.js'
 import Dialog from './Dialog.jsx'
+import InstallmentLedger from './InstallmentLedger.jsx'
+import { formatPrice } from '../lib/format.js'
 const bucket='rental-payment-proofs'
 async function bounded(promise){
  let timer
@@ -11,10 +13,11 @@ async function bounded(promise){
 }
 export default function RentalPaymentProof({booking,owner}){
  const id=booking.id
- const [state,setState]=useState({loading:true,error:false,instructions:null,proofs:[],paid:false})
+ const [state,setState]=useState({loading:true,error:false,instructions:null,proofs:[],obligations:[],paid:false})
  const [method,setMethod]=useState('cash')
  const [instructions,setInstructions]=useState('')
  const [file,setFile]=useState(null)
+ const [obligationId,setObligationId]=useState('')
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  const [feedback,setFeedback]=useState('')
@@ -26,15 +29,16 @@ export default function RentalPaymentProof({booking,owner}){
   active.current?.abort()
   const c=new AbortController();active.current=c
   const timer=setTimeout(()=>c.abort(),15000)
-  setState({loading:true,error:false,instructions:null,proofs:[],paid:false})
+  setState({loading:true,error:false,instructions:null,proofs:[],obligations:[],paid:false})
   try{
-   const [i,p,s]=await Promise.all([
+   const [i,p,s,o]=await Promise.all([
     supabase.from('rental_payment_instructions').select('booking_id,method,instructions').eq('booking_id',id).abortSignal(c.signal).maybeSingle(),
-    supabase.from('rental_payment_proofs').select('id,status,document_path,decision_note,created_at,decided_at').eq('booking_id',id).order('created_at',{ascending:false}).abortSignal(c.signal),
-    supabase.from('simulated_payments').select('id').eq('booking_id',id).limit(1).abortSignal(c.signal)])
-   if(i.error||p.error||s.error)throw Error('Unavailable')
-   if(active.current===c)setState({loading:false,error:false,instructions:i.data,proofs:p.data||[],paid:Boolean(s.data?.length)})
-  }catch{if(active.current===c)setState({loading:false,error:true,instructions:null,proofs:[],paid:false})}
+    supabase.from('rental_payment_proofs').select('id,status,document_path,decision_note,created_at,decided_at,obligation_id').eq('booking_id',id).order('created_at',{ascending:false}).abortSignal(c.signal),
+    supabase.from('simulated_payments').select('id').eq('booking_id',id).limit(1).abortSignal(c.signal),
+    supabase.from('rental_payment_obligations').select('*').eq('booking_id',id).order('due_date').order('installment_no').abortSignal(c.signal)])
+   if(i.error||p.error||s.error||o.error)throw Error('Unavailable')
+   if(active.current===c)setState({loading:false,error:false,instructions:i.data,proofs:p.data||[],obligations:o.data||[],paid:Boolean(s.data?.length)})
+  }catch{if(active.current===c)setState({loading:false,error:true,instructions:null,proofs:[],obligations:[],paid:false})}
   finally{clearTimeout(timer)}
  },[id])
  useEffect(()=>{mounted.current=true;load();return()=>{mounted.current=false;active.current?.abort();active.current=null}},[load])
@@ -53,12 +57,14 @@ export default function RentalPaymentProof({booking,owner}){
  }
  async function submit(){
   try{await validateAgreementPdf(file)}catch(e){setError(e.message);return}
-  if(!attempt.current)attempt.current={id:crypto.randomUUID(),file}
-  if(attempt.current.file!==file){setError('Restore the original file or reload before retrying the unresolved upload.');return}
+  if(state.obligations.length&&!eligible.some(o=>o.id===obligationId)){setError('Select an outstanding obligation.');return}
+  if(!attempt.current)attempt.current={id:crypto.randomUUID(),file,obligationId:state.obligations.length?obligationId:null}
+  if(attempt.current.file!==file||attempt.current.obligationId!==(state.obligations.length?obligationId:null)){setError('Restore the original file or reload before retrying the unresolved upload.');return}
   const a=attempt.current
   await run(async()=>{
    try{await bounded(supabase.storage.from(bucket).upload(id+'/'+a.id+'.pdf',a.file,{contentType:'application/pdf',upsert:false}))}catch{/* server verifies immutable path */}
-   await rpc('submit_rental_payment_proof',{p_booking:id,p_proof:a.id})
+   if(a.obligationId)await rpc('submit_installment_proof',{p_booking:id,p_proof:a.id,p_obligation:a.obligationId})
+   else await rpc('submit_rental_payment_proof',{p_booking:id,p_proof:a.id})
    attempt.current=null;setFile(null)
   },'Proof submitted for simulated review.')
  }
@@ -75,6 +81,7 @@ export default function RentalPaymentProof({booking,owner}){
   run(()=>rpc('review_rental_payment_proof',args),'Simulated review recorded.')
  }
  const pending=state.proofs.some(p=>['pending','confirmed'].includes(p.status))
+ const eligible=state.obligations.filter(o=>!o.paid_at&&!o.voided_at&&!state.proofs.some(p=>p.obligation_id===o.id&&['pending','confirmed'].includes(p.status)))
  return <section className="availability-calendar" aria-label="Simulated payment proof">
   <h2>Payment methods and proof (simulation)</h2>
   <p className="detail__meta">Use synthetic documents only. Do not transfer real money or enter actual account numbers, passwords or financial credentials.</p>
@@ -89,8 +96,9 @@ export default function RentalPaymentProof({booking,owner}){
    <p>Publishing locks this booking to proof-based review. Instructions cannot be changed in this version.</p>
    <button type="submit" className="btn btn-primary">Publish instructions</button></fieldset>
   </form>}
-  {!owner&&booking.status==='accepted'&&state.instructions&&!state.paid&&!pending&&<form onSubmit={e=>{e.preventDefault();submit()}}>
-   <fieldset disabled={busy}><legend>Submit test payment proof</legend><div className="field"><label htmlFor="proof-pdf">Synthetic PDF (up to 5 MB)</label><input id="proof-pdf" type="file" required accept="application/pdf" onChange={e=>setFile(e.target.files?.[0]||null)}/></div>
+  {state.instructions&&<InstallmentLedger booking={booking} rows={state.obligations} owner={owner} canPublish={booking.status==='accepted'&&!state.paid&&!state.proofs.length} busy={busy} onPublish={args=>run(()=>rpc('publish_rental_installments',args),'Installment plan published.')}/>}
+  {!owner&&booking.status==='accepted'&&state.instructions&&!state.paid&&(state.obligations.length?eligible.length>0:!pending)&&<form onSubmit={e=>{e.preventDefault();submit()}}>
+   <fieldset disabled={busy}><legend>Submit test payment proof</legend>{state.obligations.length>0&&<div className="field"><label htmlFor="proof-obligation">Payment obligation</label><select id="proof-obligation" required value={obligationId} onChange={e=>setObligationId(e.target.value)}><option value="">Choose obligation</option>{eligible.map(o=><option key={o.id} value={o.id}>{o.kind==='deposit'?'Deposit':'Installment '+o.installment_no} · {formatPrice(Number(o.amount_centavos)/100)}</option>)}</select></div>}<div className="field"><label htmlFor="proof-pdf">Synthetic PDF (up to 5 MB)</label><input id="proof-pdf" type="file" required accept="application/pdf" onChange={e=>setFile(e.target.files?.[0]||null)}/></div>
    <button type="submit" className="btn btn-primary">Submit proof</button></fieldset>
   </form>}
   {state.proofs.map(p=><article key={p.id} className="booking-card__note">
@@ -101,8 +109,8 @@ export default function RentalPaymentProof({booking,owner}){
    {owner&&p.status==='pending'&&booking.status==='accepted'&&<><button type="button" className="btn btn-primary" disabled={busy} onClick={()=>{setNote('');setDecision({id:p.id,status:'confirmed'})}}>Confirm simulation</button><button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>{setNote('');setDecision({id:p.id,status:'rejected'})}}>Reject proof</button></>}
   </article>)}
   </>}
-  {decision&&<Dialog title={decision.status==='confirmed'?'Confirm simulated full payment?':'Reject payment proof?'} busy={busy} onClose={()=>setDecision(null)}>
-   <p>{decision.status==='confirmed'?'This records the full rental and deposit as simulated paid. No real funds are transferred.':'The renter may submit a new synthetic proof.'}</p>
+  {decision&&<Dialog title={decision.status==='confirmed'?'Confirm simulated payment?':'Reject payment proof?'} busy={busy} onClose={()=>setDecision(null)}>
+   <p>{decision.status==='confirmed'?'This records the selected obligation (or full rental and deposit for non-installment bookings) as simulated paid. No real funds are transferred.':'The renter may submit a new synthetic proof.'}</p>
    <div className="field"><label htmlFor="proof-decision-note">Decision note {decision.status==='rejected'?'(required)':'(optional)'}</label><textarea id="proof-decision-note" maxLength={500} value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/></div>
    {error&&<p role="alert" className="form-error">{error}</p>}
    <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button>
