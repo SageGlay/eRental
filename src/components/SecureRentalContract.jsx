@@ -3,6 +3,7 @@ import {supabase} from '../lib/supabaseClient.js'
 import {formatPrice,formatDate} from '../lib/format.js'
 import {secureContractSummary,fundingRows} from '../lib/secureContract.js'
 import Dialog from './Dialog.jsx'
+import SecureHandover from './SecureHandover.jsx'
 import {checkoutState} from '../lib/secureCheckout.js'
 import '../styles/availability-calendar.css'
 const money=c=>formatPrice(c/100)
@@ -53,7 +54,7 @@ export default function SecureRentalContract({booking,owner}){
  const a=state?.agreement,s=state?.summary,c=a?.secure_contract
  return <section className="availability-calendar" aria-label="Secure online rental contract">
   <h2>Secure online rental (sandbox)</h2>
-  <p className="detail__meta">Online payments only. This prototype does not collect or transfer real money. Sandbox checkout requests are available; a trusted test callback must confirm funding. No live gateway, handover verification or settlement is enabled.</p>
+  <p className="detail__meta">Online payments only. This prototype does not collect or transfer real money. Sandbox checkout requests are available; a trusted test callback must confirm funding. No live gateway, payout or settlement is enabled.</p>
   {error&&<p role="alert" className="form-error">{error}</p>}
   {notice&&<p role="status" className="form-success">{notice}</p>}
   <button type="button" className="btn btn-ghost" disabled={busy||!state} onClick={()=>{setError('');load()}}>Refresh contract</button>
@@ -81,6 +82,7 @@ export default function SecureRentalContract({booking,owner}){
    <p>Fixed booking prices and required deposit will be included automatically. The first installment and full required deposit must be funded before handover. Publishing locks this agreement; revisions are not yet supported.</p>
    <button type="submit" className="btn btn-primary">Review contract publication</button></fieldset>
   </form>}</>}
+  {state&&!state.failed&&<SecureHandover key={id} booking={booking} owner={owner} ready={Boolean(s?.readyForHandoverReview)}/>}
   {decision&&<Dialog title={decision.kind==='checkout'?'Start simulated online checkout?':decision.kind==='publish'?'Publish immutable agreement?':'Accept the digital agreement?'} busy={busy} onClose={()=>setDecision(null)}>
     <p>{decision.kind==='checkout'?'Request test funding for '+money(decision.amount)+'. No real money or payment credentials are collected. This request alone does not mark the obligation paid.':decision.kind==='publish'?'The payment schedule is calculated from the stored booking rate and dates. Both parties must accept the published terms.':'I have reviewed the rental terms, amount, payment schedule and required deposit. This records my electronic acknowledgment, not a certified digital signature.'}</p>
     <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>Confirm</button>
