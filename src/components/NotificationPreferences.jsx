@@ -13,7 +13,7 @@ export default function NotificationPreferences({userId}){
   const timer=setTimeout(()=>c.abort(),15000)
   setLoading(true);setSaved(null);setDraft(null)
   try{
-   const {data,error}=await supabase.from('notification_preferences').select('email_mask,sms_mask,revision').eq('user_id',userId).abortSignal(c.signal).maybeSingle()
+   const {data,error}=await supabase.from('notification_preferences').select('email_mask,revision').eq('user_id',userId).abortSignal(c.signal).maybeSingle()
    if(error)throw error
    const parsed=parsePreferences(data??DEFAULT_PREFERENCES)
    if(active.current===c){setSaved(parsed);setDraft(parsed)}
@@ -31,24 +31,22 @@ export default function NotificationPreferences({userId}){
    const {data,error}=await supabase.rpc('save_notification_preferences',preferenceArgs(draft)).abortSignal(c.signal)
    if(error)throw error
    const parsed=parsePreferences(data)
-   if(parsed.email_mask!==draft.email_mask||parsed.sms_mask!==draft.sms_mask)throw Error('Unconfirmed')
-   if(mutation.current===c){setSaved(parsed);setDraft(parsed);setNotice('Alert preferences saved. Email and SMS remain in test-preview mode.')}
+   if(parsed.email_mask!==draft.email_mask)throw Error('Unconfirmed')
+   if(mutation.current===c){setSaved(parsed);setDraft(parsed);setNotice('Alert preferences saved. Email remains in test-preview mode.')}
   }catch{
    if(mutation.current===c){setError('Could not confirm your changes. Check the reloaded preferences before retrying.');await load()}
   }finally{clearTimeout(timer);if(mutation.current===c){mutation.current=null;setBusy(false)}}
  }
- const changed=draft&&saved&&(draft.email_mask!==saved.email_mask||draft.sms_mask!==saved.sms_mask)
+ const changed=draft&&saved&&(draft.email_mask!==saved.email_mask)
  return <section className="availability-calendar" aria-label="Notification preferences">
   <h2>Notification preferences</h2>
-  <p className="detail__meta">In-app notifications stay available. Email and SMS selections are opt-in for the academic prototype; external delivery is not active. Do not enter contact information here.</p>
+  <p className="detail__meta">In-app notifications stay available. Email selections are opt-in for the academic prototype; external delivery is not active. Do not enter contact information here.</p>
   {notice&&<p role="status" className="form-success">{notice}</p>}
   {error&&<p role="alert" className="form-error">{error}</p>}
   {loading?<p role="status">Checking alert preferences…</p>:!draft?<button type="button" className="btn btn-ghost" onClick={()=>{setError('');load()}}>Try again</button>:<form onSubmit={save}>
-   <fieldset disabled={busy}><legend>Optional alert channels (test preview)</legend>
+   <fieldset disabled={busy}><legend>Optional email alerts (test preview)</legend>
     {ALERT_CATEGORIES.map(category=><fieldset key={category.bit}><legend>{category.label}</legend>
-     {['email_mask','sms_mask'].map(channel=><div className="field" key={channel}><label>
-      <input type="checkbox" checked={Boolean(draft[channel]&category.bit)} onChange={e=>{setNotice('');setDraft(p=>togglePreference(p,channel,category.bit,e.target.checked))}}/> {channel==='email_mask'?'Email':'SMS'}
-     </label></div>)}
+     <div className="field"><label><input type="checkbox" checked={Boolean(draft.email_mask&category.bit)} onChange={e=>{setNotice('');setDraft(p=>togglePreference(p,category.bit,e.target.checked))}}/> Email</label></div>
     </fieldset>)}
     <button type="submit" className="btn btn-primary" disabled={!changed||busy}>{busy?'Saving…':'Save preferences'}</button>
     <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>{setError('');setNotice('');load()}}>Reload preferences</button>
