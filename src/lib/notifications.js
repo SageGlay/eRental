@@ -24,6 +24,11 @@ const events = new Map([
   ['review_response_published', ['star', 'Owner responded to your review', 'Open the listing to see the response.']],
   ['review_dispute_resolved', ['shield', 'Review dispute resolved', 'Open your review disputes to see the decision.']],
   ['review_visibility_updated', ['shield', 'Review visibility updated', 'An administrator reviewed the visibility of your rental review.']],
+  ['rental_agreement_published', ['check', 'Rental agreement available', 'Review the current private rental agreement.']],
+  ['rental_agreement_accepted', ['check', 'Agreement acknowledged', 'The other participant accepted this version.']],
+  ['rental_agreement_mutual', ['check', 'Agreement accepted by both parties', 'Open the rental record for the next steps.']],
+  ['rental_check_in', ['calendar', 'Rental check-in recorded', 'Review the recorded rental condition.']],
+  ['rental_check_out', ['calendar', 'Rental check-out recorded', 'Review the recorded return condition.']],
   ['conversation_report_resolved', ['shield', 'Conversation report resolved', 'Open your conversation to check the report status.']],
 ])
 
@@ -46,6 +51,7 @@ export function notificationDisplay({ event_type: type, recipient_role: role, en
       if (role === 'renter') to = `/listings/${id}#rental-reviews`
     } else if (role === 'owner' || role === 'renter') {
       if (type === 'inquiry_received' || type === 'message_received') to = '/messages/' + id
+      else if (type.startsWith('rental_agreement_') || type === 'rental_check_in' || type === 'rental_check_out') to = '/rentals/' + id
       else if (type.startsWith('viewing_')) to = '/viewings' + (role === 'owner' ? '?tab=incoming' : '') + '#viewing-' + id
       else to = '/bookings' + (role === 'owner' ? '?tab=incoming' : '') + '#booking-' + id
     }
