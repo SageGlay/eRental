@@ -15,14 +15,14 @@ export default function RentalFinancialSummary({booking}) {
   <dl>
    <div><dt>Rental charge estimate</dt><dd>{money(ledger.charges.rental)}</dd></div>
    <div><dt>Deposit requirement</dt><dd>{money(ledger.charges.deposit)}</dd></div>
-   <div><dt>Simulated rental paid</dt><dd>{money(ledger.rental)}</dd></div>
-   <div><dt>Simulated deposit paid</dt><dd>{money(ledger.deposit)}</dd></div>
+   <div><dt>Original simulated rental payment</dt><dd>{money(ledger.rental)}</dd></div>
+   <div><dt>Original simulated deposit payment</dt><dd>{money(ledger.deposit)}</dd></div>
    <div><dt>Simulated refunds recorded</dt><dd>{money(ledger.refundedRental+ledger.refundedDeposit)}</dd></div>
-   <div><dt>Deposit status</dt><dd>{ledger.depositState}</dd></div>
+   <div><dt>Deposit status</dt><dd>{booking.status==='completed'&&ledger.deposit>0?'Payment recorded — see rental record for settlement':ledger.depositState}</dd></div>
    {ledger.active&&<div><dt>Outstanding simulated amount</dt><dd>{money(ledger.balance)}</dd></div>}
   </dl>
   {ledger.closed&&<p>Cancelled booking. No outstanding amount is presented.</p>}
-  <p className="detail__meta">Based on stored booking rates and existing simulated payment records. No real money changed hands.</p>
+  <p className="detail__meta">Based on stored booking rates and existing simulated payment records. No real money changed hands. Post-completion deposit returns and deductions are displayed separately in the rental record.</p>
   {canPreview&&<details>
    <summary>Preview installment schedule</summary>
    <p className="detail__meta">Planning estimate only. Not a saved agreement or payment schedule. Deposit is separate and the existing payment action still simulates full payment.</p>
