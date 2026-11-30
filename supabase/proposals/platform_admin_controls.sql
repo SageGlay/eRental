@@ -110,17 +110,17 @@ CREATE INDEX listing_quality_latest ON erental_events.listing_quality_reviews(li
 ALTER TABLE erental_events.listing_quality_reviews ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON erental_events.listing_quality_reviews FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION erental_events.listing_photo_signature(p_listing uuid) RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT coalesce(string_agg(p.id::text||':'||p.storage_path||':'||p.sort_order::text,',' ORDER BY p.id),'')
  FROM public.listing_photos p WHERE p.listing_id=p_listing
-$;
+$$;
 CREATE FUNCTION erental_events.listing_quality_state(p_listing uuid) RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT coalesce((SELECT CASE WHEN q.listing_updated_at=l.updated_at AND q.photo_signature=erental_events.listing_photo_signature(l.id) THEN q.decision ELSE 'stale' END FROM public.listings l JOIN erental_events.listing_quality_reviews q ON q.listing_id=l.id WHERE l.id=p_listing ORDER BY q.id DESC LIMIT 1),'unreviewed')
-$;
+$$;
 REVOKE ALL ON FUNCTION erental_events.listing_photo_signature(uuid),erental_events.listing_quality_state(uuid) FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION public.admin_review_listing_quality(p_listing uuid,p_decision text,p_reason text)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE l public.listings; actor uuid:=auth.uid(); note text:=btrim(p_reason);
 BEGIN
  IF actor IS NULL OR NOT public.is_admin() OR p_decision IS NULL OR p_decision NOT IN('passed','needs_changes') OR note IS NULL OR char_length(note) NOT BETWEEN 1 AND 1000 THEN RAISE EXCEPTION 'Quality review unavailable.' USING ERRCODE='42501'; END IF;
@@ -131,7 +131,7 @@ BEGIN
  VALUES(l.id,l.updated_at,erental_events.listing_photo_signature(l.id),p_decision,actor,note);
  IF p_decision='needs_changes' THEN DELETE FROM erental_events.listing_promotions WHERE listing_id=l.id; END IF;
  PERFORM erental_events.admin_log('quality_'||p_decision,'listing',l.id::text,note);
-END $;
+END $$;
 REVOKE ALL ON FUNCTION public.admin_review_listing_quality(uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.admin_review_listing_quality(uuid,text,text) TO authenticated;
 
