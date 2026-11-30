@@ -36,7 +36,7 @@ export default function RentalPaymentProof({booking,owner}){
     supabase.from('rental_payment_proofs').select('id,status,document_path,decision_note,created_at,decided_at,obligation_id').eq('booking_id',id).order('created_at',{ascending:false}).abortSignal(c.signal),
     supabase.from('simulated_payments').select('id').eq('booking_id',id).limit(1).abortSignal(c.signal),
     supabase.from('rental_payment_obligations').select('*').eq('booking_id',id).order('due_date').order('installment_no').abortSignal(c.signal)])
-   if(i.error||p.error||s.error||o.error)throw Error('Unavailable')
+   if(i.error||p.error||s.error||o.error||(o.data?.length&&s.data?.length))throw Error('Unavailable or mixed payment modes')
    if(active.current===c)setState({loading:false,error:false,instructions:i.data,proofs:p.data||[],obligations:o.data||[],paid:Boolean(s.data?.length)})
   }catch{if(active.current===c)setState({loading:false,error:true,instructions:null,proofs:[],obligations:[],paid:false})}
   finally{clearTimeout(timer)}
@@ -80,6 +80,11 @@ export default function RentalPaymentProof({booking,owner}){
   try{args=paymentReviewArgs(id,decision.id,decision.status,note)}catch(e){setError(e.message);return}
   run(()=>rpc('review_rental_payment_proof',args),'Simulated review recorded.')
  }
+ const obligationLabel=proof=>{
+  if(!proof?.obligation_id)return 'Full rental and deposit'
+  const o=state.obligations.find(row=>row.id===proof.obligation_id)
+  return o?(o.kind==='deposit'?'Deposit':'Rental installment '+o.installment_no)+' · '+formatPrice(Number(o.amount_centavos)/100):'Obligation unavailable'
+ }
  const pending=state.proofs.some(p=>['pending','confirmed'].includes(p.status))
  const eligible=state.obligations.filter(o=>!o.paid_at&&!o.voided_at&&!state.proofs.some(p=>p.obligation_id===o.id&&['pending','confirmed'].includes(p.status)))
  return <section className="availability-calendar" aria-label="Simulated payment proof">
@@ -102,7 +107,7 @@ export default function RentalPaymentProof({booking,owner}){
    <button type="submit" className="btn btn-primary">Submit proof</button></fieldset>
   </form>}
   {state.proofs.map(p=><article key={p.id} className="booking-card__note">
-   <h3>Proof · {p.status}</h3><p>{new Date(p.created_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})}</p>
+   <h3>Proof · {p.status}</h3><p><strong>{obligationLabel(p)}</strong></p><p>{new Date(p.created_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})}</p>
    {p.decision_note&&<p>{p.decision_note}</p>}
    <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>openProof(p)}>Open private proof</button>
    {download?.id===p.id&&<><a className="btn btn-ghost" href={download.url} download="simulated-payment-proof.pdf">Save private PDF</a><button type="button" className="btn btn-ghost" onClick={()=>setDownload(null)}>Close</button></>}
@@ -110,6 +115,7 @@ export default function RentalPaymentProof({booking,owner}){
   </article>)}
   </>}
   {decision&&<Dialog title={decision.status==='confirmed'?'Confirm simulated payment?':'Reject payment proof?'} busy={busy} onClose={()=>setDecision(null)}>
+   <p><strong>{obligationLabel(state.proofs.find(p=>p.id===decision.id))}</strong></p>
    <p>{decision.status==='confirmed'?'This records the selected obligation (or full rental and deposit for non-installment bookings) as simulated paid. No real funds are transferred.':'The renter may submit a new synthetic proof.'}</p>
    <div className="field"><label htmlFor="proof-decision-note">Decision note {decision.status==='rejected'?'(required)':'(optional)'}</label><textarea id="proof-decision-note" maxLength={500} value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/></div>
    {error&&<p role="alert" className="form-error">{error}</p>}
