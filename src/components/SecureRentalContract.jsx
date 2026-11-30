@@ -1,0 +1,79 @@
+import {useCallback,useEffect,useRef,useState} from 'react'
+import {supabase} from '../lib/supabaseClient.js'
+import {formatPrice,formatDate} from '../lib/format.js'
+import {secureContractSummary} from '../lib/secureContract.js'
+import Dialog from './Dialog.jsx'
+import '../styles/availability-calendar.css'
+const money=c=>formatPrice(c/100)
+export default function SecureRentalContract({booking,owner}){
+ const id=booking.id
+ const [state,setState]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState('')
+ const [count,setCount]=useState(1),[terms,setTerms]=useState(''),[decision,setDecision]=useState(null),[busy,setBusy]=useState(false)
+ const active=useRef(null),write=useRef(null),attempt=useRef(null)
+ const load=useCallback(async()=>{
+  active.current?.abort()
+  const c=new AbortController();active.current=c
+  const timer=setTimeout(()=>c.abort(),15000)
+  setState(null)
+  try{
+   const [a,o]=await Promise.all([
+    supabase.from('rental_agreements').select('id,booking_id,version,terms,secure_contract,owner_accepted_at,renter_accepted_at').eq('booking_id',id).abortSignal(c.signal).maybeSingle(),
+    supabase.from('secure_payment_obligations').select('id,booking_id,agreement_id,kind,installment_no,amount_centavos,due_date,secure_funding_events(obligation_id,amount_centavos,funded_at)').eq('booking_id',id).order('installment_no').abortSignal(c.signal)])
+   if(a.error||o.error||(!a.data&&o.data?.length))throw Error('Unavailable')
+   const summary=a.data?secureContractSummary(a.data,o.data):null
+   if(active.current===c)setState({agreement:a.data,obligations:o.data||[],summary})
+  }catch{if(active.current===c){setState({failed:true});setError('Secure rental records could not be checked. No funding or handover is authorized.')}}
+  finally{clearTimeout(timer);if(active.current===c)active.current=null}
+ },[id])
+ useEffect(()=>{load();return()=>{active.current?.abort();active.current=null;write.current?.abort();write.current=null}},[load])
+ async function confirm(){
+  if(!decision||write.current)return
+  const c=new AbortController();write.current=c
+  const timer=setTimeout(()=>c.abort(),15000)
+  setBusy(true);setError('');setNotice('')
+  try{
+   const publish=decision.kind==='publish'
+   const args=publish?{p_booking:id,p_contract:decision.id,p_count:decision.count,p_terms:decision.terms}:{p_booking:id,p_version_id:decision.id}
+   const {data,error}=await supabase.rpc(publish?'publish_secure_contract':'accept_rental_agreement',args).abortSignal(c.signal)
+   if(error||publish&&data!==decision.id)throw Error('Unconfirmed')
+   if(write.current===c){setNotice(publish?'Contract published. Both participants must accept it.':'Acceptance recorded.');attempt.current=null;setDecision(null);await load()}
+  }catch{if(write.current===c){setError('Could not confirm the update. Check the refreshed contract before retrying.');setDecision(null);await load()}}
+  finally{clearTimeout(timer);if(write.current===c){write.current=null;setBusy(false)}}
+ }
+ function publish(e){
+  e.preventDefault();setError('')
+  const note=terms.trim()
+  if(!note||note.length>4000||!Number.isInteger(count)||count<1||count>12){setError('Enter terms and a valid installment count.');return}
+  if(attempt.current&&(attempt.current.terms!==note||attempt.current.count!==count)){setError('An earlier publication is unresolved. Refresh the page before preparing different terms.');return}
+  if(!attempt.current)attempt.current={kind:'publish',id:crypto.randomUUID(),count,terms:note}
+  setDecision(attempt.current)
+ }
+ const a=state?.agreement,s=state?.summary,c=a?.secure_contract
+ return <section className="availability-calendar" aria-label="Secure online rental contract">
+  <h2>Secure online rental (sandbox)</h2>
+  <p className="detail__meta">Online payments only. This prototype does not collect or transfer real money. Checkout, handover verification and settlement are not yet enabled.</p>
+  {error&&<p role="alert" className="form-error">{error}</p>}
+  {notice&&<p role="status" className="form-success">{notice}</p>}
+  <button type="button" className="btn btn-ghost" disabled={busy||!state} onClick={()=>{setError('');load()}}>Refresh contract</button>
+  {!state?<p role="status">Checking secure contract…</p>:state.failed?<p>Contract unavailable.</p>:a?<><h3>Digital agreement · Version {a.version}</h3>
+   <p>{c.listing_title||'Rental listing'} · {formatDate(c.start_date)} – {formatDate(c.end_date)}</p>
+   <p className="prewrap">{a.terms}</p><p>{c.payment_policy}</p><p>{c.dispute_policy}</p>
+   <dl><div><dt>Rental amount</dt><dd>{money(s.rent)}</dd></div><div><dt>Required deposit</dt><dd>{money(s.deposit)}</dd></div>
+    <div><dt>Initial funding required</dt><dd>{money(s.initialDue)}</dd></div><div><dt>Simulated funds held</dt><dd>{money(s.held)}</dd></div>
+    <div><dt>Remaining to fund</dt><dd>{money(s.remaining)}</dd></div></dl>
+   <h3>Agreed funding schedule</h3><ol>{state.obligations.map(o=><li key={o.id}>{o.kind==='deposit'?'Required deposit':'Rental installment '+o.installment_no} · {money(Number(o.amount_centavos))} · {formatDate(o.due_date)} · {o.secure_funding_events.length?'Held (simulation)':'Unfunded'}</li>)}</ol>
+   <p>Owner: {a.owner_accepted_at?'Accepted':'Awaiting acceptance'} · Renter: {a.renter_accepted_at?'Accepted':'Awaiting acceptance'}</p>
+   {booking.status==='accepted'&&!(owner?a.owner_accepted_at:a.renter_accepted_at)&&<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setDecision({kind:'accept',id:a.id})}>Accept this agreement</button>}
+   {s.mutual&&<p>{s.readyForHandoverReview?'Initial simulated funds held. Handover still requires admin verification; releases are disabled.':'Contract accepted. Awaiting trusted sandbox funding. Online checkout is not yet connected.'}</p>}
+  </>:<><p>No secure contract published yet.</p>{owner&&booking.status==='accepted'&&<form onSubmit={publish}>
+   <fieldset disabled={busy}><legend>Prepare digital agreement</legend><div className="field"><label htmlFor="secure-count">Payment plan</label><select id="secure-count" value={count} onChange={e=>setCount(Number(e.target.value))}>{Array.from({length:12},(_,i)=>i+1).map(n=><option key={n} value={n}>{n===1?'Full payment':n+' installments'}</option>)}</select></div>
+   <div className="field"><label htmlFor="secure-terms">Rental terms and responsibilities</label><textarea id="secure-terms" value={terms} required maxLength={4000} onChange={e=>setTerms(e.target.value)}/></div>
+   <p>Fixed booking prices and required deposit will be included automatically. The first installment and full required deposit must be funded before handover. Publishing locks this agreement; revisions are not yet supported.</p>
+   <button type="submit" className="btn btn-primary">Review contract publication</button></fieldset>
+  </form>}</>}
+  {decision&&<Dialog title={decision.kind==='publish'?'Publish immutable agreement?':'Accept the digital agreement?'} busy={busy} onClose={()=>setDecision(null)}>
+    <p>{decision.kind==='publish'?'The payment schedule is calculated from the stored booking rate and dates. Both parties must accept the published terms.':'I have reviewed the rental terms, amount, payment schedule and required deposit. This records my electronic acknowledgment, not a certified digital signature.'}</p>
+    <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>Confirm</button>
+  </Dialog>}
+ </section>
+}
