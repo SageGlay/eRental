@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import Navbar from './Navbar.jsx'
+import MarketplaceRestrictionNotice from '../MarketplaceRestrictionNotice.jsx'
 import Footer from './Footer.jsx'
 
 export default function Layout() {
@@ -88,6 +89,7 @@ export default function Layout() {
         Skip to main content
       </a>
       <Navbar />
+      <MarketplaceRestrictionNotice />
       {offline && <p className="offline-notice" role="status">You’re offline. Reconnect before sending changes or checking availability.</p>}
       <main id="main" tabIndex={-1}>
         <Suspense
