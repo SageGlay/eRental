@@ -21,6 +21,10 @@ export default function AdminNavigation() {
           <Icon name="message" size={18} />
           Conversation reports
         </NavLink>
+        <NavLink to="/admin/settlements">
+          <Icon name="check" size={18} />
+          Return and refund review
+        </NavLink>
         <NavLink to="/admin/handovers">
           <Icon name="check" size={18} />
           Handover verification
