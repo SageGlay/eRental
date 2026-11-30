@@ -4,10 +4,11 @@ import { supabase } from '../lib/supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { formatRange, friendlyBookingError, today } from '../lib/bookings.js'
 import { useListingAvailability } from '../hooks/useListingAvailability.js'
+import AvailabilityCalendar from './AvailabilityCalendar.jsx'
 
 export default function RequestForm({ listing }) {
   const { user } = useAuth()
-  const availability = useListingAvailability(listing.id, Boolean(user && user.id !== listing.owner_id && listing.status === 'available'))
+  const availability = useListingAvailability(listing.id, Boolean(user && !listing.removed_by_admin && (listing.status === 'available' || (user.id === listing.owner_id && listing.status === 'unavailable'))))
   const [form, setForm] = useState({ start: '', end: '', message: '' })
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
@@ -15,7 +16,16 @@ export default function RequestForm({ listing }) {
   const submitting = useRef(false)
 
   if (!user) return <p className="notice"><Link to="/login">Log in</Link> to request this rental.</p>
-  if (user.id === listing.owner_id) return <p className="notice">This is your listing. Requests will appear under Bookings.</p>
+  if (user.id === listing.owner_id) return (
+    <>
+      <p className="notice">This is your listing. Requests will appear under Bookings.</p>
+      {!listing.removed_by_admin && ['available', 'unavailable'].includes(listing.status) && (
+        availability.loading ? <p role="status">Checking booked dates…</p> :
+          availability.error ? <div><p className="form-error" role="alert">{availability.error}</p><button type="button" className="btn btn-ghost" onClick={availability.refresh}>Try again</button></div> :
+            <AvailabilityCalendar ranges={availability.ranges} listingAvailable={listing.status === 'available'} refresh={availability.refresh} />
+      )}
+    </>
+  )
   if (listing.status !== 'available') return <p className="notice">This listing is currently unavailable, so it can’t be requested.</p>
   if (sent) return <p className="form-success" role="status">Request sent! The owner will review it. Track it under <Link to="/bookings">Bookings</Link>.</p>
 
@@ -60,6 +70,7 @@ export default function RequestForm({ listing }) {
           <button type="button" className="btn btn-ghost" onClick={availability.refresh}>Try again</button>
         </div>
       )}
+      {!availability.loading && !availability.error && <AvailabilityCalendar ranges={availability.ranges} listingAvailable refresh={availability.refresh} busy={busy} />}
       {availability.ranges.length > 0 && (
         <>
           <p className="detail__meta">Already booked:</p>
