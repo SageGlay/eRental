@@ -14,6 +14,7 @@ import {
 import { formatPrice, formatRate } from '../lib/format.js'
 import { saveListingRecord, savePhotoChanges } from '../lib/listingSave.js'
 import LoadError from '../components/LoadError.jsx'
+import {CatalogFields} from '../components/MarketplaceCatalogFields.jsx'
 import Icon from '../components/Icon.jsx'
 import PageHeading from '../components/PageHeading.jsx'
 import UnsavedChangesGuard from '../components/UnsavedChangesGuard.jsx'
@@ -405,7 +406,7 @@ export default function CreateListing({ listing: existing = null }) {
                     {...fieldError('category')}
                     onChange={(e) => {
                       setForm({ ...form, categoryId: e.target.value })
-                      setDetails({})
+                      setDetails(d=>Object.fromEntries(Object.entries(d).filter(([k])=>['catalogBarangay','catalogLandmark','catalogAmenities'].includes(k))))
                       if (invalidField === 'category') {
                         setInvalidField('')
                         setError('')
@@ -415,9 +416,9 @@ export default function CreateListing({ listing: existing = null }) {
                     <option value="">
                       {catsLoading ? 'Loading…' : 'Choose a category'}
                     </option>
-                    {categories.map((c) => (
+                    {categories.filter(c=>c.active||String(c.id)===String(existing?.category_id)).map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name}
+                        {c.name}{!c.active?' (archived)':''}
                       </option>
                     ))}
                   </select>
@@ -576,6 +577,7 @@ export default function CreateListing({ listing: existing = null }) {
                     privately.
                   </span>
                 </div>
+                <CatalogFields details={details} onChange={(key,value)=>setDetails(d=>({...d,[key]:value}))}/>
                 <div className="field">
                   <label htmlFor="terms">
                     Terms, rules and requirements (optional)
