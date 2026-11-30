@@ -15,7 +15,7 @@ const names={overview:'Overview',accounts:'Accounts',listings:'Listings',reports
 const captions={accounts:'Accounts',suspended:'Restricted accounts',verified:'Verified accounts',visible_listings:'Visible listings',listing_reports:'Open listing reports',user_reports:'Open user reports',verification_pending:'Pending verification',applications_pending:'Pending applications',secure_bookings:'Secure bookings',disputes:'Open transaction disputes',handover_pending:'Handover reviews',return_pending:'Return reviews'}
 const money=n=>n==null?'Withheld':formatPrice(n/100)
 const amounts={funded:'Confirmed funding',released:'Rental releases',held:'Funds held',refunded:'Refunded',deducted:'Deposit compensation'}
-const actions={suspend:'Restrict new marketplace activity',reinstate:'Reinstate marketplace activity',unpublish:'Unpublish listing',restore:'Restore listing',promote:'Promote listing',unpromote:'End promotion',dismissed:'Dismiss report',substantiated:'Substantiate report',catalog:'Save directory entry'}
+const actions={suspend:'Restrict new marketplace activity',reinstate:'Reinstate marketplace activity',quality_passed:'Record passing quality review',quality_needs_changes:'Request quality improvements',unpublish:'Unpublish listing',restore:'Restore listing',promote:'Promote listing',unpromote:'End promotion',dismissed:'Dismiss report',substantiated:'Substantiate report',catalog:'Save directory entry'}
 export default function AdminWorkspacePage(){const {user}=useAuth();return user&&<Workspace key={user.id} actor={user.id}/>}
 function Workspace({actor}){
  const [params,setParams]=useSearchParams(),section=SECTIONS.includes(params.get('section'))?params.get('section'):'overview'
@@ -46,6 +46,7 @@ function Workspace({actor}){
    const note=reasonText(reason)
    if(action==='catalog'){rpc='admin_catalog_action';args={...catalogInput(kind,name,enabled),p_id:row?.id||null,p_reason:note}}
    else if(section==='accounts'){rpc='admin_account_action';args={p_user:row.id,p_action:action,p_reason:note}}
+   else if(section==='listings'&&action.startsWith('quality_')){rpc='admin_review_listing_quality';args={p_listing:row.id,p_decision:action.slice(8),p_reason:note}}
    else if(section==='listings'){const n=Number(days);if(action==='promote'&&(!Number.isInteger(n)||n<1||n>30))throw Error('Choose 1–30 days.');rpc='admin_listing_action';args={p_listing:row.id,p_action:action,p_reason:note,p_days:action==='promote'?n:null}}
    else if(section==='reports'){rpc='admin_resolve_user_report';args={p_id:row.id,p_decision:action,p_note:note}}
    else throw Error('Action unavailable.')
@@ -75,7 +76,7 @@ function Workspace({actor}){
   <h2>{names[section]}</h2><p className="detail__meta">Page {page+1} · 25 records per page</p>
   {d.length===0?<p>No matching records.</p>:<ul className="moderation-queue">{d.slice(0,25).map(row=><li key={section==='catalog'?row.kind+':'+row.id:row.id} className="moderation-card"><div className="moderation-card__content">
    {section==='accounts'&&<><h3>{row.display_name||'Unnamed account'}</h3><p>{row.account_type} · {row.verified_at?'Verified':'Unverified'} · {row.administrator?'Administrator':row.suspended?'Restricted':'Active'}</p><p style={{overflowWrap:'anywhere'}}>{row.id}</p><p>Created {formatDate(row.created_at)}</p></>}
-   {section==='listings'&&<><h3>{row.title}</h3><p>{row.status} · {row.photos} photos · {row.open_reports} open reports{row.owner_suspended?' · Owner restricted':''}</p>{row.promotion_until&&<p>Promotion expiry: {formatDate(row.promotion_until)}</p>}<Link className="btn btn-ghost" to={'/listings/'+row.id}>Inspect listing</Link></>}
+   {section==='listings'&&<><h3>{row.title}</h3><p>{row.status} · {row.photos} photos · {row.open_reports} open reports · Quality: {row.quality_state||'unreviewed'}{row.owner_suspended?' · Owner restricted':''}</p>{row.promotion_until&&<p>Promotion expiry: {formatDate(row.promotion_until)}</p>}<Link className="btn btn-ghost" to={'/listings/'+row.id}>Inspect listing</Link></>}
    {section==='reports'&&<><h3>{row.reason} · {row.status}</h3><p className="prewrap">{row.details}</p><p style={{overflowWrap:'anywhere'}}>Reporter: {row.reporter_id} · Subject: {row.subject_id}</p>{row.decision_note&&<p>Decision: {row.decision_note}</p>}</>}
    {section==='catalog'&&<><h3>{row.name}</h3><p>{row.kind} · {row.active?'Active':'Archived'}</p><button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>begin('catalog',row)}>Edit entry</button></>}
    {section==='transactions'&&<Transaction row={row}/>}
