@@ -52,7 +52,7 @@ CREATE FUNCTION public.secure_recovery_queue(p_page integer DEFAULT 0) RETURNS j
 DECLARE result jsonb;
 BEGIN
  IF auth.uid() IS NULL OR NOT public.is_admin() OR p_page IS NULL OR p_page NOT BETWEEN 0 AND 10000 THEN RAISE EXCEPTION 'Queue unavailable.' USING ERRCODE='42501'; END IF;
- SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.booking_id),'[]'::jsonb) INTO result FROM (
+ WITH candidates AS (
  SELECT b.id AS booking_id,l.title,b.start_date,b.end_date,
  EXISTS(SELECT FROM public.secure_release_holds h WHERE h.booking_id=b.id) AS held,
  EXISTS(SELECT FROM public.secure_cancellation_requests c WHERE c.booking_id=b.id) AS cancellation_requested,
@@ -67,10 +67,9 @@ BEGIN
  AND NOT EXISTS(SELECT FROM public.secure_dispute_cases c WHERE c.booking_id=b.id AND c.status<>'resolved')
  AND (b.start_date<(now() AT TIME ZONE 'Asia/Manila')::date OR EXISTS(SELECT FROM public.secure_release_holds h WHERE h.booking_id=b.id)
  OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND (t.status='failed' OR (t.status='pending' AND t.created_at<now()-interval '24 hours'))))
- ORDER BY b.id) q
- WHERE q.held OR q.cancellation_requested OR q.handover_unverified OR q.return_unverified OR q.overdue>0 OR q.failed>0 OR jsonb_array_length(q.stale_attempts)>0 OR NOT q.balanced;
- -- Bound the returned array, not the candidate set before filtering.
- SELECT coalesce(jsonb_agg(v ORDER BY v->>'booking_id'),'[]'::jsonb) INTO result FROM (SELECT value v FROM jsonb_array_elements(result) ORDER BY value->>'booking_id' LIMIT 25 OFFSET p_page*25) page;
+ ORDER BY b.id), page AS (SELECT * FROM candidates q
+ WHERE q.held OR q.cancellation_requested OR q.handover_unverified OR q.return_unverified OR q.overdue>0 OR q.failed>0 OR jsonb_array_length(q.stale_attempts)>0 OR NOT q.balanced ORDER BY q.booking_id LIMIT 25 OFFSET p_page*25)
+ SELECT coalesce(jsonb_agg(to_jsonb(page) ORDER BY booking_id),'[]'::jsonb) INTO result FROM page;
  RETURN result;
 END $$;
 -- Admin can open a case to investigate, but cannot assert that payment or
