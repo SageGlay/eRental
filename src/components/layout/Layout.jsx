@@ -22,6 +22,8 @@ export default function Layout() {
       '/listings': 'Browse rentals',
       '/list': 'Create listing',
       '/bookings': 'Bookings',
+      '/dashboard': 'Dashboard',
+      '/payments': 'Payment schedule',
       '/messages': 'Messages',
       '/viewings': 'Viewings',
       '/review-disputes': 'Review disputes',
@@ -51,7 +53,7 @@ export default function Layout() {
           ? 'Conversation'
           : pathname.startsWith('/owners/')
             ? 'Rental owner'
-            : 'Page not found')
+            : pathname.startsWith('/rentals/') ? 'Rental record' : 'Page not found')
     document.title = `${title} · eRental`
   }, [pathname])
 
