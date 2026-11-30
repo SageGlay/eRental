@@ -1,0 +1,7 @@
+# Rental management increment 5 — visibility and application history
+
+PB-014: signed-out visible available listings now render the existing date-range calendar. The accompanying proposed RPC change restricts lookups to available nonremoved listings or the actual owner of a nonremoved unavailable listing. Returns accepted date ranges only. Owner-wide month schedule uses the existing participant-scoped bookings query and shows confirmed vs pending separately, independently of status filters. No new private data lookup.
+
+PB-020: every booking card can request its stored status history. An AFTER trigger appends submitted and actual status changes, including overlap-triggered rejection; no invented backfill or extra notification. Only participants read history, and ordinary clients have no write grants.
+
+SQL proposal: supabase/proposals/rental_availability_history.sql. Unversioned and not executed. Requires the three earlier rental proposals and six prior migrations. Validate catalog, RLS, effective grants, source RPC signatures and existing triggers before converting into a versioned migration. Confirm rejected transaction leaves no history, simultaneous approvals, guest removed listing rejection, legacy history empty state, owner schedule across month boundaries and account switching. The guest calendar must not be released until the RPC authorization change is installed and tested. Unit test source added; full build, browser tests and hosted acceptance remain outstanding.
