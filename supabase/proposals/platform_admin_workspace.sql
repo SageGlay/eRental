@@ -57,7 +57,7 @@ BEGIN
   IF jsonb_array_length(amenities)>20 OR (SELECT count(DISTINCT value) FROM jsonb_array_elements_text(amenities))<>jsonb_array_length(amenities) OR EXISTS(SELECT FROM jsonb_array_elements_text(amenities) v(value) WHERE NOT EXISTS(SELECT FROM public.marketplace_catalog c WHERE c.id::text=v.value AND c.kind='amenity' AND (c.active OR coalesce(old_details->'catalogAmenities','[]'::jsonb) ? v.value))) THEN RAISE EXCEPTION 'Select up to twenty distinct active amenities.'; END IF;
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER marketplace_catalog_gate BEFORE INSERT OR UPDATE OF category_id,details ON public.listings FOR EACH ROW EXECUTE FUNCTION erental_events.validate_marketplace_catalog();
 REVOKE ALL ON FUNCTION public.admin_catalog_action(text,text,text,boolean,text),erental_events.validate_marketplace_catalog() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.admin_catalog_action(text,text,text,boolean,text) TO authenticated;
