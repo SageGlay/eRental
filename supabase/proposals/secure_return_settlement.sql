@@ -201,6 +201,7 @@ BEGIN
  OR EXISTS(SELECT FROM public.secure_payment_obligations o JOIN public.secure_funding_events f ON f.obligation_id=o.id WHERE o.booking_id=b.id
  AND (f.amount_centavos<>o.amount_centavos OR NOT EXISTS(SELECT FROM public.secure_checkout_attempts t WHERE t.id=f.sandbox_reference AND t.obligation_id=o.id AND t.status='succeeded' AND t.amount_centavos=o.amount_centavos)))
  OR EXISTS(SELECT FROM public.secure_payment_obligations o JOIN public.secure_rental_releases l ON l.obligation_id=o.id WHERE o.booking_id=b.id AND (o.kind<>'rental' OR l.amount_centavos<>o.amount_centavos))
+ OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='succeeded' AND NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id AND f.sandbox_reference=t.id))
  THEN RAISE EXCEPTION 'Payment records require reconciliation.'; END IF;
  IF p_outcome='cancelled' THEN
   IF p_deduction<>0 OR NOT EXISTS(SELECT FROM public.secure_cancellation_requests WHERE booking_id=b.id AND confirmed_at IS NOT NULL)
@@ -212,6 +213,8 @@ BEGIN
   IF NOT FOUND OR b.end_date>(now() AT TIME ZONE 'Asia/Manila')::date
   OR NOT EXISTS(SELECT FROM public.secure_handover_evidence h WHERE h.id=r.handover_id AND h.booking_id=b.id AND h.review_status='approved')
   OR NOT EXISTS(SELECT FROM public.secure_payment_obligations WHERE booking_id=b.id AND kind='rental')
+  OR EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND NOT EXISTS(SELECT FROM public.rental_agreements a WHERE a.id=o.agreement_id AND a.booking_id=b.id AND a.secure_contract IS NOT NULL AND a.owner_accepted_at IS NOT NULL AND a.renter_accepted_at IS NOT NULL))
+  OR NOT EXISTS(SELECT FROM public.rental_agreements a WHERE a.booking_id=b.id AND a.secure_contract IS NOT NULL AND (a.secure_contract->>'rental_centavos')::bigint=(SELECT coalesce(sum(o.amount_centavos),0) FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND o.kind='rental'))
   OR EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id))
   OR EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND o.kind='rental' AND NOT EXISTS(SELECT FROM public.secure_rental_releases l WHERE l.obligation_id=o.id))
   THEN RAISE EXCEPTION 'Verified return, ended rental and all rental releases required.'; END IF;
@@ -237,11 +240,14 @@ BEGIN
  IF NOT public.is_admin() OR auth.uid() IS NULL OR p_page IS NULL OR p_page NOT BETWEEN 0 AND 10000 THEN RAISE EXCEPTION 'Review unavailable.' USING ERRCODE='42501'; END IF;
  SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.booking_id),'[]'::jsonb) INTO result FROM (
  SELECT b.id AS booking_id,l.title,b.end_date,to_jsonb(r) AS return_record,to_jsonb(c) AS cancellation,
+ CASE WHEN h.id IS NULL THEN NULL ELSE jsonb_build_object('photo_path',h.photo_path,'condition',h.condition,'notes',h.notes,'confirmed_at',h.owner_confirmed_at) END AS original_handover,
+ (SELECT x.reason FROM public.secure_release_holds x WHERE x.booking_id=b.id) AS hold_reason,
  (SELECT coalesce(sum(f.amount_centavos),0) FROM public.secure_payment_obligations o JOIN public.secure_funding_events f ON f.obligation_id=o.id WHERE o.booking_id=b.id) AS funded,
  (SELECT coalesce(sum(x.amount_centavos),0) FROM public.secure_payment_obligations o JOIN public.secure_rental_releases x ON x.obligation_id=o.id WHERE o.booking_id=b.id) AS released,
  (SELECT count(*) FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='pending') AS pending_attempts
  FROM public.bookings b LEFT JOIN public.listings l ON l.id=b.listing_id
  LEFT JOIN public.secure_returns r ON r.booking_id=b.id LEFT JOIN public.secure_cancellation_requests c ON c.booking_id=b.id
+ LEFT JOIN public.secure_handover_evidence h ON h.id=r.handover_id AND h.booking_id=b.id
  WHERE b.secure_payment_required AND b.status='accepted' AND auth.uid() NOT IN(b.owner_id,b.renter_id)
  AND (r.renter_response IS NOT NULL OR c.confirmed_at IS NOT NULL)
  ORDER BY b.id LIMIT 25 OFFSET p_page*25) q;
