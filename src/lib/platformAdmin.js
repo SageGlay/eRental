@@ -25,7 +25,7 @@ export function allowedActions(section,row,actor,now=Date.now()){
  if(section==='listings'){
   if(row.owner_id===actor)return []
   if(row.status==='removed'||row.removed_by_admin)return row.restorable&&!row.owner_suspended?['restore']:[]
-  return ['unpublish',...(row.status==='available'&&!row.owner_suspended&&row.photos>0?['promote']:[]),...(row.promotion_until&&Date.parse(row.promotion_until)>now?['unpromote']:[])]
+  return ['unpublish',...(!row.owner_suspended?['quality_needs_changes',...(row.photos>0?['quality_passed']:[])]:[]),...(row.status==='available'&&!row.owner_suspended&&row.photos>0&&row.quality_state==='passed'?['promote']:[]),...(row.promotion_until&&Date.parse(row.promotion_until)>now?['unpromote']:[])]
  }
  if(section==='reports')return row.status==='open'&&actor!==row.reporter_id&&actor!==row.subject_id?['dismissed','substantiated']:[]
  return []
