@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabaseClient.js'
 import {formatPrice,formatDate} from '../lib/format.js'
-import {secureContractSummary} from '../lib/secureContract.js'
+import {secureContractSummary,fundingRows} from '../lib/secureContract.js'
 import Dialog from './Dialog.jsx'
 import '../styles/availability-calendar.css'
 const money=c=>formatPrice(c/100)
@@ -61,7 +61,7 @@ export default function SecureRentalContract({booking,owner}){
    <dl><div><dt>Rental amount</dt><dd>{money(s.rent)}</dd></div><div><dt>Required deposit</dt><dd>{money(s.deposit)}</dd></div>
     <div><dt>Initial funding required</dt><dd>{money(s.initialDue)}</dd></div><div><dt>Simulated funds held</dt><dd>{money(s.held)}</dd></div>
     <div><dt>Remaining to fund</dt><dd>{money(s.remaining)}</dd></div></dl>
-   <h3>Agreed funding schedule</h3><ol>{state.obligations.map(o=><li key={o.id}>{o.kind==='deposit'?'Required deposit':'Rental installment '+o.installment_no} · {money(Number(o.amount_centavos))} · {formatDate(o.due_date)} · {o.secure_funding_events.length?'Held (simulation)':'Unfunded'}</li>)}</ol>
+   <h3>Agreed funding schedule</h3><ol>{state.obligations.map(o=><li key={o.id}>{o.kind==='deposit'?'Required deposit':'Rental installment '+o.installment_no} · {money(Number(o.amount_centavos))} · {formatDate(o.due_date)} · {fundingRows(o.secure_funding_events).length?'Held (simulation)':'Unfunded'}</li>)}</ol>
    <p>Owner: {a.owner_accepted_at?'Accepted':'Awaiting acceptance'} · Renter: {a.renter_accepted_at?'Accepted':'Awaiting acceptance'}</p>
    {booking.status==='accepted'&&!(owner?a.owner_accepted_at:a.renter_accepted_at)&&<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setDecision({kind:'accept',id:a.id})}>Accept this agreement</button>}
    {s.mutual&&<p>{s.readyForHandoverReview?'Initial simulated funds held. Handover still requires admin verification; releases are disabled.':'Contract accepted. Awaiting trusted sandbox funding. Online checkout is not yet connected.'}</p>}
