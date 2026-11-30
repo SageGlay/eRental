@@ -1,0 +1,149 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { supabase } from '../lib/supabaseClient.js'
+import { useAuth } from '../context/AuthContext.jsx'
+import { formatRange } from '../lib/bookings.js'
+import { formatRate, formatPrice } from '../lib/format.js'
+import { CONDITIONS, rentalProgress, validateAgreementPdf } from '../lib/rentalAgreement.js'
+import PageHeading from '../components/PageHeading.jsx'
+import LoadError from '../components/LoadError.jsx'
+import Dialog from '../components/Dialog.jsx'
+
+const BUCKET='rental-agreements'
+const stamp=value=>new Date(value).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'})
+export default function RentalRecordPage() {
+ const {id}=useParams()
+ return <RentalRecord key={id} id={id}/>
+}
+function RentalRecord({id}) {
+ const {user}=useAuth()
+ const [state,setState]=useState({loading:true,error:'',booking:null,agreements:[],handovers:[]})
+ const [terms,setTerms]=useState('')
+ const [file,setFile]=useState(null)
+ const [condition,setCondition]=useState('good')
+ const [notes,setNotes]=useState('')
+ const [feedback,setFeedback]=useState('')
+ const [error,setError]=useState('')
+ const [busy,setBusy]=useState(false)
+ const [confirm,setConfirm]=useState(null)
+ const [download,setDownload]=useState(null)
+ const active=useRef(null)
+ const working=useRef(false)
+ const uploadAttempt=useRef(null)
+ const mounted=useRef(true)
+ const load=useCallback(async()=>{
+   active.current?.abort()
+   const controller=new AbortController(); active.current=controller
+   const timer=setTimeout(()=>controller.abort(),15000)
+   setState({loading:true,error:'',booking:null,agreements:[],handovers:[]})
+   try{
+    const {data:booking,error}=await supabase.from('bookings').select('id,owner_id,renter_id,status,start_date,end_date,price,price_period,deposit,listings(title)').eq('id',id).abortSignal(controller.signal).maybeSingle()
+    if(error||!booking||![booking.owner_id,booking.renter_id].includes(user.id)) throw Error('Unavailable')
+    const [a,h]=await Promise.all([
+     supabase.from('rental_agreements').select('*').eq('booking_id',id).order('version',{ascending:false}).abortSignal(controller.signal),
+     supabase.from('rental_handovers').select('*').eq('booking_id',id).order('recorded_at').abortSignal(controller.signal)])
+    if(a.error||h.error)throw Error('Unavailable')
+    if(active.current===controller)setState({loading:false,error:'',booking,agreements:a.data||[],handovers:h.data||[]})
+   }catch{if(active.current===controller)setState({loading:false,error:'This rental record could not be loaded. Check your access and try again.',booking:null,agreements:[],handovers:[]})}
+   finally{clearTimeout(timer)}
+ },[id,user.id])
+ useEffect(()=>{mounted.current=true;load();return()=>{mounted.current=false;active.current?.abort();active.current=null}},[load])
+ useEffect(()=>()=>{if(download?.url)URL.revokeObjectURL(download.url)},[download])
+ const b=state.booking, current=state.agreements[0]
+ const owner=b?.owner_id===user.id
+ const progress=rentalProgress(current,state.handovers)
+ async function run(operation,success){
+   if(working.current)return
+   working.current=true;setBusy(true);setError('');setFeedback('')
+   try{await operation();if(mounted.current){setConfirm(null);setFeedback(success);await load()}}
+   catch{if(mounted.current){setError('The operation could not be confirmed. Refresh the record and check before retrying.');await load()}}
+   finally{working.current=false;if(mounted.current)setBusy(false)}
+ }
+ async function rpc(name,args){
+   const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000)
+   try{const {error}=await supabase.rpc(name,args).abortSignal(controller.signal);if(error)throw error}
+   finally{clearTimeout(timer)}
+ }
+ async function publish(){
+   const text=terms.trim()
+   if(!text||text.length>8000){setError('Enter agreement terms (up to 8,000 characters).');return}
+   if(file){try{await validateAgreementPdf(file)}catch(e){setError(e.message);return}}
+   if(!uploadAttempt.current)uploadAttempt.current={id:crypto.randomUUID(),terms:text,file,uploaded:false}
+   const attempt=uploadAttempt.current
+   if(attempt.terms!==text||attempt.file!==file){setError('An earlier upload is unresolved. Restore that draft or reload the record before preparing a new version.');return}
+   await run(async()=>{
+     if(attempt.file&&!attempt.uploaded){
+       const {error}=await supabase.storage.from(BUCKET).upload(id+'/'+attempt.id+'.pdf',attempt.file,{contentType:'application/pdf',upsert:false})
+       if(error)throw error
+       attempt.uploaded=true
+     }
+     await rpc('publish_rental_agreement',{p_booking:id,p_version_id:attempt.id,p_terms:text,p_attach:Boolean(attempt.file)})
+     uploadAttempt.current=null;setTerms('');setFile(null)
+   },'Agreement version published.')
+ }
+ async function openPdf(a){
+   if(working.current||!a.document_path)return
+   working.current=true;setBusy(true);setError('');setDownload(null)
+   try{
+     const {data,error}=await supabase.storage.from(BUCKET).download(a.document_path)
+     if(error||!data)throw Error('Unavailable')
+     if(mounted.current)setDownload({id:a.id,url:URL.createObjectURL(data)})
+   }catch{if(mounted.current)setError('The private PDF could not be opened.')}
+   finally{working.current=false;if(mounted.current)setBusy(false)}
+ }
+ function record(stage){
+   if(!notes.trim()){setError('Enter condition notes.');return}
+   run(async()=>{await rpc('record_rental_handover',{p_booking:id,p_stage:stage,p_condition:condition,p_notes:notes.trim()});setNotes('')},'Condition record saved.')
+ }
+ if(state.loading)return <main className="container page"><p role="status">Loading rental record…</p></main>
+ if(state.error)return <main className="container page"><LoadError onRetry={load}>{state.error}</LoadError><Link to="/bookings">Back to bookings</Link></main>
+ return <section className="container page">
+   <Link to={owner?'/bookings?tab=incoming':'/bookings'}>Back to bookings</Link>
+   <PageHeading title="Rental record"/>
+   <p><strong>{b.listings?.title||'Rental'}</strong> · {formatRange(b.start_date,b.end_date)}</p>
+   <p>{formatRate(b.price,b.price_period)} · Deposit: {formatPrice(b.deposit??0)} · {b.status}</p>
+   {feedback&&<p role="status" className="form-success">{feedback}</p>}
+   {error&&<p role="alert" className="form-error">{error}</p>}
+   <button type="button" className="btn btn-ghost" onClick={load} disabled={busy}>Refresh rental record</button>
+   <section className="availability-calendar">
+    <h2>Rental agreement</h2>
+    <p className="detail__meta">Acceptance records electronic acknowledgment in this academic prototype, not a certified digital signature.</p>
+    {!current&&<p>No agreement has been published.</p>}
+    {state.agreements.map(a=><article key={a.id} className="availability-calendar">
+     <h3>Version {a.version}{a.id===current.id?' — Current':' — Superseded'}</h3>
+     <p className="prewrap">{a.terms}</p>
+     <p>Owner: {a.owner_accepted_at?'Accepted '+stamp(a.owner_accepted_at):'Awaiting acceptance'}</p>
+     <p>Renter: {a.renter_accepted_at?'Accepted '+stamp(a.renter_accepted_at):'Awaiting acceptance'}</p>
+     {a.document_path&&<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>openPdf(a)}>Open private PDF</button>}
+     {download?.id===a.id&&<><a className="btn btn-ghost" href={download.url} target="_blank" rel="noopener noreferrer">View downloaded PDF</a><button type="button" className="btn btn-ghost" onClick={()=>setDownload(null)}>Close PDF</button></>}
+     {a.id===current.id&&b.status==='accepted'&&!(owner?a.owner_accepted_at:a.renter_accepted_at)&&<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setConfirm(a.id)}>Accept this version</button>}
+    </article>)}
+    {owner&&b.status==='accepted'&&!progress.checkedIn&&<form onSubmit={e=>{e.preventDefault();publish()}}>
+      <h3>{current?'Publish revised version':'Publish agreement'}</h3>
+      <fieldset disabled={busy}><legend className="sr-only">Agreement details</legend>
+      <div className="field"><label htmlFor="rental-terms">Agreement terms</label><textarea id="rental-terms" value={terms} maxLength={8000} required onChange={e=>setTerms(e.target.value)}/></div>
+      <div className="field"><label htmlFor="rental-pdf">Private agreement PDF (optional, up to 5 MB)</label><input id="rental-pdf" type="file" accept="application/pdf" onChange={e=>setFile(e.target.files?.[0]||null)}/></div>
+      <button className="btn btn-primary" type="submit">{busy?'Saving…':'Publish version'}</button></fieldset>
+      <p className="detail__meta">Each version requires fresh acceptance from both participants. Previous versions remain available. Do not upload sensitive documents unrelated to the rental.</p>
+    </form>}
+   </section>
+   <section className="availability-calendar">
+    <h2>Rental handover and return</h2>
+    {state.handovers.length===0&&<p>No condition records yet.</p>}
+    {state.handovers.map(h=><article key={h.id}><h3>{h.stage==='check_in'?'Check-in':'Check-out'} · {CONDITIONS[h.condition]}</h3><p>{stamp(h.recorded_at)}</p><p className="prewrap">{h.notes}</p></article>)}
+    {owner&&b.status==='accepted'&&progress.mutual&&!progress.checkedOut&&<form onSubmit={e=>{e.preventDefault();record(progress.checkedIn?'check_out':'check_in')}}>
+      <fieldset disabled={busy}><legend>{progress.checkedIn?'Record check-out':'Record check-in'}</legend>
+      <div className="field"><label htmlFor="rental-condition">Condition</label><select id="rental-condition" value={condition} onChange={e=>setCondition(e.target.value)}>{Object.entries(CONDITIONS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
+      <div className="field"><label htmlFor="handover-notes">Condition notes</label><textarea id="handover-notes" value={notes} required maxLength={2000} onChange={e=>setNotes(e.target.value)}/></div>
+      <button type="submit" className="btn btn-primary" disabled={busy}>Save condition record</button></fieldset>
+      <p className="detail__meta">Records cannot be edited after submission and do not trigger a charge or deposit deduction.</p>
+    </form>}
+    {current&&!progress.mutual&&<p>Both participants must accept the current agreement before handover.</p>}
+   </section>
+   {confirm&&<Dialog title="Accept this agreement version?" busy={busy} onClose={()=>setConfirm(null)}>
+    <p>Confirm that you reviewed the current terms and any attached PDF. This records your acknowledgment.</p>
+    <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setConfirm(null)}>Go back</button>
+    <button type="button" className="btn btn-primary" disabled={busy} onClick={()=>run(()=>rpc('accept_rental_agreement',{p_booking:id,p_version_id:confirm}),'Acceptance recorded.')}>Confirm acceptance</button>
+   </Dialog>}
+ </section>
+}
