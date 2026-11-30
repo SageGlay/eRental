@@ -3,6 +3,8 @@ import {supabase} from '../lib/supabaseClient.js'
 import {useAuth} from '../context/AuthContext.jsx'
 import {caseNote,reviewAvailable} from '../lib/secureDispute.js'
 import {DisputeHistory} from '../components/SecureDispute.jsx'
+import SecureRecoveryQueue from '../components/SecureRecoveryQueue.jsx'
+import SecureTransactionAudit from '../components/SecureTransactionAudit.jsx'
 import PageHeading from '../components/PageHeading.jsx'
 import AdminNavigation from '../components/AdminNavigation.jsx'
 import Dialog from '../components/Dialog.jsx'
@@ -41,12 +43,13 @@ function Queue({actor}){
  }
  return <section className="container page moderation-workspace"><AdminNavigation/><div className="moderation-workspace__body"><PageHeading title="Transaction disputes"><p>Review participant statements and supporting evidence. Proposed recovery requires an independent second administrator and a 48-hour appeal window before approval. Reopen appealed cases; never fabricate payment or transfer confirmation.</p></PageHeading>
  <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>{setError('');load()}}>Refresh cases</button>{error&&!decision&&<p role="alert" className="form-error">{error}</p>}
- {rows&&<><p>Page {page+1}</p>{!rows.length?<p>No open cases on this page.</p>:<ul className="moderation-queue">{rows.map(r=><li key={r.id} className="moderation-card"><div className="moderation-card__content"><h3>{r.title||'Rental listing'}</h3><DisputeHistory row={r}/><p>Pending checkout attempts: {r.pending_attempts} · Overdue obligations: {r.overdue} · {r.balanced?'Source records consistent':'Reconciliation required'}</p>
+ {rows&&<><p>Page {page+1}</p>{!rows.length?<p>No open cases on this page.</p>:<ul className="moderation-queue">{rows.map(r=><li key={r.id} className="moderation-card"><div className="moderation-card__content"><h3>{r.title||'Rental listing'}</h3><DisputeHistory row={r}/><details><summary>Audit history</summary><SecureTransactionAudit bookingId={r.booking_id}/></details><p>Pending checkout attempts: {r.pending_attempts} · Overdue obligations: {r.overdue} · {r.balanced?'Source records consistent':'Reconciliation required'}</p>
  {r.status==='open'&&<><button className="btn btn-ghost" disabled={busy||!r.balanced} onClick={()=>choose(r,'resume')}>Propose resuming normal workflow</button><button className="btn btn-ghost" disabled={busy||!r.balanced} onClick={()=>choose(r,'refund_no_transfer')}>Propose exceptional full refund (no transfer)</button></>}
  {r.proposal&&r.proposal.reviewer_id!==actor&&<><button className="btn btn-primary" disabled={busy||!reviewAvailable(r,actor)} onClick={()=>choose(r,'approved')}>Approve recovery</button><button className="btn btn-ghost" disabled={busy} onClick={()=>choose(r,'reopened')}>Reopen for further investigation</button></>}
  {r.proposal?.reviewer_id===actor&&<p>Another administrator must review this proposal.</p>}
  </div></li>)}</ul>}
  <button type="button" className="btn btn-ghost" disabled={busy||page===0} onClick={()=>setPage(n=>n-1)}>Previous</button><button type="button" className="btn btn-ghost" disabled={busy||rows.length<25||page===10000} onClick={()=>setPage(n=>n+1)}>Next</button></>}
+ <SecureRecoveryQueue onOpened={load}/>
  {decision&&<Dialog title="Record dispute decision" busy={busy} onClose={()=>setDecision(null)}><p>{decision.action==='refund_no_transfer'?'Only propose a refund after investigating and verifying that no item transfer occurred. No previous releases can be reversed.':decision.action==='resume'?'Propose removing the active hold so ordinary verified rental actions can resume.':decision.action==='approved'?'Confirm the reviewed recovery action. All operations remain simulated.':'Return the case to investigation; preserve previous evidence and decisions.'}</p><div className="field"><label htmlFor="dispute-admin-reason">Document findings and justification</label><textarea id="dispute-admin-reason" maxLength={2000} value={reason} onChange={e=>setReason(e.target.value)} disabled={busy}/></div>{error&&<p role="alert" className="form-error">{error}</p>}<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>Record</button></Dialog>}
  </div></section>
 }
