@@ -9,6 +9,7 @@ import PageHeading from '../components/PageHeading.jsx'
 import LoadError from '../components/LoadError.jsx'
 import Dialog from '../components/Dialog.jsx'
 import SecureRentalContract from '../components/SecureRentalContract.jsx'
+import ReportMarketplaceUser from '../components/ReportMarketplaceUser.jsx'
 
 const BUCKET='rental-agreements'
 // Storage calls do not reliably support cancellation. Bound the UI wait;
@@ -112,10 +113,12 @@ function RentalRecord({id}) {
    <Link to={owner?'/bookings?tab=incoming':'/bookings'}>Back to bookings</Link>
    <PageHeading title="Secure rental record"/>
    <SecureRentalContract key={b.id+'-'+user.id} booking={b} owner={owner}/>
+   <ReportMarketplaceUser key={b.id+'-account-report'} subjectId={owner?b.renter_id:b.owner_id} label="Report rental participant"/>
  </section>
  return <section className="container page">
    <Link to={owner?'/bookings?tab=incoming':'/bookings'}>Back to bookings</Link>
    <PageHeading title="Rental record"/>
+   <ReportMarketplaceUser key={b.id+'-account-report'} subjectId={owner?b.renter_id:b.owner_id} label="Report rental participant"/>
    <p><strong>{b.listings?.title||'Rental'}</strong> · {formatRange(b.start_date,b.end_date)}</p>
    <p>{formatRate(b.price,b.price_period)} · Deposit: {formatPrice(b.deposit??0)} · {b.status}</p>
    {feedback&&<p role="status" className="form-success">{feedback}</p>}
