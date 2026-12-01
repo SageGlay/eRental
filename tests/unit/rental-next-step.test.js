@@ -23,3 +23,33 @@ test('pending checkout never appears as confirmed funding',()=>{
  assert.match(rentalNextStep(b,s,true).detail,/renter needs/)
  assert.match(rentalNextStep(b,{...s,summary:{mutual:true,readyForHandoverReview:true}},false).detail,/does not establish receipt/)
 })
+
+const funded={...s,summary:{mutual:true,readyForHandoverReview:true}}
+const pendingRow={review_status:'pending',renter_ack_at:null,owner_confirmed_at:null}
+const approvedRow={review_status:'approved',renter_ack_at:'yes',owner_confirmed_at:'yes'}
+const evidence=(row=null,returned=null,extra={})=>({handover:{row,rejected:[],hold:null},returns:{approved:row?.review_status==='approved',returnRecord:returned,cancellation:null},disputes:[],...extra})
+const next=(l,owner=false)=>rentalNextStep(b,funded,owner,false,l)
+test('handover and return use confirmed evidence, not calendar or payment assumptions',()=>{
+ assert.equal(next(null).stage,'unavailable')
+ assert.equal(next(evidence()).title,'Handover evidence required')
+ assert.equal(next(evidence(pendingRow)).title,'Awaiting renter acknowledgment')
+ assert.equal(next(evidence({...pendingRow,renter_ack_at:'yes'})).title,'Awaiting owner confirmation')
+ assert.equal(next(evidence({...pendingRow,renter_ack_at:'yes',owner_confirmed_at:'yes'})).title,'Awaiting handover review')
+ assert.equal(next(evidence(approvedRow)).stage,'active')
+ assert.equal(next(evidence(approvedRow,{renter_response:null})).stage,'return')
+ assert.equal(next(evidence(approvedRow,{renter_response:'accept'})).stage,'settlement')
+ assert.equal(next(evidence(approvedRow,{renter_response:'dispute'})).stage,'review')
+})
+test('conflicts, holds, disputes and cancellation cannot imply an active rental',()=>{
+ assert.equal(next(evidence(approvedRow,null,{returns:{approved:false}})).stage,'unavailable')
+ assert.equal(next(evidence(null,null,{handover:{failed:true}})).stage,'unavailable')
+ assert.equal(next(evidence(approvedRow,null,{disputes:null})).stage,'unavailable')
+ assert.equal(next(evidence(approvedRow,null,{handover:{row:approvedRow,hold:{reason:'review'}}})).stage,'review')
+ assert.equal(next(evidence(approvedRow,null,{disputes:[{status:'open'}]})).stage,'review')
+ assert.equal(next(evidence(null,null,{returns:{approved:false,cancellation:{}}})).stage,'review')
+})
+test('return instructions differ for owner and renter',()=>{
+ const l=evidence(approvedRow,{renter_response:null})
+ assert.match(next(l,true).detail,/renter needs/)
+ assert.match(next(l,false).detail,/Review the return evidence/)
+})

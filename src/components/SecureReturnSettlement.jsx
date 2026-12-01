@@ -8,7 +8,7 @@ import {reviewReason} from '../lib/secureRelease.js'
 import PrivateHandoverPhoto from './PrivateHandoverPhoto.jsx'
 import Dialog from './Dialog.jsx'
 const money=n=>formatPrice(Number(n)/100)
-export default function SecureReturnSettlement({booking,owner,settlement}){
+export default function SecureReturnSettlement({booking,owner,settlement,onProgress}){
  const id=booking.id
  const [state,setState]=useState(null),[error,setError]=useState(''),[feedback,setFeedback]=useState('')
  const [file,setFile]=useState(null),[condition,setCondition]=useState('good'),[notes,setNotes]=useState(''),[claim,setClaim]=useState('0'),[claimReason,setClaimReason]=useState(''),[response,setResponse]=useState(''),[cancelReason,setCancelReason]=useState('')
@@ -69,6 +69,7 @@ export default function SecureReturnSettlement({booking,owner,settlement}){
   }catch{if(working.current===c){setDecision(null);setError('Update not confirmed. Check the refreshed record before retrying.');await load()}}
   finally{clearTimeout(timer);clearTimeout(storageTimer);if(working.current===c){working.current=null;setBusy(false)}}
  }
+ useEffect(()=>{onProgress?.(state)},[state,onProgress])
  const r=state?.returnRecord,x=state?.cancellation,open=booking.status==='accepted'&&!settlement
  return <section className="availability-calendar" aria-label="Return and settlement">
   <h2>Return and settlement (simulation)</h2>

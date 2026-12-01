@@ -23,12 +23,13 @@ export default function SecureRentalContract({booking,owner}){
  const id=booking.id
  const [state,setState]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [count,setCount]=useState(1),[terms,setTerms]=useState(''),[decision,setDecision]=useState(null),[busy,setBusy]=useState(false)
+ const [handoverProgress,setHandoverProgress]=useState(null),[returnProgress,setReturnProgress]=useState(null),[disputeProgress,setDisputeProgress]=useState(null)
  const active=useRef(null),write=useRef(null),attempt=useRef(null)
  const load=useCallback(async()=>{
   active.current?.abort()
   const c=new AbortController();active.current=c
   const timer=setTimeout(()=>c.abort(),15000)
-  setState(null)
+  setState(null);setHandoverProgress(null);setReturnProgress(null)
   try{
    const [a,o,t,x,d,q]=await Promise.all([
     supabase.from('rental_agreements').select('id,booking_id,version,terms,secure_contract,owner_accepted_at,renter_accepted_at').eq('booking_id',id).abortSignal(c.signal).maybeSingle(),
@@ -83,7 +84,7 @@ export default function SecureRentalContract({booking,owner}){
   {error&&<p role="alert" className="form-error">{error}</p>}
   {notice&&<p role="status" className="form-success">{notice}</p>}
   <button type="button" className="btn btn-ghost" disabled={busy||!state} onClick={()=>{setError('');load()}}>Refresh contract</button>
-  <RentalProgressGuide booking={booking} state={state} owner={owner} selfService={selfService}/>
+  <RentalProgressGuide booking={booking} state={state} owner={owner} selfService={selfService} lifecycle={{handover:handoverProgress,returns:returnProgress,disputes:disputeProgress}}/>
   {!state?<p role="status">Checking secure contract…</p>:state.failed?<p>Contract unavailable.</p>:a?<><h3>Digital agreement · Version {a.version}</h3>
    <p>{c.listing_title||'Rental listing'} · {formatDate(c.start_date)} – {formatDate(c.end_date)}</p>
    <p className="prewrap">{a.terms}</p><p>{c.payment_policy}</p><p>{c.dispute_policy}</p>
@@ -120,9 +121,9 @@ export default function SecureRentalContract({booking,owner}){
    <p>Fixed booking prices and required deposit will be included automatically. The first installment and full required deposit must be funded before handover. Publishing locks this agreement; revisions are not yet supported.</p>
    <button type="submit" className="btn btn-primary">Review contract publication</button></fieldset>
   </form>}</>}
-  {state&&!state.failed&&<SecureHandover key={id} booking={{...booking,status:state.settlement?.outcome||booking.status}} owner={owner} ready={Boolean(s?.readyForHandoverReview)&&!state.cancelling&&!state.settlement}/>} 
-  {state&&!state.failed&&<SecureReturnSettlement key={id+'-return'} booking={booking} owner={owner} settlement={state.settlement}/>}
-  <SecureDispute booking={booking} closed={Boolean(state?.settlement)}/><SecureTransactionAudit bookingId={id}/>{state?.settlement&&<SettlementAppeals bookingId={id}/>}
+  {state&&!state.failed&&<SecureHandover key={id} booking={{...booking,status:state.settlement?.outcome||booking.status}} owner={owner} onProgress={setHandoverProgress} ready={Boolean(s?.readyForHandoverReview)&&!state.cancelling&&!state.settlement}/>} 
+  {state&&!state.failed&&<SecureReturnSettlement key={id+'-return'} booking={booking} owner={owner} settlement={state.settlement} onProgress={setReturnProgress}/>}
+  <SecureDispute booking={booking} closed={Boolean(state?.settlement)} onProgress={setDisputeProgress}/><SecureTransactionAudit bookingId={id}/>{state?.settlement&&<SettlementAppeals bookingId={id}/>}
   <aside className="availability-calendar" aria-label="Payment information">
    <h3>Payment information</h3>
    <p className="detail__meta">All payments, deposits, releases, refunds and settlements on eRental are simulated for academic and testing purposes. No real money is collected, transferred or refunded. No live payment gateway is connected.</p>

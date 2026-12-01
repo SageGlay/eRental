@@ -6,7 +6,7 @@ import Dialog from './Dialog.jsx'
 import {evidenceState,reviewReason} from '../lib/secureRelease.js'
 import PrivateHandoverPhoto from './PrivateHandoverPhoto.jsx'
 const labels={not_submitted:'No evidence submitted',awaiting_renter:'Awaiting renter acknowledgment',awaiting_owner:'Awaiting owner code confirmation',awaiting_admin:'Awaiting administrator review'}
-export default function SecureHandover({booking,owner,ready}){
+export default function SecureHandover({booking,owner,ready,onProgress}){
  const id=booking.id
  const [state,setState]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [holdReason,setHoldReason]=useState('')
@@ -75,6 +75,7 @@ export default function SecureHandover({booking,owner,ready}){
    setDecision({kind:'submit',draft:upload.current})
   }catch(e){setError(e.message)}
  }
+ useEffect(()=>{onProgress?.(state)},[state,onProgress])
  const row=state?.row
  return <section className="availability-calendar" aria-label="Secure handover verification">
   <h2>Handover verification</h2><p className="detail__meta">Use one private JPEG photograph of the actual item and its condition (up to 5 MB). Avoid faces, identity documents, addresses and other unrelated personal information. Rental releases require administrator approval. Deposits remain held.</p>

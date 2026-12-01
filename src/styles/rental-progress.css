@@ -2,7 +2,7 @@
 .rental-progress__heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
 .rental-progress__heading h3,.rental-progress__heading p,.rental-progress__next p{margin:0}
 .rental-progress__heading p,.rental-progress__role{font-size:.875rem}
-.rental-progress__steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.5rem;list-style:none;margin:0;padding:0}
+.rental-progress__steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;list-style:none;margin:0;padding:0}
 .rental-progress__steps li{display:flex;align-items:center;gap:.4rem;min-width:0;padding:.5rem;font-size:.875rem;overflow-wrap:anywhere}
 .rental-progress__steps li span{display:grid;place-items:center;flex:none;width:1.65rem;height:1.65rem;border:1px solid currentColor;border-radius:50%}
 .rental-progress__steps li[aria-current="step"]{border:2px solid currentColor;border-radius:8px;font-weight:700}
