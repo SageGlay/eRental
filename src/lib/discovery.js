@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient.js'
 
-export const CARD_FIELDS = 'id, owner_id, category_id, title, price, price_period, location_text, status, created_at, categories(name, slug), profiles(display_name, account_type, business_name, verified_kind, verified_at), listing_photos(storage_path, sort_order)'
+export const CARD_FIELDS = 'id, owner_id, category_id, title, price, price_period, location_text, status, created_at, categories(name, slug), profiles!listings_owner_id_fkey(display_name, account_type, business_name, verified_kind, verified_at), listing_photos(storage_path, sort_order)'
 const GUEST_KEY = 'erental.recent-listings'
 const LIMIT = 12
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
