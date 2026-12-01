@@ -34,3 +34,37 @@ export function financeReceipt(r){
  if(!eventTypes.includes(r.event_type)||typeof r.reference!=='string'||!r.reference.startsWith(prefix)||!uuid.test(r.reference.slice(prefix.length))||!uuid.test(r.booking_id)||!Number.isSafeInteger(r.amount_centavos)||r.amount_centavos<=0||!Number.isFinite(Date.parse(r.recorded_at)))throw Error('Invalid event record.')
  return ['eRental — SIMULATED TRANSACTION RECORD','Not an official receipt, tax invoice or real money transfer.','Reference: '+r.reference,'Booking: '+r.booking_id,'Event: '+r.event_type,'Obligation: '+r.kind+' '+r.installment_no,'Amount: PHP '+(r.amount_centavos/100).toFixed(2),'Recorded timestamp: '+r.recorded_at].join('\n')+'\n'
 }
+
+// Totals deliberately apply only to one validated page. Event categories
+// are distinct historical flows, not additive account balances.
+export function financePageTotals(data){
+ if(!data?.balanced||!Array.isArray(data.rows)||!['schedule','events'].includes(data.view))return null
+ const totals=data.view==='schedule'?{scheduled:0,unfunded:0,pending:0,overdue:0}:{funding:0,release:0,refund:0,deduction:0}
+ const ids=new Set()
+ function add(key,amount){const n=totals[key]+amount;if(!Number.isSafeInteger(n))throw Error('Amount unavailable');totals[key]=n}
+ try{
+  for(const row of data.rows){
+   if(!Number.isSafeInteger(row.amount_centavos)||row.amount_centavos<=0||ids.has(row.reference))return null
+   ids.add(row.reference)
+   const n=row.amount_centavos
+   if(data.view==='events'){if(!eventTypes.includes(row.event_type))return null;add(row.event_type,n)}
+   else {
+    if(!scheduleStates.includes(row.state))return null
+    add('scheduled',n)
+    if(['pending_checkout','overdue','failed_checkout','due_today','upcoming'].includes(row.state))add('unfunded',n)
+    if(row.state==='pending_checkout')add('pending',n)
+    if(row.state==='overdue')add('overdue',n)
+   }
+  }
+  return totals
+ }catch{return null}
+}
+export function financePreset(today,kind){
+ if(!validDay(today))throw Error('Invalid Philippine date.')
+ if(kind==='month')return financeRange(today.slice(0,7)+'-01',today)
+ if(kind==='upcoming'){
+  const through=new Date(Date.parse(today+'T00:00:00Z')+30*86400000).toISOString().slice(0,10)
+  return financeRange(today,through)
+ }
+ throw Error('Unknown date range.')
+}

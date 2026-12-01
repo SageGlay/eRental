@@ -13,7 +13,7 @@ import SecureTransactionAudit from './SecureTransactionAudit.jsx'
 import {downloadContract} from '../lib/secureContractDownload.js'
 import {paymentTiming} from '../lib/secureDispute.js'
 import {receiptRecords,receiptText} from '../lib/secureReceipts.js'
-import {downloadText} from '../lib/secureDashboard.js'
+import ReceiptPreview from './ReceiptPreview.jsx'
 import {checkoutState} from '../lib/secureCheckout.js'
 import {completeSandboxCheckout} from '../lib/selfServiceCheckout.js'
 const selfService=__ERENTAL_SELF_SERVICE_SANDBOX__
@@ -26,12 +26,13 @@ export default function SecureRentalContract({booking,owner}){
  const [state,setState]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [count,setCount]=useState(1),[terms,setTerms]=useState(''),[decision,setDecision]=useState(null),[busy,setBusy]=useState(false)
  const [handoverProgress,setHandoverProgress]=useState(null),[returnProgress,setReturnProgress]=useState(null),[disputeProgress,setDisputeProgress]=useState(null)
+ const [receipt,setReceipt]=useState(null)
  const active=useRef(null),write=useRef(null),attempt=useRef(null)
  const load=useCallback(async()=>{
   active.current?.abort()
   const c=new AbortController();active.current=c
   const timer=setTimeout(()=>c.abort(),15000)
-  setState(null);setHandoverProgress(null);setReturnProgress(null)
+  setState(null);setReceipt(null);setHandoverProgress(null);setReturnProgress(null)
   try{
    const [a,o,t,x,d,q]=await Promise.all([
     supabase.from('rental_agreements').select('id,booking_id,version,terms,secure_contract,owner_accepted_at,renter_accepted_at').eq('booking_id',id).abortSignal(c.signal).maybeSingle(),
@@ -116,7 +117,7 @@ export default function SecureRentalContract({booking,owner}){
    })}</ol>
    {booking.status==='accepted'&&!state.settlement&&!state.cancelling&&!(owner?a.owner_accepted_at:a.renter_accepted_at)&&<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setDecision({kind:'accept',id:a.id})}>Accept this agreement</button>}
    {s.mutual&&<button type="button" className="btn btn-ghost" onClick={()=>{try{downloadContract(a,state.obligations)}catch(e){setError(e.message)}}}>Download accepted contract (printable HTML)</button>}
-   {s.mutual&&<section aria-label="Simulated transaction receipts"><h3>Payment, release and refund records</h3><p>Each confirmed transaction has its own reference. Downloaded records are not tax invoices.</p>{state.receipts.length===0?<p>No confirmed financial events.</p>:<ul>{state.receipts.map(r=><li key={r.reference}><strong>{r.type} · {money(r.amount_centavos)}</strong><p style={{overflowWrap:'anywhere'}}>{r.reference}</p><button type="button" className="btn btn-ghost" onClick={()=>{try{downloadText(receiptText(r),r.reference+'.txt')}catch(e){setError(e.message)}}}>Download receipt</button></li>)}</ul>}</section>}
+   {s.mutual&&<section aria-label="Transaction receipts"><h3>Payment, release and refund records</h3><p>Each confirmed transaction has its own reference. Downloaded records are not tax invoices.</p>{state.receipts.length===0?<p>No confirmed financial events.</p>:<ul>{state.receipts.map(r=><li key={r.reference}><strong>{{funding:'Payment',release:'Release',refund:'Refund',deduction:'Deduction'}[r.type]} · {money(r.amount_centavos)}</strong><p>{formatDate(r.recorded_at)} · {r.kind==='deposit'?'Security deposit':'Installment '+r.installment_no}</p><p className="detail__meta" style={{overflowWrap:'anywhere'}}>{r.reference}</p><button type="button" className="btn btn-ghost" onClick={()=>{try{setReceipt({row:r,text:receiptText(r)})}catch(e){setError(e.message)}}}>View receipt</button></li>)}</ul>}</section>}
    {state.disputed&&<p role="status">Dispute active. New checkout requests and releases remain blocked.</p>}
    {state.settlement?.negotiated&&<p>Negotiated closure: prior releases remain recorded, held funding refunded, unpaid obligations closed. Closure does not prove physical return.</p>}
    {s.mutual&&!state.settlement&&<p>{s.readyForHandoverReview?'Initial funding confirmed. Review the handover and release records below.':'Contract accepted. Proceed to checkout for the required payments. Funding depends on server confirmation.'}</p>}
@@ -133,6 +134,7 @@ export default function SecureRentalContract({booking,owner}){
    <h3>Payment information</h3>
    <p className="detail__meta">All payments, deposits, releases, refunds and settlements on eRental are simulated for academic and testing purposes. No real money is collected, transferred or refunded. No live payment gateway is connected.</p>
   </aside>
+  {receipt&&<ReceiptPreview record={receipt.row} text={receipt.text} onClose={()=>setReceipt(null)}/>}
   {decision&&<Dialog title={decision.kind==='resolve'?(decision.outcome==='succeeded'?'Confirm payment?':'Simulate payment failure?'):decision.kind==='checkout'?'Proceed to checkout?':decision.kind==='publish'?'Publish immutable agreement?':'Accept the digital agreement?'} busy={busy} onClose={()=>setDecision(null)}>
     <p>{decision.kind==='resolve'?(decision.outcome==='succeeded'?'Confirm payment of '+money(decision.amount)+'. This is a simulated transaction. No real money will be charged and no payment details are collected.':'Record a simulated failure for this checkout. No funds will be added.'):decision.kind==='checkout'?'Request payment of '+money(decision.amount)+'. This is a simulated transaction. No real money will be charged. This request alone does not mark the obligation paid.':decision.kind==='publish'?'The payment schedule is calculated from the stored booking rate and dates. Both parties must accept the published terms.':'I have reviewed the rental terms, amount, payment schedule and required deposit. This records my electronic acknowledgment, not a certified digital signature.'}</p>
     {decision.kind==='publish'&&<div className="secure-agreement__review"><strong>Review before publishing</strong><p>Payment plan: {decision.count===1?'Full payment':decision.count+' installments'}</p><p className="prewrap">{decision.terms}</p><p className="detail__meta">The server determines the exact payment schedule from the stored booking. Review it before accepting the published version.</p></div>}
