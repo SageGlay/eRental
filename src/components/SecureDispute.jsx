@@ -11,7 +11,7 @@ export function DisputeHistory({row}){
  {proposals.map(p=>{const r=Array.isArray(p.secure_dispute_reviews)?p.secure_dispute_reviews[0]:p.secure_dispute_reviews;return <article key={p.id}><p><strong>{p.action==='resume'?'Resume normal rental workflow':p.action==='terminate_mutual'?'Negotiated closure — refund remaining held funds':'Refund all held funds — no transfer'}</strong></p><p>{p.reason}</p>{p.action==='terminate_mutual'&&<p>Participant consents: {p.secure_termination_consents?.length||0}/2. Earlier releases remain unchanged; unfunded obligations close; all unreleased funding refunded. No legal waiver or claim of physical return.</p>}<p>Review no earlier than {new Date(p.review_after).toLocaleString('en-PH',{timeZone:'Asia/Manila'})}</p>{r&&<p>Second review: {r.decision} — {r.reason}</p>}</article>})}
  </div>
 }
-export default function SecureDispute({booking,closed}){
+export default function SecureDispute({booking,closed,onProgress}){
  const {user}=useAuth()
  const [rows,setRows]=useState(null),[error,setError]=useState(''),[note,setNote]=useState(''),[category,setCategory]=useState('other'),[file,setFile]=useState(null),[busy,setBusy]=useState(false)
  const active=useRef(null),write=useRef(null),draft=useRef(null)
@@ -25,6 +25,7 @@ export default function SecureDispute({booking,closed}){
   finally{clearTimeout(timer);if(active.current===c)active.current=null}
  },[booking.id])
  useEffect(()=>{load();return()=>{active.current?.abort();active.current=null;write.current?.abort();write.current=null}},[load])
+ useEffect(()=>{onProgress?.(rows)},[rows,onProgress])
  const current=rows?.find(r=>r.status!=='resolved')
  const proposal=current?.status==='proposed'?current.secure_dispute_proposals?.find(p=>p.action==='terminate_mutual'&&!p.secure_dispute_reviews?.length&&!p.secure_dispute_reviews?.decision):null
  async function consent(){

@@ -5,8 +5,11 @@ import {HANDOVER_BUCKET,HANDOVER_CODE,validateHandoverPhoto,handoverStatus,hando
 import Dialog from './Dialog.jsx'
 import {evidenceState,reviewReason} from '../lib/secureRelease.js'
 import PrivateHandoverPhoto from './PrivateHandoverPhoto.jsx'
+import EvidenceDraftPreview from './EvidenceDraftPreview.jsx'
+import {agreementAcceptance} from '../lib/agreementPresentation.js'
+import '../styles/secure-agreement.css'
 const labels={not_submitted:'No evidence submitted',awaiting_renter:'Awaiting renter acknowledgment',awaiting_owner:'Awaiting owner code confirmation',awaiting_admin:'Awaiting administrator review'}
-export default function SecureHandover({booking,owner,ready}){
+export default function SecureHandover({booking,owner,ready,onProgress}){
  const id=booking.id
  const [state,setState]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [holdReason,setHoldReason]=useState('')
@@ -40,7 +43,7 @@ export default function SecureHandover({booking,owner,ready}){
    if(decision.kind==='hold'){
     timer=setTimeout(()=>c.abort(),15000)
     await rpc('freeze_secure_release',{p_booking:id,p_reason:decision.reason},c.signal)
-    setNotice('Remaining simulated releases frozen. No prior release is reversed.')
+    setNotice('Remaining releases frozen. No prior release is reversed.')
    }else if(decision.kind==='submit'){
     const draft=decision.draft
     try{await Promise.race([supabase.storage.from(HANDOVER_BUCKET).upload(handoverPath(id,draft.id),draft.file,{contentType:'image/jpeg',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('timeout')),15000)})])}catch{/* RPC verifies stable private object path. */}
@@ -75,31 +78,38 @@ export default function SecureHandover({booking,owner,ready}){
    setDecision({kind:'submit',draft:upload.current})
   }catch(e){setError(e.message)}
  }
+ useEffect(()=>{onProgress?.(state)},[state,onProgress])
  const row=state?.row
  return <section className="availability-calendar" aria-label="Secure handover verification">
   <h2>Handover verification</h2><p className="detail__meta">Use one private JPEG photograph of the actual item and its condition (up to 5 MB). Avoid faces, identity documents, addresses and other unrelated personal information. Rental releases require administrator approval. Deposits remain held.</p>
   {error&&<p role="alert" className="form-error">{error}</p>}{notice&&<p role="status" className="form-success">{notice}</p>}
   <button type="button" className="btn btn-ghost" disabled={busy||!state} onClick={()=>{setError('');load()}}>Refresh handover</button>
   {!state?<p role="status">Checking handover…</p>:state.failed?<p>Evidence unavailable.</p>:<>
-   <p><strong>{row?.review_status==='approved'?'Handover approved':labels[handoverStatus(row)]}</strong></p>
+   <div className="secure-agreement__review"><h3>{row?.review_status==='approved'?'Handover approved':labels[handoverStatus(row)]}</h3>
+    <ol><li>Owner documents the item and its condition.</li><li>Renter inspects the actual item and acknowledges receipt.</li><li>Owner enters the renter's single-use code.</li><li>Administrator reviews the evidence and decides on release.</li></ol>
+    <p className="detail__meta">{!ready&&!row?'The agreed initial payments must be confirmed before handover.':owner?'Only confirm transfer after physically handing the item to the renter.':'Only acknowledge receipt after physically receiving and inspecting the item.'}</p>
+   </div>
    {row?<><p>Condition: {CONDITIONS[row.condition]||row.condition}</p><p className="prewrap">{row.notes}</p>
     <PrivateHandoverPhoto key={row.id} path={row.photo_path}/>
-    <p>Renter: {row.renter_ack_at?'Acknowledged receipt':'Not acknowledged'} · Owner: {row.owner_confirmed_at?'Confirmed transfer':'Not confirmed'}</p>
+    <dl className="secure-agreement__amounts">
+     {[['Evidence submitted',row.submitted_at],['Renter acknowledgment',row.renter_ack_at],['Owner confirmation',row.owner_confirmed_at]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value?agreementAcceptance(value).timestamp||'Timestamp unavailable':'Pending'}</dd></div>)}
+    </dl>
     {!row.owner_confirmed_at&&booking.status==='accepted'&&ready&&(!owner?<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setDecision({kind:'issue'})}>{row.renter_ack_at?'Replace expired or lost code':'Acknowledge receipt and get code'}</button>:row.renter_ack_at&&<form onSubmit={e=>{e.preventDefault();if(!HANDOVER_CODE.test(code.trim())){setError('Enter the complete handover code.');return}setDecision({kind:'confirm',code:code.trim()})}}>
-     <div className="field"><label htmlFor="handover-code">Renter's single-use code</label><input id="handover-code" autoComplete="off" value={code} maxLength={36} required disabled={busy} onChange={e=>setCode(e.target.value)}/></div>
+     <div className="field"><label htmlFor="handover-code">Renter's single-use code</label><input id="handover-code" autoComplete="off" spellCheck={false} autoCapitalize="none" aria-describedby="handover-code-help" value={code} maxLength={36} required disabled={busy} onChange={e=>setCode(e.target.value)}/><p id="handover-code-help" className="detail__meta">Paste the entire code provided by the renter after receipt. Do not request it before handing over the item.</p></div>
      <button className="btn btn-primary" type="submit" disabled={busy}>Confirm item transfer</button></form>)}
-    {!owner&&issued&&!row.owner_confirmed_at&&<div className="booking-card__note"><p>Code valid for ten minutes from issuance. Replacing it invalidates the previous code.</p><p style={{overflowWrap:'anywhere'}}><strong>{issued}</strong></p><button className="btn btn-ghost" type="button" onClick={()=>setIssued(null)}>Hide code</button></div>}
+    {!owner&&issued&&!row.owner_confirmed_at&&<div className="booking-card__note"><p>Code valid for ten minutes from issuance. Share only with the owner, in person after receiving the item. Replacing it invalidates the previous code.</p><p style={{overflowWrap:'anywhere'}}><strong>{issued}</strong></p><button className="btn btn-ghost" type="button" onClick={()=>setIssued(null)}>Hide code</button></div>}
     {row.review_status==='approved'&&<p>Review reason: {(Array.isArray(row.secure_handover_decisions)?row.secure_handover_decisions[0]:row.secure_handover_decisions)?.reason||'Unavailable'}</p>}
-    {row.owner_confirmed_at&&<p>{row.review_status==='approved'?'Handover approved; first rental payment recorded as released in simulation.':'Evidence is queued for admin review. Rental funds remain held.'}</p>}
+    {row.owner_confirmed_at&&<p>{row.review_status==='approved'?'Handover approved; first rental payment recorded as released.':'Evidence is queued for admin review. Rental funds remain held.'}</p>}
    </>:owner&&ready&&booking.status==='accepted'?<form onSubmit={prepare}>
-    <fieldset disabled={busy}><legend>Record item handover</legend><div className="field"><label htmlFor="handover-photo">Item photograph (JPEG)</label><input id="handover-photo" type="file" accept="image/jpeg" required onChange={e=>setFile(e.target.files?.[0]||null)}/></div>
+    <fieldset disabled={busy}><legend>Record item handover</legend><p>Inspect the item's visible damage, functionality, and included accessories together. Record existing defects before transfer.</p><div className="field"><label htmlFor="handover-photo">Item photograph (JPEG)</label><input id="handover-photo" type="file" accept="image/jpeg" required onChange={e=>setFile(e.target.files?.[0]||null)}/></div><EvidenceDraftPreview file={file}/>
     <div className="field"><label htmlFor="handover-condition">Item condition</label><select id="handover-condition" value={condition} onChange={e=>setCondition(e.target.value)}>{Object.entries(CONDITIONS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
-    <div className="field"><label htmlFor="handover-notes">Condition and accessories</label><textarea id="handover-notes" value={notes} required maxLength={2000} onChange={e=>setNotes(e.target.value)}/></div><button type="submit" className="btn btn-primary">Review evidence submission</button></fieldset></form>:<p>Requires accepted contract, initial funding and required deposit. The owner submits evidence during the agreed rental dates.</p>}
+    <div className="field"><label htmlFor="handover-notes">Condition and accessories</label><textarea id="handover-notes" value={notes} required maxLength={2000} onChange={e=>setNotes(e.target.value)}/></div><p className="detail__meta">{notes.length} / 2,000 characters</p><button type="submit" className="btn btn-primary">Review evidence submission</button></fieldset></form>:<p>Requires accepted contract, initial funding and required deposit. The owner submits evidence during the agreed rental dates.</p>}
    {state.rejected.length>0&&<details><summary>Rejected evidence history ({state.rejected.length})</summary>{state.rejected.map(h=><article key={h.id}><p>{h.condition} · {h.notes}</p><p>Decision reason: {(Array.isArray(h.secure_handover_decisions)?h.secure_handover_decisions[0]:h.secure_handover_decisions)?.reason||'Unavailable'}</p><PrivateHandoverPhoto path={h.photo_path}/></article>)}</details>}
    {state.hold?<p role="status">Release hold recorded: {state.hold.reason}. {booking.status==='completed'||booking.status==='cancelled'?'Transaction settled.':'Remaining releases stay frozen pending resolution.'}</p>:booking.status==='accepted'&&<form onSubmit={e=>{e.preventDefault();try{setDecision({kind:'hold',reason:reviewReason(holdReason)})}catch(e){setError(e.message)}}}><fieldset disabled={busy}><legend>Report a transaction problem</legend><div className="field"><label htmlFor="release-hold">Reason to freeze remaining releases</label><textarea id="release-hold" required maxLength={1000} value={holdReason} onChange={e=>setHoldReason(e.target.value)}/></div><button type="submit" className="btn btn-ghost">Request release hold</button></fieldset></form>}
   </>}
   {decision&&<Dialog title="Confirm handover action" busy={busy} onClose={()=>setDecision(null)}>
    <p>{decision.kind==='hold'?'Freeze all future releases for this rental. Existing releases are not reversed. Open a formal dispute below to request resolution.':decision.kind==='submit'?'Submit this immutable evidence version. Rejected versions remain in the history.':decision.kind==='issue'?'I have received and inspected the item and acknowledge the submitted condition. Only confirm if the item is actually in your possession.':'I confirm that the item was handed to the renter. Redeem their code and submit both acknowledgments for review.'}</p>
+   {decision.kind==='submit'&&<div className="secure-agreement__review"><strong>Evidence to submit</strong><p>Condition: {CONDITIONS[decision.draft.condition]}</p><p className="prewrap">{decision.draft.notes}</p><EvidenceDraftPreview file={decision.draft.file}/></div>}
    <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={run}>Confirm</button>
   </Dialog>}
  </section>
