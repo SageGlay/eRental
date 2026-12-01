@@ -4,6 +4,7 @@ import {useAuth} from '../context/AuthContext.jsx'
 import {caseNote,reviewAvailable} from '../lib/secureDispute.js'
 import {DisputeHistory} from '../components/SecureDispute.jsx'
 import SecureRecoveryQueue from '../components/SecureRecoveryQueue.jsx'
+import {AdminSettlementAppeals} from '../components/SettlementAppeals.jsx'
 import SecureTransactionAudit from '../components/SecureTransactionAudit.jsx'
 import PageHeading from '../components/PageHeading.jsx'
 import AdminNavigation from '../components/AdminNavigation.jsx'
@@ -50,7 +51,7 @@ function Queue({actor}){
  {r.proposal?.reviewer_id===actor&&<p>Another administrator must review this proposal.</p>}
  </div></li>)}</ul>}
  <button type="button" className="btn btn-ghost" disabled={busy||page===0} onClick={()=>setPage(n=>n-1)}>Previous</button><button type="button" className="btn btn-ghost" disabled={busy||rows.length<25||page===10000} onClick={()=>setPage(n=>n+1)}>Next</button></>}
- <SecureRecoveryQueue onOpened={load}/>
+ <SecureRecoveryQueue onOpened={load}/><AdminSettlementAppeals/>
  {decision&&<Dialog title="Record dispute decision" busy={busy} onClose={()=>setDecision(null)}><p>{decision.action==='refund_no_transfer'?'Only propose a refund after investigating and verifying that no item transfer occurred. No previous releases can be reversed.':decision.action==='terminate_mutual'?'Both participants must consent. Preserve prior rental releases, refund all remaining confirmed held funds including deposit, close unpaid obligations, and record any unresolved physical return concern. This is not a legal waiver.':decision.action==='resume'?'Propose removing the active hold so ordinary verified rental actions can resume.':decision.action==='approved'?'Confirm the reviewed recovery action. All operations remain simulated.':'Return the case to investigation; preserve previous evidence and decisions.'}</p><div className="field"><label htmlFor="dispute-admin-reason">Document findings and justification</label><textarea id="dispute-admin-reason" maxLength={2000} value={reason} onChange={e=>setReason(e.target.value)} disabled={busy}/></div>{error&&<p role="alert" className="form-error">{error}</p>}<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>Record</button></Dialog>}
  </div></section>
 }
