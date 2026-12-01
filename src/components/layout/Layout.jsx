@@ -1,8 +1,9 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import Navbar from './Navbar.jsx'
 import MarketplaceRestrictionNotice from '../MarketplaceRestrictionNotice.jsx'
 import Footer from './Footer.jsx'
+import { fragmentId, focusDestination, reachFragment } from '../../lib/routeFocus.js'
 
 export default function Layout() {
   const [offline, setOffline] = useState(() => !navigator.onLine)
@@ -16,6 +17,7 @@ export default function Layout() {
     }
   }, [])
   const { pathname, hash } = useLocation()
+  const previousPath = useRef(pathname)
 
   useEffect(() => {
     const titles = {
@@ -64,29 +66,42 @@ export default function Layout() {
     document.title = `${title} · eRental`
   }, [pathname])
 
-  // Scroll to a #section if the link has one, otherwise to the top of the new page.
+  // On a new route, move keyboard focus out of the collapsed navigation.
+  // Query-only filter changes must not interrupt typing or move focus.
   useEffect(() => {
-    if (!hash) {
-      window.scrollTo(0, 0)
+    const changed = previousPath.current !== pathname
+    previousPath.current = pathname
+    const main = document.getElementById('main')
+    if (!hash || fragmentId(hash) === null) {
+      if (changed) {
+        window.scrollTo(0, 0)
+        main?.focus({ preventScroll: true })
+      }
       return
     }
-    // Lazy account routes may mount after the shell receives the hash.
-    const reachTarget = () => {
-      const target = document.getElementById(hash.slice(1))
-      if (!target) return false
-      target.scrollIntoView()
-      if (target.matches('input, select, textarea, [tabindex]')) target.focus({ preventScroll: true })
-      return true
+    if (reachFragment(document, hash) || !main) return
+    // Lazy route sections may arrive later. Bound observation and cancel
+    // if the user starts another pointer/keyboard interaction.
+    const stop = () => {
+      observer.disconnect()
+      clearTimeout(timer)
+      document.removeEventListener('pointerdown', stop, true)
+      document.removeEventListener('keydown', stop, true)
     }
-    if (reachTarget()) return
-    const observer = new MutationObserver(() => { if (reachTarget()) observer.disconnect() })
-    observer.observe(document.getElementById('main'), { childList: true, subtree: true })
-    return () => observer.disconnect()
+    const observer = new MutationObserver(() => { if (reachFragment(document, hash)) stop() })
+    const timer = setTimeout(stop, 10000)
+    observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'class', 'style'] })
+    document.addEventListener('pointerdown', stop, true)
+    document.addEventListener('keydown', stop, true)
+    return stop
   }, [pathname, hash])
 
   return (
     <>
-      <a className="skip-link" href="#main">
+      <a className="skip-link" href="#main" onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        if (focusDestination(document.getElementById('main'))) event.preventDefault()
+      }}>
         Skip to main content
       </a>
       <Navbar />
