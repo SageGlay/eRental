@@ -64,3 +64,15 @@ npx.cmd --yes supabase@2.122.1 stop
 ## Release decision
 
 Do not merge the development stack on the strength of green fixture CI alone. First record a successful clean local baseline/proposal rehearsal, convert proposals to CLI-generated reviewed migrations, confirm clean replay, exercise actual Auth/PostgREST/Storage and role-denial/financial reconciliation tests, and complete the relevant UAT/recovery gates. This local environment is not yet executed or verified by the assistant (Docker, psql and Supabase CLI unavailable in the execution container). No hosted schema writes or paid branch creation occurred.
+
+## Recorded local rehearsal evidence — 1 December 2026
+
+Operator-provided terminal output from the dedicated Windows Docker stack shows:
+
+- All 14 predecessor migrations applied successfully after LF SQL checkout normalization. Optional analytics, vector and Studio services excluded; startup succeeded.
+- All 16 SQL proposals applied via the guarded local runner; catalog presence check passed.
+- Rollback-only SQL role/funding smoke passed on branch commit `30fd2f9f245b776a45c7684e7ad3082071a6c34f`.
+- Native password Auth/profile creation, ordinary role checks, PostgREST account isolation/preference revision, private Storage owner access and foreign/anonymous denial passed; synthetic fixture cleanup reported success on commit `77c3ada5b163f655d27d778f45b2198915cccef8`.
+- npm ci reported two moderate vulnerabilities; advisory details and disposition are pending. Do not run npm audit fix --force blindly.
+
+These are operator-reported local results, not hosted tests or comprehensive transaction/UAT/restore acceptance. No hosted schema modifications or paid branch creation were performed. The new migration finalization helper generates 16 timestamped files through the pinned CLI and copies the proposal bytes unchanged. Run it only once in the unlinked disposable clone, review the filename/digest output, then replay all 30 migrations from an empty local database. Repeat the SQL and native API tests; the SQL runner distinguishes unversioned rehearsal from exact versioned replay. Do not push migrations to hosted Supabase or repair remote migration history. Commit only reviewed migration files, not local configuration, credentials, dumps or test data.
