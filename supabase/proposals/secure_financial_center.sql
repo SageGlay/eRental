@@ -8,7 +8,7 @@ ALTER TABLE public.notifications DROP CONSTRAINT notifications_event_type_check,
  'viewing_declined','viewing_reschedule_proposed','viewing_reschedule_accepted',
  'viewing_reschedule_declined','viewing_cancelled','viewing_completed','review_published',
  'review_response_published','review_dispute_resolved','review_visibility_updated','conversation_report_resolved',
- 'rental_agreement_published','rental_agreement_accepted','rental_agreement_mutual','rental_check_in','rental_check_out','secure_handover_submitted','secure_handover_ready','secure_handover_approved','secure_handover_rejected','secure_rental_released','secure_release_frozen','secure_return_submitted','secure_return_responded','secure_cancellation_requested','secure_transaction_settled','secure_dispute_opened','secure_dispute_proposed','secure_dispute_appealed','secure_dispute_resolved','secure_payment_due_soon','secure_payment_overdue','secure_funding_confirmed','secure_checkout_failed'));
+ 'rental_agreement_published','rental_agreement_accepted','rental_agreement_mutual','rental_check_in','rental_check_out','secure_handover_submitted','secure_handover_ready','secure_handover_approved','secure_handover_rejected','secure_rental_released','secure_release_frozen','secure_return_submitted','secure_return_responded','secure_cancellation_requested','secure_transaction_settled','secure_dispute_opened','secure_dispute_proposed','secure_dispute_appealed','secure_dispute_resolved','secure_payment_due_soon','secure_payment_overdue','secure_funding_confirmed','secure_checkout_failed','secure_settlement_appeal_opened','secure_settlement_appeal_reviewed'));
 -- Role-scoped, signed-contract schedule and immutable financial event history.
 -- Same ledger as dashboard and receipt downloads; no duplicate payment tables.
 CREATE FUNCTION public.secure_finance_records(p_role text,p_from date,p_to date,p_view text DEFAULT 'schedule',p_page integer DEFAULT 0,p_export boolean DEFAULT false)
@@ -118,5 +118,80 @@ BEGIN
 END $$;
 CREATE TRIGGER secure_checkout_failure_notification AFTER UPDATE OF status ON public.secure_checkout_attempts FOR EACH ROW EXECUTE FUNCTION erental_events.secure_checkout_failure_notice();
 REVOKE ALL ON FUNCTION erental_events.secure_funding_notice(),erental_events.secure_checkout_failure_notice() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Post-settlement concerns are immutable review records, not ledger edits.
+CREATE TABLE public.secure_settlement_appeals (
+ id uuid PRIMARY KEY,
+ booking_id uuid NOT NULL REFERENCES public.secure_transaction_settlements(booking_id) ON DELETE RESTRICT,
+ applicant_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+ statement text NOT NULL CHECK(char_length(statement) BETWEEN 1 AND 2000),
+ status text NOT NULL DEFAULT 'pending' CHECK(status IN('pending','upheld','external_review_required')),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ reviewer_id uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
+ reviewed_at timestamptz, reason text,
+ UNIQUE(booking_id,applicant_id),
+ CHECK((status='pending')=(reviewer_id IS NULL)),CHECK((status='pending')=(reviewed_at IS NULL)),
+ CHECK((status='pending')=(reason IS NULL)),CHECK(reason IS NULL OR char_length(reason) BETWEEN 1 AND 2000),
+ CHECK(reviewer_id IS NULL OR reviewer_id<>applicant_id)
+);
+ALTER TABLE public.secure_settlement_appeals ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.secure_settlement_appeals FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON public.secure_settlement_appeals TO authenticated;
+CREATE POLICY settlement_appeals_read ON public.secure_settlement_appeals FOR SELECT TO authenticated USING(public.can_read_secure_handover(booking_id,true));
+CREATE TRIGGER secure_transaction_audit_event AFTER INSERT OR UPDATE ON public.secure_settlement_appeals FOR EACH ROW EXECUTE FUNCTION erental_events.audit_secure_transaction();
+CREATE FUNCTION public.open_secure_settlement_appeal(p_booking uuid,p_id uuid,p_statement text) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE b public.bookings; a public.secure_settlement_appeals; actor uuid:=auth.uid(); note text:=btrim(p_statement);
+BEGIN
+ SELECT * INTO b FROM public.bookings WHERE id=p_booking AND actor IN(owner_id,renter_id) FOR UPDATE;
+ IF NOT FOUND OR NOT b.secure_payment_required OR b.status NOT IN('completed','cancelled') OR NOT EXISTS(SELECT FROM public.secure_transaction_settlements WHERE booking_id=b.id)
+ OR p_id IS NULL OR note IS NULL OR char_length(note) NOT BETWEEN 1 AND 2000 THEN RAISE EXCEPTION 'Settlement review unavailable.' USING ERRCODE='42501'; END IF;
+ SELECT * INTO a FROM public.secure_settlement_appeals WHERE booking_id=b.id AND applicant_id=actor;
+ IF FOUND THEN
+  IF a.id=p_id AND a.statement=note THEN RETURN a.id; END IF;
+  RAISE EXCEPTION 'A review request has already been recorded.';
+ END IF;
+ INSERT INTO public.secure_settlement_appeals(id,booking_id,applicant_id,statement) VALUES(p_id,b.id,actor,note);
+ PERFORM erental_events.emit(CASE WHEN actor=b.owner_id THEN b.renter_id ELSE b.owner_id END,CASE WHEN actor=b.owner_id THEN 'renter' ELSE 'owner' END,'secure_settlement_appeal_opened',b.id,p_id);
+ RETURN p_id;
+END $$;
+CREATE FUNCTION public.review_secure_settlement_appeal(p_id uuid,p_decision text,p_reason text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE b public.bookings; a public.secure_settlement_appeals; actor uuid:=auth.uid(); note text:=btrim(p_reason);
+BEGIN
+ SELECT * INTO a FROM public.secure_settlement_appeals WHERE id=p_id;
+ SELECT * INTO b FROM public.bookings WHERE id=a.booking_id FOR UPDATE;
+ IF NOT FOUND OR actor IS NULL OR NOT public.is_admin() OR actor IN(b.owner_id,b.renter_id)
+ OR EXISTS(SELECT FROM public.secure_transaction_settlements s WHERE s.booking_id=b.id AND s.reviewer_id=actor)
+ OR EXISTS(SELECT FROM public.secure_dispute_proposals p JOIN public.secure_dispute_cases c ON c.id=p.case_id WHERE c.booking_id=b.id AND p.reviewer_id=actor)
+ OR EXISTS(SELECT FROM public.secure_dispute_reviews r JOIN public.secure_dispute_proposals p ON p.id=r.proposal_id JOIN public.secure_dispute_cases c ON c.id=p.case_id WHERE c.booking_id=b.id AND r.reviewer_id=actor)
+ OR p_decision IS NULL OR p_decision NOT IN('upheld','external_review_required') OR note IS NULL OR char_length(note) NOT BETWEEN 1 AND 2000
+ THEN RAISE EXCEPTION 'Independent reviewer required.' USING ERRCODE='42501'; END IF;
+ SELECT * INTO a FROM public.secure_settlement_appeals WHERE id=p_id FOR UPDATE;
+ IF a.status<>'pending' THEN
+  IF a.reviewer_id=actor AND a.status=p_decision AND a.reason=note THEN RETURN; END IF;
+  RAISE EXCEPTION 'Review already recorded.';
+ END IF;
+ UPDATE public.secure_settlement_appeals SET status=p_decision,reviewer_id=actor,reviewed_at=clock_timestamp(),reason=note WHERE id=a.id;
+ PERFORM erental_events.emit(b.owner_id,'owner','secure_settlement_appeal_reviewed',b.id,a.id);
+ PERFORM erental_events.emit(b.renter_id,'renter','secure_settlement_appeal_reviewed',b.id,a.id);
+END $$;
+CREATE FUNCTION public.secure_settlement_appeal_queue(p_page integer DEFAULT 0) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE actor uuid:=auth.uid(); result jsonb;
+BEGIN
+ IF actor IS NULL OR NOT public.is_admin() OR p_page IS NULL OR p_page NOT BETWEEN 0 AND 10000 THEN RAISE EXCEPTION 'Review unavailable.' USING ERRCODE='42501'; END IF;
+ SELECT coalesce(jsonb_agg(to_jsonb(z) ORDER BY z.created_at,z.id),'[]') INTO result FROM (
+ SELECT a.*,l.title,s.outcome,s.negotiated
+ FROM public.secure_settlement_appeals a JOIN public.bookings b ON b.id=a.booking_id JOIN public.secure_transaction_settlements s ON s.booking_id=b.id LEFT JOIN public.listings l ON l.id=b.listing_id
+ WHERE a.status='pending' AND actor NOT IN(b.owner_id,b.renter_id,s.reviewer_id)
+ AND NOT EXISTS(SELECT FROM public.secure_dispute_proposals p JOIN public.secure_dispute_cases c ON c.id=p.case_id WHERE c.booking_id=b.id AND p.reviewer_id=actor)
+ AND NOT EXISTS(SELECT FROM public.secure_dispute_reviews r JOIN public.secure_dispute_proposals p ON p.id=r.proposal_id JOIN public.secure_dispute_cases c ON c.id=p.case_id WHERE c.booking_id=b.id AND r.reviewer_id=actor)
+ ORDER BY a.created_at,a.id LIMIT 26 OFFSET p_page*25
+ ) z;
+ RETURN result;
+END $$;
+REVOKE ALL ON FUNCTION public.open_secure_settlement_appeal(uuid,uuid,text),public.review_secure_settlement_appeal(uuid,text,text),public.secure_settlement_appeal_queue(integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.open_secure_settlement_appeal(uuid,uuid,text),public.review_secure_settlement_appeal(uuid,text,text),public.secure_settlement_appeal_queue(integer) TO authenticated;
 
 COMMIT;
