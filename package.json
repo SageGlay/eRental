@@ -9,6 +9,7 @@
     "test:db": "node --test tests/postgres/*.test.js",
     "dev": "vite",
     "build": "vite build",
+    "report:build": "node scripts/report-build.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
