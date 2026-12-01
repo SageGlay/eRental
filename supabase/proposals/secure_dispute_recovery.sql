@@ -24,7 +24,7 @@ CREATE TABLE public.secure_dispute_proposals (
  id uuid PRIMARY KEY,
  case_id uuid NOT NULL REFERENCES public.secure_dispute_cases(id) ON DELETE RESTRICT,
  reviewer_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
- action text NOT NULL CHECK(action IN('resume','refund_no_transfer')),
+ action text NOT NULL CHECK(action IN('resume','refund_no_transfer','terminate_mutual')),
  reason text NOT NULL CHECK(char_length(reason) BETWEEN 1 AND 2000),
  proposed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  review_after timestamptz NOT NULL
@@ -130,6 +130,34 @@ CREATE FUNCTION erental_events.secure_recovery_balanced(p_booking uuid) RETURNS 
  AND NOT EXISTS(SELECT FROM public.secure_terminal_allocations WHERE booking_id=p_booking)
  AND NOT EXISTS(SELECT FROM public.secure_transaction_settlements WHERE booking_id=p_booking)
 $$;
+-- A negotiated exceptional closure is separate from a no-transfer cancellation.
+ALTER TABLE public.secure_transaction_settlements ADD COLUMN negotiated boolean NOT NULL DEFAULT false CHECK(NOT negotiated OR outcome='cancelled');
+CREATE TABLE public.secure_termination_consents (
+ proposal_id uuid NOT NULL REFERENCES public.secure_dispute_proposals(id) ON DELETE RESTRICT,
+ participant_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+ consented_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(proposal_id,participant_id)
+);
+ALTER TABLE public.secure_termination_consents ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.secure_termination_consents FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON public.secure_termination_consents TO authenticated;
+CREATE POLICY termination_consent_read ON public.secure_termination_consents FOR SELECT TO authenticated USING(EXISTS(SELECT FROM public.secure_dispute_proposals p WHERE p.id=proposal_id));
+CREATE FUNCTION public.consent_secure_termination(p_proposal uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE b public.bookings; c public.secure_dispute_cases; p public.secure_dispute_proposals; actor uuid:=auth.uid();
+BEGIN
+ SELECT * INTO p FROM public.secure_dispute_proposals WHERE id=p_proposal AND action='terminate_mutual';
+ SELECT * INTO c FROM public.secure_dispute_cases WHERE id=p.case_id;
+ SELECT * INTO b FROM public.bookings WHERE id=c.booking_id AND actor IN(owner_id,renter_id) FOR UPDATE;
+ IF NOT FOUND OR b.status<>'accepted' THEN RAISE EXCEPTION 'Consent unavailable.' USING ERRCODE='42501'; END IF;
+ SELECT * INTO c FROM public.secure_dispute_cases WHERE id=c.id FOR UPDATE;
+ IF c.status<>'proposed' OR EXISTS(SELECT FROM public.secure_dispute_reviews WHERE proposal_id=p.id)
+ OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='pending')
+ THEN RAISE EXCEPTION 'Proposal unavailable.'; END IF;
+ INSERT INTO public.secure_termination_consents(proposal_id,participant_id) VALUES(p.id,actor) ON CONFLICT DO NOTHING;
+END $$;
+REVOKE ALL ON FUNCTION public.consent_secure_termination(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.consent_secure_termination(uuid) TO authenticated;
+
 CREATE FUNCTION public.propose_secure_dispute_resolution(p_case uuid,p_proposal uuid,p_action text,p_reason text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE b public.bookings; c public.secure_dispute_cases; actor uuid:=auth.uid(); note text:=btrim(p_reason);
@@ -137,7 +165,7 @@ BEGIN
  SELECT * INTO c FROM public.secure_dispute_cases WHERE id=p_case;
  SELECT * INTO b FROM public.bookings WHERE id=c.booking_id FOR UPDATE;
  IF NOT FOUND OR actor IS NULL OR NOT public.is_admin() OR actor IN(b.owner_id,b.renter_id) OR b.status<>'accepted' OR p_proposal IS NULL
- OR p_action IS NULL OR p_action NOT IN('resume','refund_no_transfer') OR note IS NULL OR char_length(note) NOT BETWEEN 1 AND 2000 THEN RAISE EXCEPTION 'Review unavailable.' USING ERRCODE='42501'; END IF;
+ OR p_action IS NULL OR p_action NOT IN('resume','refund_no_transfer','terminate_mutual') OR note IS NULL OR char_length(note) NOT BETWEEN 1 AND 2000 THEN RAISE EXCEPTION 'Review unavailable.' USING ERRCODE='42501'; END IF;
  SELECT * INTO c FROM public.secure_dispute_cases WHERE id=p_case FOR UPDATE;
  IF EXISTS(SELECT FROM public.secure_dispute_proposals WHERE id=p_proposal AND case_id=c.id AND reviewer_id=actor AND action=p_action AND reason=note) THEN RETURN; END IF;
  IF c.status<>'open' THEN RAISE EXCEPTION 'Reopen the previous proposal first.'; END IF;
@@ -145,6 +173,7 @@ BEGIN
  IF p_action='refund_no_transfer' AND ((b.start_date>=(now() AT TIME ZONE 'Asia/Manila')::date AND NOT EXISTS(SELECT FROM public.secure_cancellation_requests x WHERE x.booking_id=b.id AND x.confirmed_at IS NOT NULL)) OR EXISTS(SELECT FROM public.secure_handover_evidence h WHERE h.booking_id=b.id AND (h.renter_ack_at IS NOT NULL OR h.owner_confirmed_at IS NOT NULL OR h.review_status='approved'))
  OR EXISTS(SELECT FROM public.secure_rental_releases l JOIN public.secure_payment_obligations o ON o.id=l.obligation_id WHERE o.booking_id=b.id))
  THEN RAISE EXCEPTION 'Possible transfer or release requires manual investigation.'; END IF;
+ IF p_action='terminate_mutual' AND (NOT erental_events.secure_recovery_balanced(b.id) OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='pending') OR NOT EXISTS(SELECT FROM public.secure_release_holds WHERE booking_id=b.id)) THEN RAISE EXCEPTION 'Stable reconciled funding and a release hold required.'; END IF;
  INSERT INTO public.secure_dispute_proposals(id,case_id,reviewer_id,action,reason,review_after) VALUES(p_proposal,c.id,actor,p_action,note,clock_timestamp()+interval '48 hours');
  UPDATE public.secure_dispute_cases SET status='proposed' WHERE id=c.id;
  PERFORM erental_events.emit(b.owner_id,'owner','secure_dispute_proposed',b.id,p_proposal);
@@ -172,6 +201,7 @@ BEGIN
   OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='pending')
   THEN RAISE EXCEPTION 'No-transfer refund requires verified absence of transfer, release and unresolved checkout.'; END IF;
  END IF;
+ IF p_decision='approved' AND p.action='terminate_mutual' AND ((SELECT count(*) FROM public.secure_termination_consents x WHERE x.proposal_id=p.id AND x.participant_id IN(b.owner_id,b.renter_id))<>2 OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='pending')) THEN RAISE EXCEPTION 'Both participants must consent to the exact proposal; no unresolved checkout allowed.'; END IF;
  SELECT to_jsonb(h) INTO hold_snapshot FROM public.secure_release_holds h WHERE booking_id=b.id;
  SELECT to_jsonb(x) INTO cancel_snapshot FROM public.secure_cancellation_requests x WHERE booking_id=b.id;
  INSERT INTO public.secure_dispute_reviews(proposal_id,reviewer_id,decision,reason,prior_hold,prior_cancellation) VALUES(p.id,actor,p_decision,note,hold_snapshot,cancel_snapshot);
@@ -182,9 +212,9 @@ BEGIN
   DELETE FROM public.secure_cancellation_requests WHERE booking_id=b.id;
   DELETE FROM public.secure_release_holds WHERE booking_id=b.id;
  ELSE
-  INSERT INTO public.secure_transaction_settlements(booking_id,outcome,reviewer_id,reason) VALUES(b.id,'cancelled',actor,left(note,1000));
+  INSERT INTO public.secure_transaction_settlements(booking_id,outcome,reviewer_id,reason,negotiated) VALUES(b.id,'cancelled',actor,left(note,1000),p.action='terminate_mutual');
   INSERT INTO public.secure_terminal_allocations(obligation_id,booking_id,refund_centavos,deduction_centavos)
-  SELECT o.id,b.id,f.amount_centavos,0 FROM public.secure_payment_obligations o JOIN public.secure_funding_events f ON f.obligation_id=o.id WHERE o.booking_id=b.id;
+  SELECT o.id,b.id,f.amount_centavos,0 FROM public.secure_payment_obligations o JOIN public.secure_funding_events f ON f.obligation_id=o.id WHERE o.booking_id=b.id AND NOT EXISTS(SELECT FROM public.secure_rental_releases l WHERE l.obligation_id=o.id);
   UPDATE public.bookings SET status='cancelled' WHERE id=b.id;
   PERFORM erental_events.emit(b.owner_id,'owner','secure_transaction_settled',b.id,b.id);
   PERFORM erental_events.emit(b.renter_id,'renter','secure_transaction_settled',b.id,b.id);
