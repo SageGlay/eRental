@@ -66,7 +66,7 @@ RETURNS integer LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $$
   WHEN p_type IN('booking_accepted','booking_rejected','booking_cancelled','rental_completed') AND p_role IN('owner','renter') THEN 2
   WHEN p_type='message_received' AND p_role='renter' THEN 4
   WHEN p_type IN('secure_payment_due_soon','secure_payment_overdue','secure_checkout_failed') AND p_role IN('renter','owner') THEN 8
-  WHEN (p_type LIKE 'rental_agreement_%' OR p_type LIKE 'secure_handover_%' OR p_type LIKE 'secure_return_%' OR p_type LIKE 'secure_dispute_%' OR p_type IN('secure_release_frozen','secure_cancellation_requested')) AND p_role IN('owner','renter') THEN 16
+  WHEN (p_type LIKE 'rental_agreement_%' OR p_type LIKE 'secure_handover_%' OR p_type LIKE 'secure_return_%' OR p_type LIKE 'secure_dispute_%' OR p_type LIKE 'secure_settlement_appeal_%' OR p_type IN('secure_release_frozen','secure_cancellation_requested')) AND p_role IN('owner','renter') THEN 16
   WHEN p_type IN('secure_funding_confirmed','secure_rental_released','secure_transaction_settled') AND p_role IN('owner','renter') THEN 32
   ELSE 0 END
 $$;
