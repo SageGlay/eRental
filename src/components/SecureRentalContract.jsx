@@ -56,14 +56,14 @@ export default function SecureRentalContract({booking,owner}){
   try{
    if(decision.kind==='resolve'){
     await completeSandboxCheckout(supabase,__ERENTAL_SUPABASE_CONFIG__,decision.id,decision.outcome,c.signal)
-    if(write.current===c){setNotice('Simulator response recorded. Checking the authoritative funding records.');setDecision(null);await load()}
+    if(write.current===c){setNotice('Payment response recorded. Checking the transaction records.');setDecision(null);await load()}
     return
    }
    const publish=decision.kind==='publish', checkout=decision.kind==='checkout'
    const args=checkout?{p_obligation:decision.obligation,p_request:decision.id}:publish?{p_booking:id,p_contract:decision.id,p_count:decision.count,p_terms:decision.terms}:{p_booking:id,p_version_id:decision.id}
    const {data,error}=await supabase.rpc(checkout?'begin_sandbox_checkout':publish?'publish_secure_contract':'accept_rental_agreement',args).abortSignal(c.signal)
    if(error||publish&&data!==decision.id||checkout&&typeof data!=='string')throw Error('Unconfirmed')
-   if(write.current===c){setNotice(checkout?'Sandbox checkout request recorded. Funds are not held until trusted test confirmation.':publish?'Contract published. Both participants must accept it.':'Acceptance recorded.');attempt.current=null;setDecision(null);await load()}
+   if(write.current===c){setNotice(checkout?'Checkout request recorded. Funds are not held until server confirmation.':publish?'Contract published. Both participants must accept it.':'Acceptance recorded.');attempt.current=null;setDecision(null);await load()}
   }catch{if(write.current===c){setError('Could not confirm the update. Check the refreshed contract before retrying.');setDecision(null);await load()}}
   finally{clearTimeout(timer);if(write.current===c){write.current=null;setBusy(false)}}
  }
@@ -78,8 +78,8 @@ export default function SecureRentalContract({booking,owner}){
  const a=state?.agreement,s=state?.summary,c=a?.secure_contract
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
  return <section className="availability-calendar" aria-label="Secure online rental contract">
-  <h2>Secure online rental (sandbox)</h2>
-  <p className="detail__meta">Online payments only. This prototype does not collect or transfer real money. Sandbox checkout requests require server confirmation. No live gateway is enabled. Funding, releases, refunds and deposit settlements are simulated only.</p>
+  <h2>Secure online rental</h2>
+  <p className="detail__meta">Review your agreement, payment schedule and transaction records. Payments require server confirmation.</p>
   {error&&<p role="alert" className="form-error">{error}</p>}
   {notice&&<p role="status" className="form-success">{notice}</p>}
   <button type="button" className="btn btn-ghost" disabled={busy||!state} onClick={()=>{setError('');load()}}>Refresh contract</button>
@@ -88,8 +88,8 @@ export default function SecureRentalContract({booking,owner}){
    <p>{c.listing_title||'Rental listing'} · {formatDate(c.start_date)} – {formatDate(c.end_date)}</p>
    <p className="prewrap">{a.terms}</p><p>{c.payment_policy}</p><p>{c.dispute_policy}</p>
    <dl><div><dt>Rental amount</dt><dd>{money(s.rent)}</dd></div><div><dt>Required deposit</dt><dd>{money(s.deposit)}</dd></div>
-    <div><dt>Initial funding required</dt><dd>{money(s.initialDue)}</dd></div><div><dt>Simulated funds held</dt><dd>{money(state.release.held)}</dd></div><div><dt>Released to owner (simulation)</dt><dd>{money(state.release.released)}</dd></div><div><dt>Deposit held</dt><dd>{money(state.release.depositHeld)}</dd></div>
-    <div><dt>Refunded (simulation)</dt><dd>{money(state.release.refunded)}</dd></div><div><dt>Deposit deducted (simulation)</dt><dd>{money(state.release.deducted)}</dd></div><div><dt>Remaining to fund</dt><dd>{state.settlement?.outcome==='cancelled'?'Cancelled — no amount due':money(s.remaining)}</dd></div></dl>
+    <div><dt>Initial funding required</dt><dd>{money(s.initialDue)}</dd></div><div><dt>Funds held</dt><dd>{money(state.release.held)}</dd></div><div><dt>Released to owner</dt><dd>{money(state.release.released)}</dd></div><div><dt>Deposit held</dt><dd>{money(state.release.depositHeld)}</dd></div>
+    <div><dt>Refunded</dt><dd>{money(state.release.refunded)}</dd></div><div><dt>Deposit deducted</dt><dd>{money(state.release.deducted)}</dd></div><div><dt>Remaining to fund</dt><dd>{state.settlement?.outcome==='cancelled'?'Cancelled — no amount due':money(s.remaining)}</dd></div></dl>
    <h3>Agreed funding schedule</h3><ol>{state.obligations.map(o=>{
     const status=checkoutState(o,Boolean(fundingRows(o.secure_funding_events).length))
     const released=Boolean(fundingRows(o.secure_rental_releases)?.length)
@@ -97,23 +97,23 @@ export default function SecureRentalContract({booking,owner}){
     const settled=Boolean(fundingRows(o.secure_terminal_allocations)?.length)
     const pendingAttempt=o.secure_checkout_attempts?.find(a=>a.status==='pending')
     const earlierReady=o.kind!=='rental'||o.installment_no===1||state.obligations.filter(p=>p.kind==='deposit'||p.kind==='rental'&&p.installment_no<o.installment_no).every(p=>fundingRows(p.secure_funding_events).length)
-    return <li key={o.id}>{o.kind==='deposit'?'Required deposit':'Rental installment '+o.installment_no} · {money(Number(o.amount_centavos))} · {formatDate(o.due_date)} · {settled?'Settled (simulation)':released?'Released (simulation)':state.settlement?.outcome==='cancelled'?'Closed — unfunded':{held:'Held (simulation)',pending:'Awaiting test confirmation',failed:'Test payment failed',unfunded:'Unfunded'}[status]}
+    return <li key={o.id}>{o.kind==='deposit'?'Required deposit':'Rental installment '+o.installment_no} · {money(Number(o.amount_centavos))} · {formatDate(o.due_date)} · {settled?'Settled':released?'Released':state.settlement?.outcome==='cancelled'?'Closed — unfunded':{held:'Held',pending:'Awaiting confirmation',failed:'Payment failed',unfunded:'Unfunded'}[status]}
      {!state.settlement&&timing==='overdue'&&<strong> · Overdue (not yet funded)</strong>}{!state.settlement&&timing==='due_today'&&<strong> · Due today</strong>}
      {pendingAttempt&&<p className="detail__meta" style={{overflowWrap:'anywhere'}}>Checkout reference: {pendingAttempt.id}. Awaiting server confirmation; refresh to check the outcome.</p>}
      {selfService&&pendingAttempt&&!owner&&booking.status==='accepted'&&!state.settlement&&!state.cancelling&&!state.disputed&&s.mutual&&earlierReady&&<div>
-      <button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setDecision({kind:'resolve',id:pendingAttempt.id,outcome:'succeeded',amount:Number(o.amount_centavos)})}>Complete simulated payment</button>
+      <button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setDecision({kind:'resolve',id:pendingAttempt.id,outcome:'succeeded',amount:Number(o.amount_centavos)})}>Complete payment</button>
       <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision({kind:'resolve',id:pendingAttempt.id,outcome:'failed',amount:Number(o.amount_centavos)})}>Simulate payment failure</button>
      </div>}
-     {!owner&&booking.status==='accepted'&&!state.settlement&&!state.cancelling&&!state.disputed&&s.mutual&&earlierReady&&['failed','unfunded'].includes(status)&&<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision({kind:'checkout',id:crypto.randomUUID(),obligation:o.id,amount:Number(o.amount_centavos)})}>{status==='failed'?'Retry test checkout':'Start test checkout'}</button>}
+     {!owner&&booking.status==='accepted'&&!state.settlement&&!state.cancelling&&!state.disputed&&s.mutual&&earlierReady&&['failed','unfunded'].includes(status)&&<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision({kind:'checkout',id:crypto.randomUUID(),obligation:o.id,amount:Number(o.amount_centavos)})}>{status==='failed'?'Retry payment':'Proceed to checkout'}</button>}
     </li>
    })}</ol>
    <p>Owner: {a.owner_accepted_at?'Accepted':'Awaiting acceptance'} · Renter: {a.renter_accepted_at?'Accepted':'Awaiting acceptance'}</p>
    {booking.status==='accepted'&&!state.settlement&&!state.cancelling&&!(owner?a.owner_accepted_at:a.renter_accepted_at)&&<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setDecision({kind:'accept',id:a.id})}>Accept this agreement</button>}
    {s.mutual&&<button type="button" className="btn btn-ghost" onClick={()=>{try{downloadContract(a,state.obligations)}catch(e){setError(e.message)}}}>Download accepted contract (printable HTML)</button>}
-   {s.mutual&&<section aria-label="Simulated transaction receipts"><h3>Payment, release and refund records</h3><p>Each confirmed ledger event has its own stable simulated reference, not a tax invoice.</p>{state.receipts.length===0?<p>No confirmed financial events.</p>:<ul>{state.receipts.map(r=><li key={r.reference}><strong>{r.type} · {money(r.amount_centavos)}</strong><p style={{overflowWrap:'anywhere'}}>{r.reference}</p><button type="button" className="btn btn-ghost" onClick={()=>{try{downloadText(receiptText(r),r.reference+'.txt')}catch(e){setError(e.message)}}}>Download simulated record</button></li>)}</ul>}</section>}
+   {s.mutual&&<section aria-label="Simulated transaction receipts"><h3>Payment, release and refund records</h3><p>Each confirmed transaction has its own reference. Downloaded records are not tax invoices.</p>{state.receipts.length===0?<p>No confirmed financial events.</p>:<ul>{state.receipts.map(r=><li key={r.reference}><strong>{r.type} · {money(r.amount_centavos)}</strong><p style={{overflowWrap:'anywhere'}}>{r.reference}</p><button type="button" className="btn btn-ghost" onClick={()=>{try{downloadText(receiptText(r),r.reference+'.txt')}catch(e){setError(e.message)}}}>Download receipt</button></li>)}</ul>}</section>}
    {state.disputed&&<p role="status">Dispute active. New checkout requests and releases remain blocked.</p>}
    {state.settlement?.negotiated&&<p>Negotiated closure: prior releases remain recorded, held funding refunded, unpaid obligations closed. Closure does not prove physical return.</p>}
-   {s.mutual&&!state.settlement&&<p>{s.readyForHandoverReview?'Initial funding confirmed. Review the handover and release records below.':'Contract accepted. Start a test checkout for the required obligations. Funding depends on server confirmation.'}</p>}
+   {s.mutual&&!state.settlement&&<p>{s.readyForHandoverReview?'Initial funding confirmed. Review the handover and release records below.':'Contract accepted. Proceed to checkout for the required payments. Funding depends on server confirmation.'}</p>}
   </>:<><p>No secure contract published yet.</p>{owner&&booking.status==='accepted'&&!state.settlement&&!state.cancelling&&!state.disputed&&<form onSubmit={publish}>
    <fieldset disabled={busy}><legend>Prepare digital agreement</legend><div className="field"><label htmlFor="secure-count">Payment plan</label><select id="secure-count" value={count} onChange={e=>setCount(Number(e.target.value))}>{Array.from({length:12},(_,i)=>i+1).map(n=><option key={n} value={n}>{n===1?'Full payment':n+' installments'}</option>)}</select></div>
    <div className="field"><label htmlFor="secure-terms">Rental terms and responsibilities</label><textarea id="secure-terms" value={terms} required maxLength={4000} onChange={e=>setTerms(e.target.value)}/></div>
@@ -123,8 +123,12 @@ export default function SecureRentalContract({booking,owner}){
   {state&&!state.failed&&<SecureHandover key={id} booking={{...booking,status:state.settlement?.outcome||booking.status}} owner={owner} ready={Boolean(s?.readyForHandoverReview)&&!state.cancelling&&!state.settlement}/>} 
   {state&&!state.failed&&<SecureReturnSettlement key={id+'-return'} booking={booking} owner={owner} settlement={state.settlement}/>}
   <SecureDispute booking={booking} closed={Boolean(state?.settlement)}/><SecureTransactionAudit bookingId={id}/>{state?.settlement&&<SettlementAppeals bookingId={id}/>}
-  {decision&&<Dialog title={decision.kind==='resolve'?(decision.outcome==='succeeded'?'Complete simulated payment?':'Simulate payment failure?'):decision.kind==='checkout'?'Start simulated online checkout?':decision.kind==='publish'?'Publish immutable agreement?':'Accept the digital agreement?'} busy={busy} onClose={()=>setDecision(null)}>
-    <p>{decision.kind==='resolve'?(decision.outcome==='succeeded'?'Confirm simulated funding of '+money(decision.amount)+'. No real money or payment details are collected.':'Record a simulated failure for this checkout. No funds will be added.'):decision.kind==='checkout'?'Request test funding for '+money(decision.amount)+'. No real money or payment credentials are collected. This request alone does not mark the obligation paid.':decision.kind==='publish'?'The payment schedule is calculated from the stored booking rate and dates. Both parties must accept the published terms.':'I have reviewed the rental terms, amount, payment schedule and required deposit. This records my electronic acknowledgment, not a certified digital signature.'}</p>
+  <aside className="availability-calendar" aria-label="Payment information">
+   <h3>Payment information</h3>
+   <p className="detail__meta">All payments, deposits, releases, refunds and settlements on eRental are simulated for academic and testing purposes. No real money is collected, transferred or refunded. No live payment gateway is connected.</p>
+  </aside>
+  {decision&&<Dialog title={decision.kind==='resolve'?(decision.outcome==='succeeded'?'Confirm payment?':'Simulate payment failure?'):decision.kind==='checkout'?'Proceed to checkout?':decision.kind==='publish'?'Publish immutable agreement?':'Accept the digital agreement?'} busy={busy} onClose={()=>setDecision(null)}>
+    <p>{decision.kind==='resolve'?(decision.outcome==='succeeded'?'Confirm payment of '+money(decision.amount)+'. This is a simulated transaction. No real money will be charged and no payment details are collected.':'Record a simulated failure for this checkout. No funds will be added.'):decision.kind==='checkout'?'Request payment of '+money(decision.amount)+'. This is a simulated transaction. No real money will be charged. This request alone does not mark the obligation paid.':decision.kind==='publish'?'The payment schedule is calculated from the stored booking rate and dates. Both parties must accept the published terms.':'I have reviewed the rental terms, amount, payment schedule and required deposit. This records my electronic acknowledgment, not a certified digital signature.'}</p>
     <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>Confirm</button>
   </Dialog>}
  </section>
