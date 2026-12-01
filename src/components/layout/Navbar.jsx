@@ -48,6 +48,10 @@ function AccountActions({ mobile = false }) {
     )
   const items = (
     <>
+      <Link to="/payments">
+        <Icon name="wallet" />
+        Financial center
+      </Link>
       <Link to="/dashboard">
         <Icon name="grid" />
         Dashboard
