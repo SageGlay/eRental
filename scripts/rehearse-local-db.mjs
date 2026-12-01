@@ -23,8 +23,8 @@ const plan = names.map(name => {
   return { path, bytes, sha256: createHash('sha256').update(bytes).digest('hex') }
 })
 const mode = process.argv[2]
-if (process.argv.length !== 3 || !['--plan', '--apply'].includes(mode)) {
-  console.error('Usage: node scripts/rehearse-local-db.mjs --plan | --apply')
+if (process.argv.length !== 3 || !['--plan', '--apply', '--verify'].includes(mode)) {
+  console.error('Usage: node scripts/rehearse-local-db.mjs --plan | --apply | --verify')
   process.exit(1)
 }
 for (const [index, file] of plan.entries()) console.log(index + 1, file.path, file.sha256)
@@ -50,6 +50,12 @@ try {
   if (actualName !== '/' + container) throw new Error('Expected the dedicated local Supabase database container.')
   const history = sql("SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;").split(/\r?\n/)
   if (history.join(',') !== versions.join(',')) throw new Error('Local migration history must match all 14 reviewed predecessor versions exactly. Do not repair history to bypass this check.')
+  if (mode === '--verify') {
+    const output = sql(readFileSync(join(root, 'supabase/review/local_role_funding_smoke.sql')))
+    console.log(output)
+    if (!output.includes('LOCAL ROLE AND FUNDING SMOKE PASSED (SQL roles; rolled back)')) throw new Error('Smoke test did not report completion.')
+    process.exit(0)
+  }
   const absent = sql("SELECT (to_regclass('public.rental_agreements') IS NULL AND to_regclass('public.secure_payment_obligations') IS NULL AND to_regclass('public.marketplace_catalog') IS NULL AND to_regclass('public.notification_preferences') IS NULL)::text;")
   if (absent !== 'true') throw new Error('Proposal objects already exist. Use a fresh disposable local reset after saving any local test evidence.')
   for (const [index, file] of plan.entries()) {
