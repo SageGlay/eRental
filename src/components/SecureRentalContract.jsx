@@ -29,14 +29,14 @@ export default function SecureRentalContract({booking,owner}){
    const [a,o,t,x,d,q]=await Promise.all([
     supabase.from('rental_agreements').select('id,booking_id,version,terms,secure_contract,owner_accepted_at,renter_accepted_at').eq('booking_id',id).abortSignal(c.signal).maybeSingle(),
     supabase.from('secure_payment_obligations').select('id,booking_id,agreement_id,kind,installment_no,amount_centavos,due_date,secure_funding_events(obligation_id,amount_centavos,funded_at),secure_checkout_attempts(id,status,amount_centavos,currency),secure_rental_releases(obligation_id,amount_centavos,released_at),secure_terminal_allocations(obligation_id,refund_centavos,deduction_centavos)').eq('booking_id',id).order('installment_no').abortSignal(c.signal),
-    supabase.from('secure_transaction_settlements').select('outcome,reason,settled_at').eq('booking_id',id).maybeSingle().abortSignal(c.signal),
+    supabase.from('secure_transaction_settlements').select('outcome,reason,settled_at,negotiated').eq('booking_id',id).maybeSingle().abortSignal(c.signal),
     supabase.from('secure_cancellation_requests').select('booking_id').eq('booking_id',id).maybeSingle().abortSignal(c.signal),
     supabase.from('secure_dispute_cases').select('id').eq('booking_id',id).neq('status','resolved').maybeSingle().abortSignal(c.signal),
     supabase.rpc('secure_transaction_reconciliation',{p_booking:id}).abortSignal(c.signal)])
    if(a.error||o.error||t.error||x.error||d.error||q.error||(!a.data&&o.data?.length))throw Error('Unavailable')
    const summary=a.data?secureContractSummary(a.data,o.data):null
    for(const row of o.data||[])checkoutState(row,Boolean(fundingRows(row.secure_funding_events)?.length))
-   const release=terminalTotals(o.data||[],t.data?.outcome||null)
+   const release=terminalTotals(o.data||[],t.data?.outcome||null,t.data?.negotiated===true)
    const receipts=a.data?receiptRecords(a.data,o.data||[],t.data):[]
    if(q.data?.balanced!==true||!['funded','released','refunded','deducted','held'].every(k=>q.data[k+'_centavos']===release[k]))throw Error('Reconciliation required.')
    if(active.current===c)setState({agreement:a.data,obligations:o.data||[],summary,release,receipts,settlement:t.data,cancelling:Boolean(x.data),disputed:Boolean(d.data)})
