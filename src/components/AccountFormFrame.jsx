@@ -1,3 +1,4 @@
+import { useLocale } from '../context/LocaleContext.jsx'
 import { Link } from 'react-router-dom'
 import Icon from './Icon.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -10,16 +11,17 @@ export default function AccountFormFrame({
   returnTo,
   children,
 }) {
+  const { locale, t } = useLocale()
   const { user } = useAuth()
   const signingIn = mode === 'login' || mode === 'register'
   return (
-    <section className="container page account-entry">
+    <section lang={locale} className="container page account-entry">
       <Link
         className="account-entry__back"
         to={signingIn || user ? '/listings' : '/login'}
       >
         <Icon name="arrowLeft" size={16} />
-        {signingIn || user ? 'Browse rentals' : 'Back to log in'}
+        {signingIn || user ? t('browseRentals') : t('backLogin')}
       </Link>
       <div className="account-entry__sheet">
         <header className="account-entry__head">
@@ -31,20 +33,20 @@ export default function AccountFormFrame({
         </header>
         <div className="account-entry__body">
           {signingIn && (
-            <nav className="account-entry__modes" aria-label="Account access">
+            <nav className="account-entry__modes" aria-label={t('accountAccess')}>
               <Link
                 to="/login"
                 state={{ returnTo }}
                 aria-current={mode === 'login' ? 'page' : undefined}
               >
-                Log in
+                {t('login')}
               </Link>
               <Link
                 to="/register"
                 state={{ returnTo }}
                 aria-current={mode === 'register' ? 'page' : undefined}
               >
-                Create account
+                {t('createAccount')}
               </Link>
             </nav>
           )}
