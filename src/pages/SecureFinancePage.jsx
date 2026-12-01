@@ -1,5 +1,5 @@
 import { useLocale } from '../context/LocaleContext.jsx'
-import { translateKnown } from '../lib/localization.js'
+import { translateKnown, financeDisplayLabel } from '../lib/localization.js'
 import {useEffect,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {useAuth} from '../context/AuthContext.jsx'
@@ -10,7 +10,6 @@ import {financeRange,financeData,financialCsv,financeReceipt} from '../lib/secur
 import PageHeading from '../components/PageHeading.jsx'
 import LoadError from '../components/LoadError.jsx'
 import '../styles/user-dashboard.css'
-const label=s=>String(s).replaceAll('_',' ')
 export default function SecureFinancePage(){const {user}=useAuth();return user&&<Finance key={user.id}/>}
 function Finance(){
  const {locale}=useLocale()
@@ -45,7 +44,7 @@ function Finance(){
  {!d.balanced?<p role="alert" className="form-error">{tr("Financial records withheld pending reconciliation. Open the relevant rental dispute if you need assistance.")}</p>:<>
  <button type="button" className="btn btn-primary" disabled={busy} onClick={exportCsv}>{busy?tr("Preparing…"):tr("Download complete filtered CSV")}</button>
  <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setRequest({...request})}>{tr("Refresh")}</button>
- {d.rows.length===0?<p>{tr("No matching records.")}</p>:<div className="dashboard-table-wrap" role="region" tabIndex={0} aria-label={tr("Financial records")}><table className="dashboard-table"><thead><tr><th scope="col">{tr("Rental / reference")}</th><th scope="col">{tr("Date")}</th><th scope="col">{tr("Type")}</th><th scope="col">{tr("Amount")}</th><th scope="col">{tr("State")}</th><th scope="col">{tr("Record")}</th></tr></thead><tbody>{d.rows.map(r=><tr key={r.reference}><th scope="row">{r.title||tr("Rental listing")}<p style={{overflowWrap:'anywhere'}}>{r.reference}</p></th><td>{formatDate(r.day)}</td><td>{label(r.event_type)} · {r.kind==='deposit'?tr("Deposit"):tr("Installment")+' '+r.installment_no}</td><td>{formatPrice(r.amount_centavos/100)}</td><td>{label(r.state)}{r.restricted?' · Review hold':''}</td><td><Link className="btn btn-ghost" to={'/rentals/'+r.booking_id}>{tr("Rental record")}</Link>{d.view==='events'&&<button type="button" className="btn btn-ghost" onClick={()=>{try{downloadText(financeReceipt(r),r.reference+'.txt')}catch(e){setError(e.message)}}}>{tr("Download record")}</button>}</td></tr>)}</tbody></table></div>}
+ {d.rows.length===0?<p>{tr("No matching records.")}</p>:<div className="dashboard-table-wrap" role="region" tabIndex={0} aria-label={tr("Financial records")}><table className="dashboard-table"><thead><tr><th scope="col">{tr("Rental / reference")}</th><th scope="col">{tr("Date")}</th><th scope="col">{tr("Type")}</th><th scope="col">{tr("Amount")}</th><th scope="col">{tr("State")}</th><th scope="col">{tr("Record")}</th></tr></thead><tbody>{d.rows.map(r=><tr key={r.reference}><th scope="row">{r.title||tr("Rental listing")}<p style={{overflowWrap:'anywhere'}}>{r.reference}</p></th><td>{formatDate(r.day)}</td><td>{financeDisplayLabel(locale, r.event_type)} · {r.kind==='deposit'?tr("Deposit"):tr("Installment")+' '+r.installment_no}</td><td>{formatPrice(r.amount_centavos/100)}</td><td>{financeDisplayLabel(locale, r.state)}{r.restricted?' · '+tr('Review hold'):''}</td><td><Link className="btn btn-ghost" to={'/rentals/'+r.booking_id}>{tr("Rental record")}</Link>{d.view==='events'&&<button type="button" className="btn btn-ghost" onClick={()=>{try{downloadText(financeReceipt(r),r.reference+'.txt')}catch(e){setError(e.message)}}}>{tr("Download record")}</button>}</td></tr>)}</tbody></table></div>}
  <div className="dashboard-tools"><button type="button" className="btn btn-ghost" disabled={busy||request.p_page===0} onClick={()=>setRequest(p=>({...p,p_page:p.p_page-1}))}>{tr("Previous")}</button><span>{tr('Page')} {request.p_page+1}</span><button type="button" className="btn btn-ghost" disabled={busy||!d.overflow||request.p_page===10000} onClick={()=>setRequest(p=>({...p,p_page:p.p_page+1}))}>{tr("Next")}</button></div>
  <p>{tr("Payment records retain original funding and separately show releases, refunds and deductions. Exported records are not tax receipts or proof of actual transfer.")}</p>
  </>}
