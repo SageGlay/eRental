@@ -13,6 +13,28 @@ const messages = Object.freeze({
     skip: 'Skip to main content', loading: 'Loading page…',
     offline: 'You’re offline. Reconnect before sending changes or checking availability.',
     language: 'Language',
+    workspaceExtra01: "Obligation",
+    workspaceExtra02: "Funding",
+    workspaceExtra03: "Release",
+    workspaceExtra04: "Refund",
+    workspaceExtra05: "Deduction",
+    workspaceExtra06: "Settled",
+    workspaceExtra07: "Released",
+    workspaceExtra08: "Held",
+    workspaceExtra09: "Closed unfunded",
+    workspaceExtra10: "Pending checkout",
+    workspaceExtra11: "Failed checkout",
+    workspaceExtra12: "Recorded",
+    workspaceExtra13: "Contract",
+    workspaceExtra14: "Handover",
+    workspaceExtra15: "Return",
+    workspaceExtra16: "Report",
+    workspaceExtra17: "Generated from current records as of",
+    workspaceExtra18: "days",
+    workspaceExtra19: "photos",
+    workspaceExtra20: "open reports",
+    workspaceExtra21: "Owner restricted",
+    workspaceExtra22: "unreviewed",
     workspace001: "Needs reconciliation",
     workspace002: "Recent activity",
     workspace003: "Applications",
@@ -761,7 +783,7 @@ const messages = Object.freeze({
     privacy: "Privacy notice",
     paymentNotice: "© 2026 eRental. Payments are simulated. No money changes hands on eRental.",
     navigationLanguage: "Display language",
-    languageScope: "Navigation, discovery, account forms, listing details, booking requests and the inbox have translation coverage. Some screens, fields and service messages remain in English.",
+    languageScope: "Navigation, marketplace, account forms and main workspaces have translation coverage. Some screens, fields, exports and service messages remain in English.",
   }),
   fil: Object.freeze({
     discover: 'Tuklasin', browse: 'Mag-browse', categories: 'Mga kategorya',
@@ -773,6 +795,28 @@ const messages = Object.freeze({
     skip: 'Lumaktaw sa pangunahing nilalaman', loading: 'Nilo-load ang pahina…',
     offline: 'Offline ka. Kumonekta muli bago magsumite ng pagbabago o tingnan kung may available na mauupahan.',
     language: 'Wika',
+    workspaceExtra01: "Obligasyon",
+    workspaceExtra02: "Pagpopondo",
+    workspaceExtra03: "Release",
+    workspaceExtra04: "Refund",
+    workspaceExtra05: "Bawas",
+    workspaceExtra06: "Na-settle",
+    workspaceExtra07: "Inilabas",
+    workspaceExtra08: "Naka-hold",
+    workspaceExtra09: "Isinara nang hindi napondohan",
+    workspaceExtra10: "Nakabinbing checkout",
+    workspaceExtra11: "Hindi matagumpay na checkout",
+    workspaceExtra12: "Naitala",
+    workspaceExtra13: "Kontrata",
+    workspaceExtra14: "Handover",
+    workspaceExtra15: "Pagsasauli",
+    workspaceExtra16: "Report",
+    workspaceExtra17: "Binuo mula sa kasalukuyang tala hanggang",
+    workspaceExtra18: "araw",
+    workspaceExtra19: "larawan",
+    workspaceExtra20: "bukas na ulat",
+    workspaceExtra21: "Limitado ang may-ari",
+    workspaceExtra22: "Hindi pa nasusuri",
     workspace001: "Kailangang pagtugmain ang mga tala",
     workspace002: "Kamakailang aktibidad",
     workspace003: "Mga application",
@@ -1521,7 +1565,7 @@ const messages = Object.freeze({
     privacy: "Abiso sa privacy",
     paymentNotice: "© 2026 eRental. Simulasyon lamang ang mga bayad. Walang totoong perang inililipat sa eRental.",
     navigationLanguage: "Wika ng interface",
-    languageScope: "May salin ang nabigasyon, pagtuklas, mga form ng account, detalye ng listing, mga request sa booking at inbox. Nasa English pa ang ilang screen, field at mensahe ng serbisyo.",
+    languageScope: "May salin ang nabigasyon, marketplace, mga form ng account at pangunahing workspace. Nasa English pa ang ilang screen, field, export at mensahe ng serbisyo.",
   }),
 })
 
@@ -1550,8 +1594,21 @@ export function messageKeys() {
   return Object.keys(messages.en)
 }
 
-// Translate known application messages at render time; unknown service/user text is preserved.
+// Index authored English messages once; preserve first-key semantics for duplicate values.
+const knownMessageKeys = new Map()
+for (const [key, value] of Object.entries(messages.en)) {
+  if (!knownMessageKeys.has(value)) knownMessageKeys.set(value, key)
+}
+
+// Translate known application messages at render time; unknown service text is preserved.
 export function translateKnown(locale, message) {
-  const key = Object.keys(messages.en).find(key => messages.en[key] === message)
+  const key = knownMessageKeys.get(message)
   return key ? translate(locale, key) : message
 }
+
+const financeLabels = Object.freeze({ obligation: 'Obligation', funding: 'Funding', release: 'Release', refund: 'Refund', deduction: 'Deduction', settled: 'Settled', released: 'Released', held: 'Held', closed_unfunded: 'Closed unfunded', pending_checkout: 'Pending checkout', overdue: 'Overdue', failed_checkout: 'Failed checkout', due_today: 'Due today', upcoming: 'Upcoming', recorded: 'Recorded' })
+export function financeDisplayLabel(locale, value) {
+  if (typeof value !== 'string') return ''
+  return Object.hasOwn(financeLabels, value) ? translateKnown(locale, financeLabels[value]) : value.replaceAll('_', ' ')
+}
+
