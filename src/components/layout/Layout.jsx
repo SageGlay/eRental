@@ -1,11 +1,13 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
+import { useLocale } from '../../context/LocaleContext.jsx'
 import Navbar from './Navbar.jsx'
 import MarketplaceRestrictionNotice from '../MarketplaceRestrictionNotice.jsx'
 import Footer from './Footer.jsx'
 import { fragmentId, focusDestination, reachFragment } from '../../lib/routeFocus.js'
 
 export default function Layout() {
+  const { locale, t } = useLocale()
   const [offline, setOffline] = useState(() => !navigator.onLine)
   useEffect(() => {
     const sync = () => setOffline(!navigator.onLine)
@@ -98,20 +100,20 @@ export default function Layout() {
 
   return (
     <>
-      <a className="skip-link" href="#main" onClick={(event) => {
+      <a lang={locale} className="skip-link" href="#main" onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         if (focusDestination(document.getElementById('main'))) event.preventDefault()
       }}>
-        Skip to main content
+        {t('skip')}
       </a>
       <Navbar />
       <MarketplaceRestrictionNotice />
-      {offline && <p className="offline-notice" role="status">You’re offline. Reconnect before sending changes or checking availability.</p>}
+      {offline && <p lang={locale} className="offline-notice" role="status">{t('offline')}</p>}
       <main id="main" tabIndex={-1}>
         <Suspense
           fallback={
-            <p className="container page" role="status">
-              Loading page…
+            <p lang={locale} className="container page" role="status">
+              {t('loading')}
             </p>
           }
         >
