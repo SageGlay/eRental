@@ -26,7 +26,8 @@ try{
  const proposal=read('supabase/proposals/secure_self_service_sandbox.sql'),smoke=read('supabase/review/local_self_service_smoke.sql')
  if(!/^BEGIN;$/m.test(proposal)||!/COMMIT;\s*$/.test(proposal)||!/^BEGIN;$/m.test(smoke)||!/^ROLLBACK;$/m.test(smoke))throw Error('Unexpected transaction boundaries.')
  const body=proposal.replace(/^BEGIN;$/m,'').replace(/COMMIT;\s*$/,'')
- const combined=smoke.replace(/^BEGIN;$/m,'BEGIN;\n'+body)
+ // A replacement callback preserves SQL dollar quotes ($$) literally.
+ const combined=smoke.replace(/^BEGIN;$/m,()=> 'BEGIN;\n'+body)
  const result=sql(combined)
  console.log(result)
  if(!result.includes('LOCAL SELF-SERVICE SMOKE PASSED (SQL roles; rolled back)'))throw Error('Smoke completion marker missing.')
