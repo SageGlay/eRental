@@ -21,10 +21,13 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm run test:unit
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run build
         if: ${{ !cancelled() }}
+      - run: npm run report:build
+        if: ${{ success() }}
 
   verification-database:
     runs-on: ubuntu-latest
