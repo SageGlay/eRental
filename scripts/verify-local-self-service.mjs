@@ -12,6 +12,7 @@ const origin='http://127.0.0.1:54321',browserOrigin='http://localhost:5173'
 const endpoint=origin+'/functions/v1/sandbox-self-service'
 let stage='preflight',failed=false
 const clients=[]
+const browserMode=process.argv.length===3&&process.argv[2]==='--browser'
 function docker(args,input){
  const r=spawnSync('docker',args,{cwd:root,input,encoding:'utf8',timeout:30000})
  if(r.error||r.status!==0)throw Error('Local Docker/SQL check failed')
@@ -47,6 +48,7 @@ async function call(token,attempt,outcome,expected,requestOrigin=browserOrigin,e
  }
 }
 try{
+ if(process.argv.length!==2&&!browserMode)throw Error('Usage: node scripts/verify-local-self-service.mjs [--browser]')
  if(!/^project_id\s*=\s*"erental-rehearsal"\s*$/m.test(readFileSync(join(root,'supabase/config.toml'),'utf8'))||existsSync(join(root,'supabase/.temp/project-ref')))throw Error('Use only the dedicated unlinked rehearsal clone')
  if(process.env.DOCKER_HOST||process.env.DOCKER_CONTEXT||!/^(unix|npipe):\/\//.test(docker(['context','inspect','--format','{{.Endpoints.docker.Host}}'])))throw Error('Non-local Docker context refused')
  const ports=JSON.parse(docker(['inspect','--format','{{json .NetworkSettings.Ports}}','supabase_kong_erental-rehearsal']))
@@ -85,7 +87,7 @@ try{
   assert.match(user.id,/^[0-9a-f-]{36}$/i)
   const c=client(publicKey);clients.push(c)
   const session=ok(await c.auth.signInWithPassword({email,password}),'Sign in').session
-  accounts.push({id:user.id,c,token:session.access_token})
+  accounts.push({id:user.id,c,token:session.access_token,email,password})
  }
  const [owner,renter,other]=accounts
  sql("UPDATE public.profiles SET verified_kind='identity',verified_at=now() WHERE id IN ('"+owner.id+"','"+renter.id+"');")
@@ -131,10 +133,20 @@ try{
  assert.ok([401,409].includes(revoked.status),'Revoked session accepted or unconfirmed transport error')
  await revoked.text()
  console.log('PASS revoked session denial')
+ if(browserMode){
+  stage='real browser checkout and receipt'
+  const {verifyBrowserCheckout}=await import('./verify-local-checkout-browser.mjs')
+  await verifyBrowserCheckout({booking,email:renter.email,password:renter.password,publicKey})
+  const login=ok(await renter.c.auth.signInWithPassword({email:renter.email,password:renter.password}),'Recheck browser ledger')
+  assert.equal(login.user.id,renter.id)
+  const final=ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:booking}),'Final browser ledger')
+  assert.equal(final.balanced,true);assert.equal(Number(final.funded_centavos),50000);assert.equal(Number(final.held_centavos),50000);assert.equal(Number(final.released_centavos),0)
+  console.log('PASS actual browser deposit checkout and reconciled initial funding')
+ }
 }catch(e){failed=true;console.error('LOCAL EDGE SMOKE FAILED at '+stage+': '+e.message)}
 finally{
  for(const c of clients){try{await c.auth.signOut({scope:'local'})}catch{}}
  console.log('Synthetic fixture accounts/rental history are retained in the disposable local database only.')
 }
 if(failed)process.exitCode=1
-else console.log('LOCAL SELF-SERVICE EDGE SMOKE PASSED')
+else console.log(browserMode?'LOCAL SELF-SERVICE EDGE AND BROWSER SMOKE PASSED':'LOCAL SELF-SERVICE EDGE SMOKE PASSED')
