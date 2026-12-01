@@ -15,10 +15,10 @@ import '../styles/inbox.css'
 const SELECT =
   'id, last_message_at, renter_id, listings(title), renter:profiles!conversations_renter_id_fkey(display_name), owner:profiles!conversations_owner_id_fkey(display_name)'
 
-function correspondent(conversation, userId) {
+function correspondent(conversation, userId, fallback = 'Marketplace member') {
   const person =
     conversation.renter_id === userId ? conversation.owner : conversation.renter
-  return person?.display_name?.trim() || 'Marketplace member'
+  return person?.display_name?.trim() || fallback
 }
 
 function Inbox({ userId }) {
@@ -110,7 +110,7 @@ function Inbox({ userId }) {
   const normalized = query.trim().toLocaleLowerCase('en-PH')
   const visible = rows.filter((row) => {
     if (unreadOnly && !unread[row.id]) return false
-    const name = correspondent(row, userId)
+    const name = correspondent(row, userId, t('marketplaceMember'))
     return [name, row.listings?.title].some((value) =>
       value?.toLocaleLowerCase('en-PH').includes(normalized),
     )
@@ -258,7 +258,7 @@ function Inbox({ userId }) {
           {!loading && !error && visible.length > 0 && (
             <ul className="inbox-list" aria-label={t('rentalConversations')}>
               {visible.map((row) => {
-                const name = correspondent(row, userId)
+                const name = correspondent(row, userId, t('marketplaceMember'))
                 const count = unread[row.id] ?? 0
                 return (
                   <li key={row.id}>
@@ -270,7 +270,7 @@ function Inbox({ userId }) {
                         {name.charAt(0).toUpperCase()}
                       </span>
                       <span className="inbox-row__main">
-                        <strong>{name === 'Marketplace member' ? t('marketplaceMember') : name}</strong>
+                        <strong>{name}</strong>
                         <span>
                           {row.listings?.title || t('listingUnavailable')}
                         </span>
