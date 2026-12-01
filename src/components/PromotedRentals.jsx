@@ -1,8 +1,10 @@
+import { useLocale } from '../context/LocaleContext.jsx'
 import {useEffect,useState} from 'react'
 import {supabase} from '../lib/supabaseClient.js'
 import {CARD_FIELDS,visibleRental} from '../lib/discovery.js'
 import ListingCard from './ListingCard.jsx'
 export default function PromotedRentals(){
+  const { locale, t } = useLocale()
  const [rows,setRows]=useState([])
  useEffect(()=>{
   let active=true;const c=new AbortController(),timer=setTimeout(()=>c.abort(),10000)
@@ -16,5 +18,5 @@ export default function PromotedRentals(){
   return()=>{active=false;clearTimeout(timer);c.abort()}
  },[])
  if(!rows.length)return null
- return <section className="discovery-section" aria-labelledby="curated-title"><div className="home-section-head"><h2 id="curated-title">Promoted listings</h2></div><p className="discovery-caption">Free administrator-curated visibility. Not a guarantee of quality, safety or availability.</p><ul className="listing-grid">{rows.map(r=><li key={r.id}><ListingCard listing={r}/></li>)}</ul></section>
+ return <section lang={locale} className="discovery-section" aria-labelledby="curated-title"><div className="home-section-head"><h2 id="curated-title">{t('promotedListings')}</h2></div><p className="discovery-caption">{t('promotionNotice')}</p><ul className="listing-grid">{rows.map(r=><li key={r.id}><ListingCard listing={r}/></li>)}</ul></section>
 }
