@@ -1,0 +1,98 @@
+-- REVIEW PROPOSAL ONLY. After platform_admin_workspace.sql.
+BEGIN;
+ALTER TABLE public.notifications DROP CONSTRAINT notifications_event_type_check,
+ ADD CONSTRAINT notifications_event_type_check CHECK(event_type IN(
+ 'booking_requested','booking_accepted','booking_rejected','booking_cancelled','rental_completed',
+ 'inquiry_received','message_received','simulated_payment_recorded','simulated_refund_recorded',
+ 'verification_approved','verification_rejected','viewing_requested','viewing_confirmed',
+ 'viewing_declined','viewing_reschedule_proposed','viewing_reschedule_accepted',
+ 'viewing_reschedule_declined','viewing_cancelled','viewing_completed','review_published',
+ 'review_response_published','review_dispute_resolved','review_visibility_updated','conversation_report_resolved',
+ 'rental_agreement_published','rental_agreement_accepted','rental_agreement_mutual','rental_check_in','rental_check_out','secure_handover_submitted','secure_handover_ready','secure_handover_approved','secure_handover_rejected','secure_rental_released','secure_release_frozen','secure_return_submitted','secure_return_responded','secure_cancellation_requested','secure_transaction_settled','secure_dispute_opened','secure_dispute_proposed','secure_dispute_appealed','secure_dispute_resolved','secure_payment_due_soon','secure_payment_overdue','secure_funding_confirmed','secure_checkout_failed'));
+-- Role-scoped, signed-contract schedule and immutable financial event history.
+-- Same ledger as dashboard and receipt downloads; no duplicate payment tables.
+CREATE FUNCTION public.secure_finance_records(p_role text,p_from date,p_to date,p_view text DEFAULT 'schedule',p_page integer DEFAULT 0,p_export boolean DEFAULT false)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $$
+DECLARE actor uuid:=auth.uid(); today date:=(now() AT TIME ZONE 'Asia/Manila')::date; result jsonb; limit_rows integer;
+BEGIN
+ IF actor IS NULL OR p_role IS NULL OR p_role NOT IN('owner','renter') OR p_view IS NULL OR p_view NOT IN('schedule','events')
+ OR p_from IS NULL OR p_to IS NULL OR p_to<p_from OR p_to-p_from>365 OR p_page IS NULL OR p_page NOT BETWEEN 0 AND 10000 OR p_export IS NULL
+ OR (p_export AND p_page<>0) THEN RAISE EXCEPTION 'Financial record scope unavailable.' USING ERRCODE='22023'; END IF;
+ limit_rows:=CASE WHEN p_export THEN 1001 ELSE 26 END;
+ WITH scoped AS MATERIALIZED (
+ SELECT b.id,b.status,b.listing_id,b.secure_payment_required,l.title
+ FROM public.bookings b LEFT JOIN public.listings l ON l.id=b.listing_id
+ WHERE (p_role='owner' AND b.owner_id=actor) OR (p_role='renter' AND b.renter_id=actor)
+ ), checks AS MATERIALIZED (
+ SELECT public.secure_transaction_reconciliation(id) AS q FROM scoped WHERE secure_payment_required
+ ), integrity AS (
+ SELECT coalesce(bool_and((q->>'balanced')::boolean),true) AS balanced FROM checks
+ ), obligations AS MATERIALIZED (
+ SELECT o.id,o.booking_id,b.title,b.status,o.kind,o.installment_no,o.amount_centavos,o.due_date,
+ f.funded_at,l.released_at,s.settled_at,x.refund_centavos,x.deduction_centavos,
+ EXISTS(SELECT FROM public.secure_checkout_attempts t WHERE t.obligation_id=o.id AND t.status='pending') AS pending_checkout,
+ EXISTS(SELECT FROM public.secure_checkout_attempts t WHERE t.obligation_id=o.id AND t.status='failed') AS failed_checkout,
+ EXISTS(SELECT FROM public.secure_release_holds h WHERE h.booking_id=b.id AND b.status='accepted') AS frozen,
+ EXISTS(SELECT FROM public.secure_dispute_cases c WHERE c.booking_id=b.id AND c.status<>'resolved') AS disputed
+ FROM scoped b JOIN public.secure_payment_obligations o ON o.booking_id=b.id
+ JOIN public.rental_agreements a ON a.id=o.agreement_id AND a.booking_id=b.id AND a.secure_contract IS NOT NULL AND a.owner_accepted_at IS NOT NULL AND a.renter_accepted_at IS NOT NULL
+ LEFT JOIN public.secure_funding_events f ON f.obligation_id=o.id
+ LEFT JOIN public.secure_rental_releases l ON l.obligation_id=o.id
+ LEFT JOIN public.secure_terminal_allocations x ON x.obligation_id=o.id
+ LEFT JOIN public.secure_transaction_settlements s ON s.booking_id=b.id
+ WHERE b.secure_payment_required
+ ), rows AS (
+ SELECT o.id::text AS reference,o.booking_id,o.title,o.kind,o.installment_no,'obligation'::text AS event_type,o.amount_centavos,o.due_date AS day,NULL::timestamptz AS recorded_at,
+ CASE WHEN o.refund_centavos IS NOT NULL THEN 'settled' WHEN o.released_at IS NOT NULL THEN 'released' WHEN o.funded_at IS NOT NULL THEN 'held' WHEN o.status<>'accepted' THEN 'closed_unfunded' WHEN o.pending_checkout THEN 'pending_checkout' WHEN o.due_date<today THEN 'overdue' WHEN o.failed_checkout THEN 'failed_checkout' WHEN o.due_date=today THEN 'due_today' ELSE 'upcoming' END AS state,
+ o.frozen OR o.disputed AS restricted
+ FROM obligations o WHERE p_view='schedule'
+ UNION ALL
+ SELECT 'ER-SIM-'||upper(e.event_type)||'-'||upper(o.id::text),o.booking_id,o.title,o.kind,o.installment_no,e.event_type,e.amount,(e.stamp AT TIME ZONE 'Asia/Manila')::date,e.stamp,'recorded',false
+ FROM obligations o CROSS JOIN LATERAL (VALUES
+ ('funding',o.amount_centavos,o.funded_at),('release',o.amount_centavos,o.released_at),('refund',o.refund_centavos,o.settled_at),('deduction',o.deduction_centavos,o.settled_at)) e(event_type,amount,stamp)
+ WHERE p_view='events' AND e.stamp IS NOT NULL AND e.amount>0
+ ), selected AS MATERIALIZED (
+ SELECT * FROM rows WHERE day BETWEEN p_from AND p_to ORDER BY day DESC,recorded_at DESC NULLS LAST,reference LIMIT limit_rows OFFSET p_page*25
+ )
+ SELECT jsonb_build_object('role',p_role,'view',p_view,'from',p_from,'through',p_to,'as_of',today,'balanced',i.balanced,'legacy',(SELECT count(*) FROM scoped WHERE NOT secure_payment_required),
+ 'overflow',i.balanced AND (SELECT count(*) FROM selected)>CASE WHEN p_export THEN 1000 ELSE 25 END,
+ 'rows',CASE WHEN i.balanced THEN coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY day DESC,recorded_at DESC NULLS LAST,reference) FROM (SELECT * FROM selected ORDER BY day DESC,recorded_at DESC NULLS LAST,reference LIMIT CASE WHEN p_export THEN 1000 ELSE 25 END) s),'[]'::jsonb) ELSE '[]'::jsonb END)
+ INTO result FROM integrity i;
+ IF p_export AND (NOT (result->>'balanced')::boolean OR (result->>'overflow')::boolean) THEN RAISE EXCEPTION 'Export unavailable; reconcile or narrow the report dates.'; END IF;
+ RETURN result;
+END $$;
+REVOKE ALL ON FUNCTION public.secure_finance_records(text,date,date,text,integer,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.secure_finance_records(text,date,date,text,integer,boolean) TO authenticated;
+
+-- Idempotent reminder worker. Trusted service only; schedule after rehearsal.
+-- Existing emit() uses unique recipient/event key. No external email send.
+CREATE FUNCTION public.enqueue_secure_payment_reminders() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE b record; o record; emitted integer:=0; d date:=(now() AT TIME ZONE 'Asia/Manila')::date; event text;
+BEGIN
+ FOR b IN SELECT z.id,z.renter_id,z.owner_id FROM public.bookings z
+ WHERE z.secure_payment_required AND z.status='accepted'
+ AND NOT EXISTS(SELECT FROM public.secure_dispute_cases c WHERE c.booking_id=z.id AND c.status<>'resolved')
+ AND NOT EXISTS(SELECT FROM public.secure_release_holds h WHERE h.booking_id=z.id)
+ AND NOT EXISTS(SELECT FROM public.secure_cancellation_requests x WHERE x.booking_id=z.id)
+ AND EXISTS(SELECT FROM public.secure_payment_obligations x JOIN public.rental_agreements a ON a.id=x.agreement_id WHERE x.booking_id=z.id AND x.due_date<=d+3 AND a.owner_accepted_at IS NOT NULL AND a.renter_accepted_at IS NOT NULL AND NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=x.id) AND NOT EXISTS(SELECT FROM public.secure_checkout_attempts t WHERE t.obligation_id=x.id AND t.status='pending') AND NOT EXISTS(SELECT FROM public.notifications n WHERE n.recipient_id=z.renter_id AND n.event_key=(CASE WHEN x.due_date<d THEN 'secure_payment_overdue' ELSE 'secure_payment_due_soon' END)||':'||x.id::text))
+ ORDER BY z.id LIMIT 50 FOR UPDATE OF z SKIP LOCKED
+ LOOP
+  IF NOT erental_events.secure_recovery_balanced(b.id) THEN CONTINUE; END IF;
+  FOR o IN SELECT x.id,x.due_date FROM public.secure_payment_obligations x JOIN public.rental_agreements a ON a.id=x.agreement_id WHERE x.booking_id=b.id AND x.due_date<=d+3 AND a.owner_accepted_at IS NOT NULL AND a.renter_accepted_at IS NOT NULL
+   AND NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=x.id)
+   AND NOT EXISTS(SELECT FROM public.secure_checkout_attempts t WHERE t.obligation_id=x.id AND t.status='pending')
+  LOOP
+   event:=CASE WHEN o.due_date<d THEN 'secure_payment_overdue' ELSE 'secure_payment_due_soon' END;
+   IF NOT EXISTS(SELECT FROM public.notifications n WHERE n.recipient_id=b.renter_id AND n.event_key=event||':'||o.id::text) THEN
+    PERFORM erental_events.emit(b.renter_id,'renter',event,b.id,o.id);
+    PERFORM erental_events.emit(b.owner_id,'owner',event,b.id,o.id);
+    emitted:=emitted+1;
+   END IF;
+  END LOOP;
+ END LOOP;
+ RETURN emitted;
+END $$;
+REVOKE ALL ON FUNCTION public.enqueue_secure_payment_reminders() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.enqueue_secure_payment_reminders() TO service_role;
+COMMIT;
