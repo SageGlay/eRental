@@ -138,6 +138,26 @@ $$;
 -- before installing the write guards and enabling Realtime. Reject ambiguous
 -- history rather than expose old data to a guessed recipient.
 ALTER TABLE public.messages ADD COLUMN recipient_id uuid;
+-- The old guard rejects recipient-only backfills and repeated read receipts.
+-- The stronger trust_message_write trigger below supersedes it. Retire only
+-- that exact legacy trigger (some disposable fixtures have no legacy guard).
+-- ADD COLUMN holds an exclusive table lock until the migration commits, so
+-- there is no externally visible interval without the write guard.
+DO $retire_legacy_guard$
+DECLARE
+  legacy record;
+BEGIN
+  SELECT tgfoid, tgtype, tgisinternal INTO legacy FROM pg_catalog.pg_trigger
+    WHERE tgrelid = 'public.messages'::regclass AND tgname = 'messages_guard_update';
+  IF FOUND THEN
+    IF legacy.tgisinternal OR legacy.tgtype <> 19
+        OR legacy.tgfoid IS DISTINCT FROM to_regprocedure('public.guard_message_update()')::oid THEN
+      RAISE EXCEPTION 'Legacy message update guard differs from the expected contract.';
+    END IF;
+    DROP TRIGGER messages_guard_update ON public.messages;
+  END IF;
+END;
+$retire_legacy_guard$;
 UPDATE public.messages AS message
   SET recipient_id = CASE WHEN message.sender_id = thread.renter_id THEN thread.owner_id ELSE thread.renter_id END
   FROM public.conversations AS thread

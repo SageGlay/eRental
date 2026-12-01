@@ -59,12 +59,26 @@ before(async () => {
     ${insertMessage(oldMessage, thread, renter)};
     ${insertMessage(foreignMessage, otherThread, owner)};
   `)
+  // Reproduce the actual historical production guard with both read and unread rows.
+  await query(`UPDATE public.messages SET read_at = '2026-11-20T12:00:00Z' WHERE id = '${foreignMessage}';`)
+  const legacy = read('supabase/migrations/20261103204421_messaging.sql')
+  const guardStart = legacy.indexOf('create or replace function public.guard_message_update()')
+  const guardEnd = legacy.indexOf('revoke execute on function public.prepare_conversation()')
+  assert.ok(guardStart >= 0 && guardEnd > guardStart)
+  await query(legacy.slice(guardStart, guardEnd))
+  const snapshot = "SELECT jsonb_agg(to_jsonb(m) - 'recipient_id' ORDER BY id) FROM public.messages m"
+  const beforeMigration = await query(snapshot)
   const migration = read('supabase/migrations/20261127090001_communication_safety.sql')
   await query('ALTER PUBLICATION supabase_realtime ADD TABLE public.bookings')
   await assert.rejects(query(migration), /Reconcile existing publication/)
   assert.equal(await query("SELECT to_regclass('public.user_blocks') IS NULL"), 't')
+  assert.equal(await query("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'public.messages'::regclass AND tgname = 'messages_guard_update' AND tgenabled = 'O'"), '1')
+  assert.equal(await query(snapshot), beforeMigration)
   await query('ALTER PUBLICATION supabase_realtime DROP TABLE public.bookings')
   await query(migration)
+  assert.equal(await query(snapshot), beforeMigration)
+  assert.equal(await query("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'public.messages'::regclass AND tgname = 'messages_guard_update'"), '0')
+  assert.equal(await query("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'public.messages'::regclass AND tgname = 'trust_message_write' AND tgenabled = 'O'"), '1')
 })
 
 after(stop)
