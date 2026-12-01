@@ -7,6 +7,7 @@ import SecureHandover from './SecureHandover.jsx'
 import {terminalTotals} from '../lib/secureSettlement.js'
 import SecureReturnSettlement from './SecureReturnSettlement.jsx'
 import SecureDispute from './SecureDispute.jsx'
+import SettlementAppeals from './SettlementAppeals.jsx'
 import SecureTransactionAudit from './SecureTransactionAudit.jsx'
 import {downloadContract} from '../lib/secureContractDownload.js'
 import {paymentTiming} from '../lib/secureDispute.js'
@@ -108,7 +109,7 @@ export default function SecureRentalContract({booking,owner}){
   </form>}</>}
   {state&&!state.failed&&<SecureHandover key={id} booking={{...booking,status:state.settlement?.outcome||booking.status}} owner={owner} ready={Boolean(s?.readyForHandoverReview)&&!state.cancelling&&!state.settlement}/>} 
   {state&&!state.failed&&<SecureReturnSettlement key={id+'-return'} booking={booking} owner={owner} settlement={state.settlement}/>}
-  <SecureDispute booking={booking} closed={Boolean(state?.settlement)}/><SecureTransactionAudit bookingId={id}/>
+  <SecureDispute booking={booking} closed={Boolean(state?.settlement)}/><SecureTransactionAudit bookingId={id}/>{state?.settlement&&<SettlementAppeals bookingId={id}/>}
   {decision&&<Dialog title={decision.kind==='checkout'?'Start simulated online checkout?':decision.kind==='publish'?'Publish immutable agreement?':'Accept the digital agreement?'} busy={busy} onClose={()=>setDecision(null)}>
     <p>{decision.kind==='checkout'?'Request test funding for '+money(decision.amount)+'. No real money or payment credentials are collected. This request alone does not mark the obligation paid.':decision.kind==='publish'?'The payment schedule is calculated from the stored booking rate and dates. Both parties must accept the published terms.':'I have reviewed the rental terms, amount, payment schedule and required deposit. This records my electronic acknowledgment, not a certified digital signature.'}</p>
     <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>Confirm</button>
