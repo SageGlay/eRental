@@ -1,9 +1,11 @@
+import { useLocale } from '../context/LocaleContext.jsx'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { startConversation } from '../lib/messages.js'
 
 export default function MessageOwnerButton({ listing }) {
+  const { locale, t } = useLocale()
   const { user } = useAuth()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
@@ -20,9 +22,9 @@ export default function MessageOwnerButton({ listing }) {
   }
 
   return (
-    <div className="message-owner">
-      <button type="button" className="btn btn-ghost" disabled={busy} onClick={open}>{busy ? 'Opening…' : 'Message the owner'}</button>
-      {error && <p className="form-error" role="alert">{error}</p>}
+    <div lang={locale} className="message-owner">
+      <button type="button" className="btn btn-ghost" disabled={busy} onClick={open}>{busy ? t('opening') : t('messageOwner')}</button>
+      {error && <p className="form-error" role="alert"><span lang="en">{error}</span></p>}
     </div>
   )
 }
