@@ -17,7 +17,7 @@ export function useRentalScreening(listingId, userId) {
       .then(({data,error}) => {
         if (!live) return
         const mask = data?.application_requirement_mask
-        if (error || !Number.isInteger(mask) || mask < 0 || mask > 7) throw new Error(t('unavailable'))
+        if (error || !Number.isInteger(mask) || mask < 0 || mask > 7) throw new Error('Unavailable')
         setState({ loading: false, mask, terms: data.terms ?? '', error: '' })
       }).catch(() => { if (live) setState({ loading: false, mask: null, terms: '', error: 'Rental application requirements could not be checked. Try again before submitting.' }) })
       .finally(() => clearTimeout(timer))
