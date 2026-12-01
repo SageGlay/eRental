@@ -3,6 +3,7 @@ import {supabase} from '../lib/supabaseClient.js'
 import {formatPrice,formatDate} from '../lib/format.js'
 import {secureContractSummary,fundingRows} from '../lib/secureContract.js'
 import Dialog from './Dialog.jsx'
+import RentalProgressGuide from './RentalProgressGuide.jsx'
 import SecureHandover from './SecureHandover.jsx'
 import {terminalTotals} from '../lib/secureSettlement.js'
 import SecureReturnSettlement from './SecureReturnSettlement.jsx'
@@ -75,6 +76,7 @@ export default function SecureRentalContract({booking,owner}){
   {error&&<p role="alert" className="form-error">{error}</p>}
   {notice&&<p role="status" className="form-success">{notice}</p>}
   <button type="button" className="btn btn-ghost" disabled={busy||!state} onClick={()=>{setError('');load()}}>Refresh contract</button>
+  <RentalProgressGuide booking={booking} state={state} owner={owner}/>
   {!state?<p role="status">Checking secure contract…</p>:state.failed?<p>Contract unavailable.</p>:a?<><h3>Digital agreement · Version {a.version}</h3>
    <p>{c.listing_title||'Rental listing'} · {formatDate(c.start_date)} – {formatDate(c.end_date)}</p>
    <p className="prewrap">{a.terms}</p><p>{c.payment_policy}</p><p>{c.dispute_policy}</p>
