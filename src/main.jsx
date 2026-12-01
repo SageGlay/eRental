@@ -39,3 +39,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </ThemeProvider>
   </React.StrictMode>,
 )
+
+// Registration is non-blocking; dev builds do not install a service worker.
+if (import.meta.env.PROD && window.isSecureContext && 'serviceWorker' in navigator) {
+  const register = () => navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {})
+  if (document.readyState === 'complete') register()
+  else window.addEventListener('load', register, { once: true })
+}
