@@ -1,3 +1,5 @@
+import { useLocale } from '../context/LocaleContext.jsx'
+import { translateKnown } from '../lib/localization.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
@@ -25,6 +27,8 @@ export default function RentalRecordPage() {
  return <RentalRecord key={id} id={id}/>
 }
 function RentalRecord({id}) {
+ const {locale}=useLocale()
+ const tr=value=>translateKnown(locale,value)
  const {user}=useAuth()
  const [state,setState]=useState({loading:true,error:'',booking:null,agreements:[],handovers:[]})
  const [terms,setTerms]=useState('')
@@ -107,62 +111,62 @@ function RentalRecord({id}) {
    if(!notes.trim()){setError('Enter condition notes.');return}
    run(async()=>{await rpc('record_rental_handover',{p_booking:id,p_stage:stage,p_condition:condition,p_notes:notes.trim()});setNotes('')},'Condition record saved.')
  }
- if(state.loading)return <section className="container page"><p role="status">Loading rental record…</p></section>
- if(state.error)return <section className="container page"><LoadError onRetry={load}>{state.error}</LoadError><Link to="/bookings">Back to bookings</Link></section>
- if(b.secure_payment_required)return <section className="container page">
-   <Link to={owner?'/bookings?tab=incoming':'/bookings'}>Back to bookings</Link>
-   <PageHeading title="Secure rental record"/>
+ if(state.loading)return <section lang={locale} className="container page"><p role="status">{tr("Loading rental record…")}</p></section>
+ if(state.error)return <section lang={locale} className="container page"><LoadError onRetry={load}>{tr(state.error)}</LoadError><Link to="/bookings">{tr("Back to bookings")}</Link></section>
+ if(b.secure_payment_required)return <section lang={locale} className="container page">
+   <Link to={owner?'/bookings?tab=incoming':'/bookings'}>{tr("Back to bookings")}</Link>
+   <PageHeading title={tr("Secure rental record")}/>
    <SecureRentalContract key={b.id+'-'+user.id} booking={b} owner={owner}/>
    <ReportMarketplaceUser key={b.id+'-account-report'} subjectId={owner?b.renter_id:b.owner_id} label="Report rental participant"/>
  </section>
- return <section className="container page">
-   <Link to={owner?'/bookings?tab=incoming':'/bookings'}>Back to bookings</Link>
-   <PageHeading title="Rental record"/>
+ return <section lang={locale} className="container page">
+   <Link to={owner?'/bookings?tab=incoming':'/bookings'}>{tr("Back to bookings")}</Link>
+   <PageHeading title={tr("Rental record")}/>
    <ReportMarketplaceUser key={b.id+'-account-report'} subjectId={owner?b.renter_id:b.owner_id} label="Report rental participant"/>
-   <p><strong>{b.listings?.title||'Rental'}</strong> · {formatRange(b.start_date,b.end_date)}</p>
-   <p>{formatRate(b.price,b.price_period)} · Deposit: {formatPrice(b.deposit??0)} · {b.status}</p>
-   {feedback&&<p role="status" className="form-success">{feedback}</p>}
-   {error&&<p role="alert" className="form-error">{error}</p>}
-   <button type="button" className="btn btn-ghost" onClick={load} disabled={busy}>Refresh rental record</button>
+   <p><strong>{b.listings?.title||tr("Rental")}</strong> · {formatRange(b.start_date,b.end_date)}</p>
+   <p>{formatRate(b.price,['hour','day','week','month','year'].includes(b.price_period)?tr(b.price_period):b.price_period)} · {tr('Deposit')}: {formatPrice(b.deposit??0)} · {b.status}</p>
+   {feedback&&<p role="status" className="form-success">{tr(feedback)}</p>}
+   {error&&<p role="alert" className="form-error">{tr(error)}</p>}
+   <button type="button" className="btn btn-ghost" onClick={load} disabled={busy}>{tr("Refresh rental record")}</button>
    <section className="availability-calendar">
-    <h2>Rental agreement</h2>
-    <p className="detail__meta">Acceptance records electronic acknowledgment in this academic prototype, not a certified digital signature.</p>
-    {!current&&<p>No agreement has been published.</p>}
+    <h2>{tr("Rental agreement")}</h2>
+    <p className="detail__meta">{tr("Acceptance records electronic acknowledgment in this academic prototype, not a certified digital signature.")}</p>
+    {!current&&<p>{tr("No agreement has been published.")}</p>}
     {state.agreements.map(a=><article key={a.id} className="availability-calendar">
-     <h3>Version {a.version}{a.id===current.id?' — Current':' — Superseded'}</h3>
+     <h3>{tr('Version')} {a.version} — {a.id===current.id?tr('Current'):tr('Superseded')}</h3>
      <p className="prewrap">{a.terms}</p>
-     <p>Owner: {a.owner_accepted_at?'Accepted '+stamp(a.owner_accepted_at):'Awaiting acceptance'}</p>
-     <p>Renter: {a.renter_accepted_at?'Accepted '+stamp(a.renter_accepted_at):'Awaiting acceptance'}</p>
-     {a.document_path&&<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>openPdf(a)}>Open private PDF</button>}
-     {download?.id===a.id&&<><a className="btn btn-ghost" href={download.url} target="_blank" rel="noopener noreferrer">View downloaded PDF</a><button type="button" className="btn btn-ghost" onClick={()=>setDownload(null)}>Close PDF</button></>}
-     {a.id===current.id&&b.status==='accepted'&&!(owner?a.owner_accepted_at:a.renter_accepted_at)&&<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setConfirm(a.id)}>Accept this version</button>}
+     <p>{tr('Owner')}: {a.owner_accepted_at?tr('Accepted')+' '+stamp(a.owner_accepted_at):tr("Awaiting acceptance")}</p>
+     <p>{tr('Renter')}: {a.renter_accepted_at?tr('Accepted')+' '+stamp(a.renter_accepted_at):tr("Awaiting acceptance")}</p>
+     {a.document_path&&<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>openPdf(a)}>{tr("Open private PDF")}</button>}
+     {download?.id===a.id&&<><a className="btn btn-ghost" href={download.url} target="_blank" rel="noopener noreferrer">{tr("View downloaded PDF")}</a><button type="button" className="btn btn-ghost" onClick={()=>setDownload(null)}>{tr("Close PDF")}</button></>}
+     {a.id===current.id&&b.status==='accepted'&&!(owner?a.owner_accepted_at:a.renter_accepted_at)&&<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setConfirm(a.id)}>{tr("Accept this version")}</button>}
     </article>)}
     {owner&&b.status==='accepted'&&!progress.checkedIn&&<form onSubmit={e=>{e.preventDefault();publish()}}>
-      <h3>{current?'Publish revised version':'Publish agreement'}</h3>
-      <fieldset disabled={busy}><legend className="sr-only">Agreement details</legend>
-      <div className="field"><label htmlFor="rental-terms">Agreement terms</label><textarea id="rental-terms" value={terms} maxLength={8000} required onChange={e=>setTerms(e.target.value)}/></div>
-      <div className="field"><label htmlFor="rental-pdf">Private agreement PDF (optional, up to 5 MB)</label><input id="rental-pdf" type="file" accept="application/pdf" onChange={e=>setFile(e.target.files?.[0]||null)}/></div>
-      <button className="btn btn-primary" type="submit">{busy?'Saving…':'Publish version'}</button></fieldset>
-      <p className="detail__meta">Each version requires fresh acceptance from both participants. Previous versions remain available. Do not upload sensitive documents unrelated to the rental.</p>
+      <h3>{current?tr("Publish revised version"):tr("Publish agreement")}</h3>
+      <fieldset disabled={busy}><legend className="sr-only">{tr("Agreement details")}</legend>
+      <div className="field"><label htmlFor="rental-terms">{tr("Agreement terms")}</label><textarea id="rental-terms" value={terms} maxLength={8000} required onChange={e=>setTerms(e.target.value)}/></div>
+      <div className="field"><label htmlFor="rental-pdf">{tr("Private agreement PDF (optional, up to 5 MB)")}</label><input id="rental-pdf" type="file" accept="application/pdf" onChange={e=>setFile(e.target.files?.[0]||null)}/></div>
+      <button className="btn btn-primary" type="submit">{busy?tr("Saving…"):tr("Publish version")}</button></fieldset>
+      <p className="detail__meta">{tr("Each version requires fresh acceptance from both participants. Previous versions remain available. Do not upload sensitive documents unrelated to the rental.")}</p>
     </form>}
    </section>
    <section className="availability-calendar">
-    <h2>Rental handover and return</h2>
-    {state.handovers.length===0&&<p>No condition records yet.</p>}
-    {state.handovers.map(h=><article key={h.id}><h3>{h.stage==='check_in'?'Check-in':'Check-out'} · {CONDITIONS[h.condition]}</h3><p>{stamp(h.recorded_at)}</p><p className="prewrap">{h.notes}</p></article>)}
+    <h2>{tr("Rental handover and return")}</h2>
+    {state.handovers.length===0&&<p>{tr("No condition records yet.")}</p>}
+    {state.handovers.map(h=><article key={h.id}><h3>{h.stage==='check_in'?tr("Check-in"):tr("Check-out")} · {tr(CONDITIONS[h.condition])}</h3><p>{stamp(h.recorded_at)}</p><p className="prewrap">{h.notes}</p></article>)}
     {owner&&b.status==='accepted'&&progress.mutual&&!progress.checkedOut&&<form onSubmit={e=>{e.preventDefault();record(progress.checkedIn?'check_out':'check_in')}}>
-      <fieldset disabled={busy}><legend>{progress.checkedIn?'Record check-out':'Record check-in'}</legend>
-      <div className="field"><label htmlFor="rental-condition">Condition</label><select id="rental-condition" value={condition} onChange={e=>setCondition(e.target.value)}>{Object.entries(CONDITIONS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
-      <div className="field"><label htmlFor="handover-notes">Condition notes</label><textarea id="handover-notes" value={notes} required maxLength={2000} onChange={e=>setNotes(e.target.value)}/></div>
-      <button type="submit" className="btn btn-primary" disabled={busy}>Save condition record</button></fieldset>
-      <p className="detail__meta">Records cannot be edited after submission and do not trigger a charge or deposit deduction.</p>
+      <fieldset disabled={busy}><legend>{progress.checkedIn?tr("Record check-out"):tr("Record check-in")}</legend>
+      <div className="field"><label htmlFor="rental-condition">{tr("Condition")}</label><select id="rental-condition" value={condition} onChange={e=>setCondition(e.target.value)}>{Object.entries(CONDITIONS).map(([k,v])=><option key={k} value={k}>{tr(v)}</option>)}</select></div>
+      <div className="field"><label htmlFor="handover-notes">{tr("Condition notes")}</label><textarea id="handover-notes" value={notes} required maxLength={2000} onChange={e=>setNotes(e.target.value)}/></div>
+      <button type="submit" className="btn btn-primary" disabled={busy}>{tr("Save condition record")}</button></fieldset>
+      <p className="detail__meta">{tr("Records cannot be edited after submission and do not trigger a charge or deposit deduction.")}</p>
     </form>}
-    {current&&!progress.mutual&&<p>Both participants must accept the current agreement before handover.</p>}
+    {current&&!progress.mutual&&<p>{tr("Both participants must accept the current agreement before handover.")}</p>}
    </section>
-   {confirm&&<Dialog title="Accept this agreement version?" busy={busy} onClose={()=>setConfirm(null)}>
-    <p>Confirm that you reviewed the current terms and any attached PDF. This records your acknowledgment.</p>
-    <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setConfirm(null)}>Go back</button>
-    <button type="button" className="btn btn-primary" disabled={busy} onClick={()=>run(()=>rpc('accept_rental_agreement',{p_booking:id,p_version_id:confirm}),'Acceptance recorded.')}>Confirm acceptance</button>
+   {confirm&&<Dialog title={tr("Accept this agreement version?")} busy={busy} onClose={()=>setConfirm(null)}>
+    <p>{tr("Confirm that you reviewed the current terms and any attached PDF. This records your acknowledgment.")}</p>
+    <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setConfirm(null)}>{tr("Go back")}</button>
+    <button type="button" className="btn btn-primary" disabled={busy} onClick={()=>run(()=>rpc('accept_rental_agreement',{p_booking:id,p_version_id:confirm}),tr("Acceptance recorded."))}>{tr("Confirm acceptance")}</button>
    </Dialog>}
  </section>
 }
