@@ -1,3 +1,5 @@
+import { useLocale } from '../context/LocaleContext.jsx'
+import { translateKnown } from '../lib/localization.js'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
@@ -20,6 +22,7 @@ function correspondent(conversation, userId) {
 }
 
 function Inbox({ userId }) {
+  const { locale, t } = useLocale()
   const [revision, setRevision] = useState(0)
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
@@ -125,9 +128,9 @@ function Inbox({ userId }) {
   }
 
   return (
-    <section className="container page inbox-page">
+    <section lang={locale} className="container page inbox-page">
       <PageHeading
-        title="Messages"
+        title={t('messages')}
         actions={
           <button
             type="button"
@@ -136,20 +139,20 @@ function Inbox({ userId }) {
             onClick={retry}
           >
             <Icon name="refresh" size={18} />
-            {loading ? 'Refreshing…' : 'Refresh inbox'}
+            {loading ? t('refreshing') : t('refreshInbox')}
           </button>
         }
       />
       <div className="inbox-layout">
-        <aside className="inbox-mailboxes" aria-label="Conversation filters">
-          <div role="group" aria-label="Mailbox">
+        <aside className="inbox-mailboxes" aria-label={t('conversationFilters')}>
+          <div role="group" aria-label={t('mailbox')}>
             <button
               type="button"
               aria-pressed={!unreadOnly}
               onClick={() => selectView(false)}
             >
               <Icon name="message" size={20} />
-              All conversations
+              {t('allConversations')}
               {!loading && !error && <span>{rows.length}</span>}
             </button>
             <button
@@ -158,41 +161,41 @@ function Inbox({ userId }) {
               onClick={() => selectView(true)}
             >
               <Icon name="clock" size={20} />
-              Unread
+              {t('unreadTab')}
               {!loading && !error && <span>{unreadThreads}</span>}
             </button>
           </div>
           <Link to="/bookings" className="inbox-bookings">
             <Icon name="calendar" size={18} />
-            View your bookings
+            {t('viewBookings')}
           </Link>
         </aside>
         <section className="inbox-panel" aria-labelledby="inbox-list-title">
           <div className="inbox-panel__tools">
             <div>
               <h2 id="inbox-list-title">
-                {unreadOnly ? 'Unread conversations' : 'Your conversations'}
+                {unreadOnly ? t('unreadConversations') : t('yourConversations')}
               </h2>
-              <p>Checks for new messages every 15 seconds.</p>
+              <p>{t('messageCheckInterval')}</p>
             </div>
             {rows.length > 0 && (
               <div className="inbox-search">
                 <label className="sr-only" htmlFor="conversation-search">
-                  Search conversations
+                  {t('searchConversations')}
                 </label>
                 <Icon name="search" size={18} />
                 <input
                   id="conversation-search"
                   ref={searchRef}
                   type="search"
-                  placeholder="Search names or listings"
+                  placeholder={t('searchNamesListings')}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
                 {query && (
                   <button
                     type="button"
-                    aria-label="Clear conversation search"
+                    aria-label={t('clearConversationSearch')}
                     onClick={clearSearch}
                   >
                     <Icon name="x" size={16} />
@@ -203,25 +206,24 @@ function Inbox({ userId }) {
           </div>
           {loading && (
             <div className="inbox-loading" role="status" aria-busy="true">
-              <span className="sr-only">Loading your conversations…</span>
+              <span className="sr-only">{t('loadingConversations')}</span>
               {[0, 1, 2].map((index) => (
                 <div className="skeleton" key={index} aria-hidden="true" />
               ))}
             </div>
           )}
-          {error && <LoadError onRetry={retry}>{error}</LoadError>}
+          {error && <LoadError onRetry={retry}>{translateKnown(locale, error)}</LoadError>}
           {!loading && !error && rows.length === 0 && (
             <EmptyState
               icon={<Icon name="message" size={32} />}
-              title="No conversations yet"
+              title={t('noConversations')}
               action={
                 <Link className="btn btn-primary" to="/listings">
-                  Browse rentals <Icon name="arrowRight" size={18} />
+                  {t('browseRentals')} <Icon name="arrowRight" size={18} />
                 </Link>
               }
             >
-              Open a listing and choose “Message the owner” to ask about dates,
-              pickup or access.
+              {t('startConversationHint')}
             </EmptyState>
           )}
           {!loading && !error && rows.length > 0 && visible.length === 0 && (
@@ -229,13 +231,13 @@ function Inbox({ userId }) {
               icon={<Icon name={normalized ? 'search' : 'check'} size={28} />}
               title={
                 normalized
-                  ? 'No matching conversations'
-                  : 'You’re all caught up'
+                  ? t('noMatchingConversations')
+                  : t('allCaughtUp')
               }
               action={
                 normalized ? (
                   <button type="button" className="btn" onClick={clearSearch}>
-                    Clear search
+                    {t('clearSearch')}
                   </button>
                 ) : (
                   <button
@@ -243,18 +245,18 @@ function Inbox({ userId }) {
                     className="btn"
                     onClick={() => selectView(false)}
                   >
-                    Show all conversations
+                    {t('showAllConversations')}
                   </button>
                 )
               }
             >
               {normalized
-                ? 'Try another name or listing title.'
-                : 'You have no unread conversations.'}
+                ? t('tryAnotherName')
+                : t('noUnreadConversations')}
             </EmptyState>
           )}
           {!loading && !error && visible.length > 0 && (
-            <ul className="inbox-list" aria-label="Rental conversations">
+            <ul className="inbox-list" aria-label={t('rentalConversations')}>
               {visible.map((row) => {
                 const name = correspondent(row, userId)
                 const count = unread[row.id] ?? 0
@@ -268,21 +270,21 @@ function Inbox({ userId }) {
                         {name.charAt(0).toUpperCase()}
                       </span>
                       <span className="inbox-row__main">
-                        <strong>{name}</strong>
+                        <strong>{name === 'Marketplace member' ? t('marketplaceMember') : name}</strong>
                         <span>
-                          {row.listings?.title || 'Listing unavailable'}
+                          {row.listings?.title || t('listingUnavailable')}
                         </span>
                       </span>
                       <span className="inbox-row__trailing">
                         {count > 0 && (
-                          <span className="inbox-unread">{count} unread</span>
+                          <span className="inbox-unread">{count} {t('unread')}</span>
                         )}
                         {row.last_message_at ? (
                           <time dateTime={row.last_message_at}>
                             {formatTime(row.last_message_at)}
                           </time>
                         ) : (
-                          'No messages yet'
+                          t('noMessagesYet')
                         )}
                       </span>
                       <Icon name="chevronRight" size={18} />
@@ -294,7 +296,7 @@ function Inbox({ userId }) {
           )}
           {query && !loading && !error && (
             <p className="sr-only" role="status">
-              {visible.length} matching conversations
+              {visible.length} {t('matchingConversations')}
             </p>
           )}
         </section>
