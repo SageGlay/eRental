@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "eRental — Iligan City Rentals",
+  "short_name": "eRental",
+  "description": "Online rental marketplace for Iligan City.",
+  "lang": "en-PH",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EEE9DF",
+  "theme_color": "#2C3B4D",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
