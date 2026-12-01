@@ -30,14 +30,28 @@ function denied(result,label) {
     fail(label + ' failed for an unconfirmed reason (' + (result.error.code || result.error.name || 'unknown') + ')')
   }
 }
+// Local-only probe: avoid reusing a potentially stale HTTP connection after
+// Docker Desktop networking changes. Never retry a mutating request here.
+async function localFetch(input,init={}) {
+  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
+  if (url.origin !== origin) fail('Non-local API request refused')
+  const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined))
+  headers.set('Connection','close')
+  const timeout = AbortSignal.timeout(20000)
+  const caller = init.signal ?? (input instanceof Request ? input.signal : undefined)
+  try {
+    return await fetch(input,{...init,headers,redirect:'error',cache:'no-store',signal:caller ? AbortSignal.any([caller,timeout]) : timeout})
+  } catch (error) {
+    const detail = String(error.cause?.code ?? error.name ?? 'UNKNOWN')
+    // Do not print URLs, headers, request bodies, credentials or raw SDK errors.
+    console.error('Local HTTP transport failed: '+(init.method || 'GET')+' /'+url.pathname.split('/')[1]+' ('+(/^[A-Za-z0-9_]+$/.test(detail) ? detail : 'UNKNOWN')+')')
+    throw error
+  }
+}
 function client(key) {
   return createClient(origin,key,{
     auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-    global:{fetch:(input,init)=>{
-      const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
-      if (url.origin !== origin) fail('Non-local API request refused')
-      return fetch(input,{...init,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)})
-    }}
+    global:{fetch:localFetch}
   })
 }
 try {
@@ -54,8 +68,34 @@ try {
   const secretKey = status.SECRET_KEY || status.SERVICE_ROLE_KEY
   if (!publicKey || !secretKey || publicKey === secretKey) fail('Local CLI status lacks distinct public and admin keys')
   admin = client(secretKey)
+  stage = 'Node HTTP health probe'
+  for (let i=0;i<3;i++) {
+    const health = await localFetch(origin+'/auth/v1/health')
+    if (!health.ok) fail('Auth health probe returned HTTP '+health.status)
+    await health.arrayBuffer()
+  }
+  console.log('PASS Node HTTP health probes')
+  if (process.argv.length > 2) {
+    const [, , flag, id, email] = process.argv
+    if (process.argv.length !== 5 || flag !== '--cleanup-orphan' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '') ||
+        !/^erental-(owner|other)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@example\.com$/i.test(email || '')) fail('Invalid synthetic orphan cleanup request')
+    stage = 'explicit synthetic orphan cleanup'
+    const result = await admin.auth.admin.getUserById(id)
+    if (Number(result.error?.status) === 404) {
+      console.log('Synthetic account already absent')
+      process.exit(0)
+    }
+    const user = ok(result,'Read synthetic account').user
+    if (user.id !== id || user.email !== email ||
+        user.user_metadata?.full_name !== 'Local '+email.split('-')[1]) fail('Account identity differs; refusing cleanup')
+    ok(await admin.auth.admin.deleteUser(id),'Delete synthetic account')
+    console.log('SYNTHETIC ORPHAN CLEANUP PASSED')
+    process.exit(0)
+  }
   const anon = client(publicKey)
   const run = randomUUID()
+  console.log('Synthetic test run: '+run)
   stage = 'create confirmed synthetic users and sign in'
   for (const role of ['owner','other']) {
     const email = 'erental-' + role + '-' + run + '@example.com'
@@ -101,7 +141,7 @@ try {
   denied(await anon.storage.from(bucket).download(path),'Anonymous private download')
   denied(await owner.storage.from(bucket).upload(foreignPath,image,{contentType:'image/png',upsert:false}),'Cross-account folder upload')
   // Deny access through the public-object route as well.
-  const publicResponse = await fetch(origin+'/storage/v1/object/public/'+bucket+'/'+path,{redirect:'error',signal:AbortSignal.timeout(20000)})
+  const publicResponse = await localFetch(origin+'/storage/v1/object/public/'+bucket+'/'+path)
   assert.ok([400,401,403,404].includes(publicResponse.status),'Private object reachable through public URL or service unavailable')
   console.log('PASS native private Storage owner access and foreign/anonymous denial')
 } catch (error) {
