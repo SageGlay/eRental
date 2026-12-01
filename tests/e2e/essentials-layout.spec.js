@@ -33,8 +33,14 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await saved.focus()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/saved$/)
+    // The URL may update before the lazy route's focus effect runs. Verify
+    // the destination receives focus before starting the next keyboard action.
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { level: 1, name: 'Saved listings' })).toBeVisible()
+    await expect(main).toBeFocused()
     const bell = page.getByRole('banner').getByRole('link', { name: /^Notifications/ })
     await bell.focus()
+    await expect(bell).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/notifications$/)
   })
