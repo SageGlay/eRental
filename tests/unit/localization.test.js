@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, LOCALES, normalizeLocale, readLocale, saveLocale, translate, messageKeys } from '../../src/lib/localization.js'
+import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, LOCALES, normalizeLocale, readLocale, saveLocale, translate, translateKnown, messageKeys } from '../../src/lib/localization.js'
 
 test('only supported locale identifiers are accepted', () => {
   for (const locale of LOCALES) assert.equal(normalizeLocale(locale), locale)
@@ -31,4 +31,20 @@ test('unavailable or blocked storage does not break preference handling', () => 
   assert.equal(saveLocale(blocked, 'fil'), 'fil')
   assert.equal(readLocale(undefined), 'en')
   assert.equal(saveLocale(undefined, 'fil'), 'fil')
+})
+
+test('known account and recovery errors translate without rewriting stored state', () => {
+  const message = 'Please enter a valid email address.'
+  assert.equal(translateKnown('en', message), message)
+  assert.equal(translateKnown('fil', message), 'Maglagay ng wastong email address.')
+  assert.equal(translateKnown('fil', 'Unmapped provider error'), 'Unmapped provider error')
+  assert.equal(translateKnown('fil', 'Password must be at least 8 characters.'), 'Dapat may hindi bababa sa 8 character ang password.')
+})
+test('public filters preserve canonical period and sorting values while labels translate', () => {
+  assert.equal(translate('en', 'day'), 'day')
+  assert.equal(translate('fil', 'day'), 'araw')
+  assert.equal(translate('fil', 'priceAsc'), 'Presyo: mababa hanggang mataas')
+  assert.equal(translate('en', 'listingFound'), 'listing found')
+  assert.equal(translate('en', 'listingsFound'), 'listings found')
+  assert.equal(translate('fil', 'simulatedPayments'), 'Simulasyon lamang ang mga bayad. Walang totoong perang inililipat sa eRental.')
 })
