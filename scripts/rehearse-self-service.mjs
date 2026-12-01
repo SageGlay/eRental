@@ -28,6 +28,8 @@ try{
  const body=proposal.replace(/^BEGIN;$/m,'').replace(/COMMIT;\s*$/,'')
  // A replacement callback preserves SQL dollar quotes ($$) literally.
  const combined=smoke.replace(/^BEGIN;$/m,()=> 'BEGIN;\n'+body)
+ // Catch damaged delimiters in either source, before opening a transaction.
+ if(combined.replaceAll('$$','').includes('$'))throw Error('Unexpected single-dollar SQL delimiter.')
  const result=sql(combined)
  console.log(result)
  if(!result.includes('LOCAL SELF-SERVICE SMOKE PASSED (SQL roles; rolled back)'))throw Error('Smoke completion marker missing.')

@@ -79,12 +79,12 @@ END $$;
 RESET ROLE;
 INSERT INTO auth.sessions(id,user_id) VALUES
  ('ee000000-0000-4000-8000-000000000040','ee000000-0000-4000-8000-000000000002');
-DO $ BEGIN
+DO $$ BEGIN
  IF has_function_privilege('anon','public.complete_self_service_sandbox(uuid,uuid,uuid,text)','EXECUTE')
  OR has_function_privilege('authenticated','public.complete_self_service_sandbox(uuid,uuid,uuid,text)','EXECUTE')
  OR NOT has_function_privilege('service_role','public.complete_self_service_sandbox(uuid,uuid,uuid,text)','EXECUTE')
  THEN RAISE EXCEPTION 'Unsafe simulator privileges'; END IF;
-END $;
+END $$;
 -- Service-role checkout confirmation is a local synthetic callback, not a real payment.
 RESET ROLE;
 SET LOCAL ROLE service_role;
@@ -96,7 +96,7 @@ DO $$ BEGIN
   RAISE EXCEPTION 'Wrong amount accepted';
  EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
 END $$;
-DO $ BEGIN
+DO $$ BEGIN
  IF public.complete_self_service_sandbox('ee000000-0000-4000-8000-000000000002','ee000000-0000-4000-8000-000000000040',current_setting('erental_test.attempt')::uuid,'succeeded') IS DISTINCT FROM 'succeeded'
  THEN RAISE EXCEPTION 'Self-service funding failed'; END IF;
  IF public.complete_self_service_sandbox('ee000000-0000-4000-8000-000000000002','ee000000-0000-4000-8000-000000000040',current_setting('erental_test.attempt')::uuid,'succeeded') IS DISTINCT FROM 'succeeded'
@@ -105,7 +105,7 @@ DO $ BEGIN
  PERFORM public.complete_self_service_sandbox('ee000000-0000-4000-8000-000000000002','ee000000-0000-4000-8000-000000000040',current_setting('erental_test.attempt')::uuid,'failed');
  RAISE EXCEPTION 'Conflicting outcome allowed';
  EXCEPTION WHEN SQLSTATE '40001' THEN NULL; END;
-END $;
+END $$;
 
 RESET ROLE;
 SET LOCAL ROLE authenticated;
