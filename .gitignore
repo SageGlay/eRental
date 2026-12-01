@@ -97,3 +97,9 @@ $RECYCLE.BIN/
 # Browser test output
 /test-results/
 /playwright-report/
+
+# Local database exports and recovery drills (never commit customer data)
+/backups/
+/recovery-drill/
+*.dump
+*.backup
