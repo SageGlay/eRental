@@ -1,6 +1,6 @@
 // Disposable Supabase rehearsal only. Never use against hosted data.
 import { spawnSync } from 'node:child_process'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
@@ -49,7 +49,23 @@ try {
   const actualName = run(['inspect', '--format', '{{.Name}}', container])
   if (actualName !== '/' + container) throw new Error('Expected the dedicated local Supabase database container.')
   const history = sql("SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;").split(/\r?\n/)
-  if (history.join(',') !== versions.join(',')) throw new Error('Local migration history must match all 14 reviewed predecessor versions exactly. Do not repair history to bypass this check.')
+  const files = readdirSync(join(root, 'supabase/migrations')).filter(f => /^\d{14}_.+\.sql$/.test(f)).sort()
+  const base = files.filter(f => versions.includes(f.slice(0, 14)))
+  const newer = files.filter(f => !versions.includes(f.slice(0, 14)))
+  if (base.map(f => f.slice(0,14)).join(',') !== versions.join(',')) throw new Error('Tracked predecessor migration files differ from the reviewed chain.')
+  if (newer.length && (newer.length !== names.length || newer.some((f,i) =>
+      f.slice(0,14) <= versions[versions.length-1] ||
+      (i>0 && f.slice(0,14) <= newer[i-1].slice(0,14)) ||
+      f.slice(15) !== names[i]+'.sql' ||
+      !readFileSync(join(root,'supabase/migrations',f)).equals(plan[i].bytes)))) {
+    throw new Error('Versioned release files must match all 16 proposal names, order and exact bytes.')
+  }
+  const full = [...versions, ...newer.map(f=>f.slice(0,14))]
+  const baselineOnly = history.join(',') === versions.join(',')
+  const replayed = newer.length === names.length && history.join(',') === full.join(',')
+  if (mode === '--apply' && newer.length) throw new Error('Versioned files exist. Use a clean local CLI replay, not --apply.')
+  if ((mode === '--apply' && !baselineOnly) || (mode === '--verify' && !baselineOnly && !replayed)) throw new Error('Unexpected local migration history. Do not repair history to bypass this check.')
+  if (mode === '--verify') console.log(replayed ? 'Verified all 30 versioned migration records and proposal file bytes.' : 'Verifying unversioned proposal rehearsal; not a clean versioned replay.')
   if (mode === '--verify') {
     const output = sql(readFileSync(join(root, 'supabase/review/local_role_funding_smoke.sql')))
     console.log(output)
