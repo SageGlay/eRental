@@ -42,7 +42,7 @@ END $$;
 REVOKE ALL ON FUNCTION erental_events.audit_secure_transaction() FROM PUBLIC,anon,authenticated,service_role;
 DO $$ DECLARE t text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['bookings','rental_agreements','secure_payment_obligations','secure_checkout_attempts','secure_funding_events','secure_handover_evidence','secure_handover_decisions','secure_release_holds','secure_rental_releases','secure_returns','secure_cancellation_requests','secure_transaction_settlements','secure_terminal_allocations','secure_dispute_cases','secure_dispute_statements','secure_dispute_proposals','secure_dispute_reviews'] LOOP
+ FOREACH t IN ARRAY ARRAY['bookings','rental_agreements','secure_payment_obligations','secure_checkout_attempts','secure_funding_events','secure_handover_evidence','secure_handover_decisions','secure_release_holds','secure_rental_releases','secure_returns','secure_cancellation_requests','secure_transaction_settlements','secure_terminal_allocations','secure_dispute_cases','secure_dispute_statements','secure_dispute_proposals','secure_dispute_reviews','secure_termination_consents'] LOOP
   EXECUTE format('CREATE TRIGGER secure_transaction_audit_event AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION erental_events.audit_secure_transaction()',t);
  END LOOP;
 END $$;
@@ -122,8 +122,9 @@ BEGIN
  IF (s.booking_id IS NOT NULL AND s.outcome IS DISTINCT FROM b.status) OR (b.status='completed' AND s.booking_id IS NULL)
  OR (b.status='cancelled' AND funded>0 AND s.booking_id IS NULL)
  OR (s.booking_id IS NOT NULL AND (funded<>released+refunded+deducted OR EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=b.id AND t.status='pending')))
- OR (s.outcome='cancelled' AND released>0)
+ OR (s.outcome='cancelled' AND released>0 AND NOT s.negotiated)
  OR (s.outcome='completed' AND EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND (NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id) OR (o.kind='rental' AND NOT EXISTS(SELECT FROM public.secure_rental_releases l WHERE l.obligation_id=o.id)))))
+ OR (s.negotiated AND NOT EXISTS(SELECT FROM public.secure_dispute_cases c JOIN public.secure_dispute_proposals p ON p.case_id=c.id JOIN public.secure_dispute_reviews r ON r.proposal_id=p.id WHERE c.booking_id=b.id AND c.status='resolved' AND p.action='terminate_mutual' AND r.decision='approved' AND p.reviewer_id<>r.reviewer_id AND r.reviewer_id=s.reviewer_id AND (SELECT count(*) FROM public.secure_termination_consents x WHERE x.proposal_id=p.id AND x.participant_id IN(b.owner_id,b.renter_id))=2))
  OR funded<released+refunded+deducted
  THEN issues:=array_append(issues,'terminal_balance_or_status_mismatch'); END IF;
  RETURN jsonb_build_object('booking_status',b.status,'balanced',cardinality(issues)=0,'issues',to_jsonb(issues),'funded_centavos',funded,'released_centavos',released,'refunded_centavos',refunded,'deducted_centavos',deducted,'held_centavos',funded-released-refunded-deducted);
