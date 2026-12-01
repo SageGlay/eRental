@@ -7,7 +7,8 @@ export function centavos(value){
  if(n>999999999999)throw Error('Amount exceeds supported range.')
  return n
 }
-export function terminalTotals(rows,outcome=null){
+export function terminalTotals(rows,outcome=null,negotiated=false){
+ if(typeof negotiated!=='boolean'||negotiated&&outcome!=='cancelled')throw Error('Invalid negotiated closure.')
  const totals=releaseTotals(rows)
  let refunded=0,deducted=0,depositSettled=0
  for(const o of rows){
@@ -24,7 +25,7 @@ export function terminalTotals(rows,outcome=null){
    if(o.kind==='deposit')depositSettled+=refund+deduction
   }
   if(outcome==='completed'&&(!funded||(o.kind==='rental'?!released:!x)))throw Error('Incomplete completed rental.')
-  if(outcome==='cancelled'&&(released||funded&&!x))throw Error('Incomplete cancellation.')
+  if(outcome==='cancelled'&&((released&&!negotiated)||funded&&!released&&!x))throw Error('Incomplete cancellation.')
  }
  if(outcome!==null&&!['completed','cancelled'].includes(outcome))throw Error('Invalid outcome.')
  const held=totals.held-refunded-deducted
