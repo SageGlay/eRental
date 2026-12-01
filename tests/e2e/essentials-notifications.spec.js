@@ -193,3 +193,52 @@ test('guest notification entry requires authentication and has no personal data 
   await expect(page.locator('.notification-bell')).toHaveCount(0)
   expect(model.calls.filter(({ path }) => path === '/rest/v1/notifications')).toHaveLength(0)
 })
+
+
+test('email preview preferences use opt-in and reload the confirmed revision after a conflict', async ({ page }) => {
+  let prefs = { email_mask: 0, revision: 0 }
+  let conflict = true
+  const model = await mockMarketplace(page, async (route, { url, method, body }) => {
+    if (url.pathname === '/rest/v1/notification_preferences' && method === 'GET') {
+      expect(url.searchParams.get('user_id')).toBe('eq.' + USER_ID)
+      await json(route, prefs.revision ? [prefs] : [])
+      return true
+    }
+    if (url.pathname === '/rest/v1/rpc/save_notification_preferences' && method === 'POST') {
+      if (conflict) {
+        conflict = false
+        prefs = { email_mask: 2, revision: 1 }
+        await apiError(route, 'Preference revision conflict', 409, '40001')
+      } else {
+        expect(body.p_revision).toBe(prefs.revision)
+        prefs = { email_mask: body.p_email, revision: prefs.revision + 1 }
+        await json(route, prefs)
+      }
+      return true
+    }
+    return false
+  })
+  await page.goto('/notifications')
+  const panel = page.getByRole('region', { name: 'Notification preferences' })
+  const inquiry = panel.getByRole('group', { name: 'New rental inquiries' }).getByRole('checkbox')
+  const application = panel.getByRole('group', { name: 'Application and rental status' }).getByRole('checkbox')
+  const save = panel.getByRole('button', { name: 'Save preferences' })
+  await expect(inquiry).not.toBeChecked()
+  await expect(application).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  await inquiry.check()
+  await save.click()
+  await expect(panel.getByRole('alert')).toContainText('Could not confirm your changes')
+  await expect(application).toBeChecked()
+  await expect(inquiry).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  await inquiry.check()
+  await save.click()
+  await expect(panel.getByRole('status')).toContainText('Alert preferences saved. Email remains in test-preview mode.')
+  await expect(save).toBeDisabled()
+  const writes = calls(model, '/rest/v1/rpc/save_notification_preferences', 'POST')
+  expect(writes.map(write => write.body)).toEqual([{ p_email: 1, p_revision: 0 }, { p_email: 3, p_revision: 1 }])
+  await page.reload()
+  await expect(inquiry).toBeChecked()
+  await expect(application).toBeChecked()
+})
