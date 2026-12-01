@@ -1,3 +1,4 @@
+import { useLocale } from '../context/LocaleContext.jsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatPrice } from '../lib/format.js'
@@ -8,12 +9,13 @@ import VerifiedBadge from './VerifiedBadge.jsx'
 import '../styles/discovery.css'
 
 export default function ListingCard({ listing }) {
+  const { locale, t } = useLocale()
   const cover = sortedPhotos(listing.listing_photos)[0]
   const coverUrl = cover ? photoUrl(cover.storage_path) : null
   const [failedUrl, setFailedUrl] = useState(null)
 
   return (
-    <div className="bookmark-card">
+    <div lang={locale} className="bookmark-card">
       <Link className="listing-card rental-card" to={'/listings/' + listing.id}>
         <div className="listing-card__media">
           {coverUrl && failedUrl !== coverUrl ? (
@@ -21,18 +23,18 @@ export default function ListingCard({ listing }) {
           ) : (
             <span className="rental-card__placeholder">
               <Icon name="image" size={32} />
-              <span>{coverUrl ? 'Photo unavailable' : 'No photo yet'}</span>
+              <span>{coverUrl ? t('photoUnavailable') : t('noPhoto')}</span>
             </span>
           )}
-          <p className="listing-card__price"><strong>{formatPrice(listing.price)}</strong> / {listing.price_period}</p>
+          <p className="listing-card__price"><strong>{formatPrice(listing.price)}</strong> / {t(listing.price_period) || listing.price_period}</p>
         </div>
         <div className="listing-card__body">
           <p className="listing-card__category">{listing.categories?.name}</p>
           <h3>{listing.title}</h3>
           <p className="listing-card__location"><Icon name="mapPin" size={15} />{listing.location_text}</p>
           <VerifiedBadge profile={listing.profiles} />
-          {listing.status === 'unavailable' && <span className="rental-card__status">Currently unavailable</span>}
-          {listing.status === 'available' && <span className="rental-card__status rental-card__status--open">Open for requests</span>}
+          {listing.status === 'unavailable' && <span className="rental-card__status">{t('currentlyUnavailable')}</span>}
+          {listing.status === 'available' && <span className="rental-card__status rental-card__status--open">{t('openRequests')}</span>}
         </div>
       </Link>
       <BookmarkButton listing={listing} compact />
