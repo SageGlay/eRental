@@ -72,13 +72,13 @@
   .navbar__inner, .navbar__end { gap: var(--s2); }
 }
 @media (max-width: 399px) {
-  .notification-bell + .theme-control {
+  .navbar .theme-control {
     position: relative; display: grid; place-items: center; width: 44px; height: 44px;
   }
-  .notification-bell + .theme-control select {
+  .navbar .theme-control select {
     position: absolute; inset: 0; width: 100%; min-width: 0; opacity: 0; cursor: pointer;
   }
-  .notification-bell + .theme-control:focus-within {
+  .navbar .theme-control:focus-within {
     outline: 2px solid var(--action); outline-offset: -2px; border-radius: var(--r-sm);
   }
 }
@@ -114,3 +114,13 @@
 .system-code { margin: 0; font: 800 clamp(3rem, 8vw, 6rem)/1 var(--font-display); color: var(--accent); }
 .system-page .page-heading { margin: var(--s4) 0 0; }
 .offline-notice { margin: 0; padding-block: var(--s2); text-align: center; background: var(--warning-bg); color: var(--warning-text); font-size: .875rem; }
+
+/* Account actions must stay reachable even on short desktop viewports. */
+.account-menu__panel {
+  max-height: calc(100dvh - var(--nav-h) - var(--s5));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.mobile-shortcuts a { min-width: 0; text-align: center; padding-inline: var(--s1); overflow-wrap: anywhere; }
+.mobile-menu, .mobile-account { min-width: 0; overflow-wrap: anywhere; }
+.mobile-menu > a:not(.btn) { white-space: normal; }
