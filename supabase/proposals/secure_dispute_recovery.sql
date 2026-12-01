@@ -125,7 +125,8 @@ CREATE FUNCTION erental_events.secure_recovery_balanced(p_booking uuid) RETURNS 
  AND (f.amount_centavos<>o.amount_centavos OR NOT EXISTS(SELECT FROM public.secure_checkout_attempts t WHERE t.id=f.sandbox_reference AND t.obligation_id=o.id AND t.status='succeeded' AND t.amount_centavos=o.amount_centavos AND t.currency='PHP')))
  AND NOT EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=p_booking
  AND (t.amount_centavos<>o.amount_centavos OR (t.status='succeeded' AND NOT EXISTS(SELECT FROM public.secure_funding_events f WHERE f.obligation_id=o.id AND f.sandbox_reference=t.id))))
- AND NOT EXISTS(SELECT FROM public.secure_rental_releases r JOIN public.secure_payment_obligations o ON o.id=r.obligation_id WHERE o.booking_id=p_booking AND (o.kind<>'rental' OR r.amount_centavos<>o.amount_centavos))
+ AND NOT EXISTS(SELECT FROM public.secure_rental_releases r JOIN public.secure_payment_obligations o ON o.id=r.obligation_id WHERE o.booking_id=p_booking AND (o.kind<>'rental' OR r.amount_centavos<>o.amount_centavos OR NOT EXISTS(SELECT FROM public.secure_handover_evidence h JOIN public.secure_handover_decisions d ON d.evidence_id=h.id WHERE h.id=r.evidence_id AND h.booking_id=o.booking_id AND h.agreement_id=o.agreement_id AND h.review_status='approved' AND d.decision='approved')))
+ AND NOT EXISTS(SELECT FROM public.secure_payment_obligations o JOIN public.secure_funding_events f ON f.obligation_id=o.id JOIN public.rental_agreements a ON a.id=o.agreement_id WHERE o.booking_id=p_booking AND (a.owner_accepted_at IS NULL OR a.renter_accepted_at IS NULL))
  AND NOT EXISTS(SELECT FROM public.secure_checkout_attempts t JOIN public.secure_payment_obligations o ON o.id=t.obligation_id WHERE o.booking_id=p_booking AND t.status IN('succeeded','failed') AND NOT EXISTS(SELECT FROM erental_events.sandbox_checkout_callbacks e WHERE e.attempt_id=t.id AND e.outcome=t.status AND e.amount_centavos=t.amount_centavos))
  AND NOT EXISTS(SELECT FROM public.secure_terminal_allocations WHERE booking_id=p_booking)
  AND NOT EXISTS(SELECT FROM public.secure_transaction_settlements WHERE booking_id=p_booking)
@@ -216,6 +217,10 @@ BEGIN
   INSERT INTO public.secure_terminal_allocations(obligation_id,booking_id,refund_centavos,deduction_centavos)
   SELECT o.id,b.id,f.amount_centavos,0 FROM public.secure_payment_obligations o JOIN public.secure_funding_events f ON f.obligation_id=o.id WHERE o.booking_id=b.id AND NOT EXISTS(SELECT FROM public.secure_rental_releases l WHERE l.obligation_id=o.id);
   UPDATE public.bookings SET status='cancelled' WHERE id=b.id;
+  -- A possible physical transfer is not proof of return.
+  IF p.action='terminate_mutual' AND EXISTS(SELECT FROM public.secure_handover_evidence WHERE booking_id=b.id) THEN
+   UPDATE public.listings SET status='unavailable' WHERE id=b.listing_id AND owner_id=b.owner_id AND status='available' AND NOT removed_by_admin;
+  END IF;
   PERFORM erental_events.emit(b.owner_id,'owner','secure_transaction_settled',b.id,b.id);
   PERFORM erental_events.emit(b.renter_id,'renter','secure_transaction_settled',b.id,b.id);
  END IF;
