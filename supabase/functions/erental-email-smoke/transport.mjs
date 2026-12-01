@@ -20,11 +20,21 @@ export async function sendTestEmail({apiKey,scenario='delivered',category='payme
     return {status:response.status===409?'conflict':'rejected',httpStatus:response.status,attempts:attempt}
   }
 }
-export function makeHandler({serviceKey,apiKey,fetcher=fetch,sleep}) {
+// A dedicated, high-entropy smoke-test token; never use a database service key.
+async function authorized(expected, supplied) {
+  if(typeof expected!=='string'||expected.length<32||expected.length>128||typeof supplied!=='string'||supplied.length!==expected.length)return false
+  const enc=new TextEncoder()
+  const [a,b]=await Promise.all([expected,supplied].map(s=>crypto.subtle.digest('SHA-256',enc.encode(s))))
+  const x=new Uint8Array(a),y=new Uint8Array(b)
+  let diff=0
+  for(let i=0;i<x.length;i++)diff|=x[i]^y[i]
+  return diff===0
+}
+export function makeHandler({testToken,apiKey,fetcher=fetch,sleep}) {
   const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}})
   return async req=>{
     if(req.method!=='POST')return reply(405,{error:'method_not_allowed'})
-    if(!serviceKey||req.headers.get('authorization')!==`Bearer ${serviceKey}`)return reply(403,{error:'forbidden'})
+    if(!await authorized(testToken,req.headers.get('x-erental-test-token')))return reply(403,{error:'forbidden'})
     let input;try{const raw=await req.text();if(raw.length>512)throw Error();input=JSON.parse(raw)}catch{return reply(400,{error:'invalid_body'})}
     if(!input||Object.keys(input).some(k=>!['scenario','category','requestId'].includes(k))||!uuid.test(input.requestId)||!Object.hasOwn(fixtures,input.scenario)||!Object.hasOwn(subjects,input.category))return reply(400,{error:'invalid_fixture'})
     const result=await sendTestEmail({apiKey,...input,fetcher,sleep});return reply(result.status==='accepted'?200:result.status==='not_configured'?503:502,{mode:'test_only',...result})
