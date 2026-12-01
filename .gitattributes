@@ -1,0 +1,3 @@
+# PostgreSQL function fingerprints include literal function-body line endings.
+# Keep SQL byte-stable on Windows and Linux; do not change migration guards.
+*.sql text eol=lf
