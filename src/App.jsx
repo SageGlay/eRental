@@ -22,6 +22,7 @@ const AdminSecureDisputesPage = lazy(() => import('./pages/AdminSecureDisputesPa
 import RequireAdmin from './components/RequireAdmin.jsx'
 const BookingsPage = lazy(() => import('./pages/BookingsPage.jsx'))
 const UserDashboardPage = lazy(() => import('./pages/UserDashboardPage.jsx'))
+const SecureFinancePage = lazy(() => import('./pages/SecureFinancePage.jsx'))
 const OwnerAnalyticsPage = lazy(() => import('./pages/OwnerAnalyticsPage.jsx'))
 const RentalRecordPage = lazy(() => import('./pages/RentalRecordPage.jsx'))
 const EditListing = lazy(() => import('./pages/EditListing.jsx'))
@@ -74,6 +75,7 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="admin/workspace" element={<RequireAdmin><AdminWorkspacePage /></RequireAdmin>} />
         <Route path="my-user-reports" element={<RequireAuth><MyUserReportsPage /></RequireAuth>} />
+        <Route path="payments" element={<RequireAuth><SecureFinancePage /></RequireAuth>} />
         <Route path="dashboard" element={<RequireAuth><UserDashboardPage /></RequireAuth>} />
         <Route path="dashboard/analytics" element={<RequireAuth><OwnerAnalyticsPage /></RequireAuth>} />
         <Route path="rentals/:id" element={<RequireAuth><RentalRecordPage /></RequireAuth>} />
