@@ -7,7 +7,7 @@ export function caseNote(input){
 }
 export function reviewAvailable(row,actor,now=Date.now()){
  const p=row?.proposal
- return Boolean(p&&p.reviewer_id!==actor&&row.status==='proposed'&&row.balanced===true&&Number.isFinite(Date.parse(p.review_after))&&Date.parse(p.review_after)<=now&&(p.action!=='refund_no_transfer'||row.pending_attempts===0))
+ return Boolean(p&&p.reviewer_id!==actor&&row.status==='proposed'&&row.balanced===true&&Number.isFinite(Date.parse(p.review_after))&&Date.parse(p.review_after)<=now&&(!['refund_no_transfer','terminate_mutual'].includes(p.action)||row.pending_attempts===0)&&(p.action!=='terminate_mutual'||row.consent_count===2))
 }
 export function paymentTiming(dueDate,funded,today){
  const valid=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s
