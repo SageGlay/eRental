@@ -747,7 +747,7 @@ export default function BookingsPage() {
           <div className="bookings-simulation">
             <Icon name="shield" size={20} />
             <p>
-              <strong>{tr("Simulated payments only.")}</strong>{tr("No real money is charged.")}</p>
+              <strong>{tr("Simulated payments only.")}</strong>{' '}{tr("No real money is charged.")}</p>
           </div>
         </div>
         <div
