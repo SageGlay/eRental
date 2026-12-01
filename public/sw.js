@@ -4,7 +4,7 @@ self.addEventListener('fetch', event => {
   const request = event.request
   // API, storage, scripts, images, cross-origin requests and writes bypass us.
   if (request.method !== 'GET' || request.mode !== 'navigate' || new URL(request.url).origin !== self.location.origin) return
-  event.respondWith(fetch(request).catch(() => new Response(offlineHtml, {
+  event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => new Response(offlineHtml, {
     status: 503,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
