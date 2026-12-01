@@ -32,6 +32,8 @@ Status: security transport and operational tooling batch implemented; staging va
 - Prepare and actually exercise backup/restore in a nonproduction environment. Document runbook, failures and rollback.
 
 ## Milestone C — integration, user acceptance and release readiness
+Status: CI baseline reviewed and first integration regression fixes committed. See [integration evidence and UAT plan](INTEGRATION_RELEASE_READINESS.md). Baseline: 102 unit and 58 database fixture tests passed, production build passed, 154 of 185 Playwright tests failed (mostly fixture drift). Updated suite and real staging/UAT remain release gates.
+
 - Run dependency installation, unit suite, production build, Playwright suite and staged DB tests; record actual results and reproducible commands.
 - Verify full renter-owner-admin scenarios: listing, booking, contract, simulated funding, handover, return/refund/dispute, notifications and moderation, including denied access and failure recovery.
 - Run user acceptance sessions using the existing test questionnaire, triage issues by severity, fix and retest; do not invent feedback.
