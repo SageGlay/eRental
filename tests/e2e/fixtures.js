@@ -1,7 +1,7 @@
 export const USER_ID = '11111111-1111-4111-8111-111111111111'
 export const OWNER_ID = '22222222-2222-4222-8222-222222222222'
 export const LISTING_ID = '33333333-3333-4333-8333-333333333333'
-export const categories = [{ id: 1, slug: 'electronics-gadgets', name: 'Electronics and Gadgets' }]
+export const categories = [{ id: 1, slug: 'electronics-gadgets', name: 'Electronics and Gadgets', active: true }]
 export const profile = { id: USER_ID, display_name: 'Test renter', account_type: 'individual', business_name: null }
 export const listing = {
   id: LISTING_ID, owner_id: OWNER_ID, category_id: 1, title: 'Camera for rent', description: 'A camera with a lens and carrying case.',
@@ -55,6 +55,7 @@ export async function mockMarketplace(page, override = async () => false, { sign
     if (url.pathname === '/rest/v1/saved_listings' && method === 'GET') return json(route, [])
     if (url.pathname === '/rest/v1/recently_viewed_listings' && ['GET', 'DELETE'].includes(method)) return json(route, [])
     if (url.pathname === '/rest/v1/rpc/record_listing_view' && method === 'POST') return json(route, null)
+    if (url.pathname === '/rest/v1/notification_preferences' && method === 'GET') return json(route, [])
     if (url.pathname === '/rest/v1/notifications' && method === 'HEAD') {
       return route.fulfill({ status: 200, headers: { 'content-range': '*/0', 'access-control-expose-headers': 'content-range' } })
     }
