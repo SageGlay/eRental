@@ -12,7 +12,7 @@ import PageHeading from '../components/PageHeading.jsx'
 import '../styles/admin-reports.css'
 
 const SELECT =
-  'id, reason, details, status, admin_note, created_at, listings(id, title, status, removed_by_admin, profiles(display_name)), reporter:profiles!listing_reports_reporter_id_fkey(display_name)'
+  'id, reason, details, status, admin_note, created_at, listings(id, title, status, removed_by_admin, profiles!listings_owner_id_fkey(display_name)), reporter:profiles!listing_reports_reporter_id_fkey(display_name)'
 const REASON_LABELS = Object.fromEntries(REASONS)
 const RESULT_LABELS = { dismissed: 'Dismissed', actioned: 'Listing removed' }
 

@@ -23,7 +23,7 @@ import Icon from '../components/Icon.jsx'
 import '../styles/detail.css'
 
 const FIELDS =
-  'id, owner_id, title, description, price, price_period, deposit, location_text, terms, details, status, removed_by_admin, created_at, categories(name, slug), listing_photos(storage_path, sort_order), profiles(display_name, account_type, business_name, created_at, verified_kind, verified_at)'
+  'id, owner_id, title, description, price, price_period, deposit, location_text, terms, details, status, removed_by_admin, created_at, categories(name, slug), listing_photos(storage_path, sort_order), profiles!listings_owner_id_fkey(display_name, account_type, business_name, created_at, verified_kind, verified_at)'
 
 function RentalPhoto({ path, alt, thumbnail = false }) {
   const { locale, t } = useLocale()

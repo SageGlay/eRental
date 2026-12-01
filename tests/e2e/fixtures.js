@@ -37,6 +37,14 @@ export async function mockMarketplace(page, override = async () => false, { sign
     const body = request.headers()['content-type']?.includes('application/json') ? request.postDataJSON() : null
     const call = { path: url.pathname, method, body, search: url.search }
     model.calls.push(call)
+    // Match hosted PostgREST after saved/recently-viewed junction tables
+    // introduce additional listing-to-profile relationships. Never let a mock
+    // silently accept an ambiguous owner embed (PGRST201).
+    const select = url.searchParams.get('select') || ''
+    if (method === 'GET' && (url.pathname === '/rest/v1/listings' || /\blistings\s*\(/.test(select)) &&
+        /\bprofiles\s*\(/.test(select)) {
+      return apiError(route, 'Ambiguous listings-to-profiles relationship', 300, 'PGRST201')
+    }
     if (await override(route, { url, method, body, model })) return
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
     if (url.pathname === '/auth/v1/logout') return json(route, {})
