@@ -29,15 +29,22 @@ async function localFetch(input,init={}){
 }
 const client=key=>createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:localFetch}})
 let publicKey
-async function call(token,attempt,outcome,expected,requestOrigin=browserOrigin,extra={}){
+async function call(token,attempt,outcome,expected,requestOrigin=browserOrigin,extra={},expectedError=null){
  const headers={'Content-Type':'application/json',apikey:publicKey,Origin:requestOrigin}
  if(token)headers.Authorization='Bearer '+token
  const res=await localFetch(endpoint,{method:'POST',headers,body:JSON.stringify({attempt_id:attempt,outcome,...extra})})
  await res.text().then(body=>{
   assert.equal(res.status,expected,'Unexpected Edge HTTP status: '+res.status+' (expected '+expected+')')
   if(expected===200)assert.deepEqual(JSON.parse(body),{status:outcome})
+  if(expectedError!==null)assert.deepEqual(JSON.parse(body),{error:expectedError},'Response must originate from the expected function check')
  })
- if(requestOrigin===browserOrigin)assert.equal(res.headers.get('access-control-allow-origin'),browserOrigin)
+ // Local Kong may replace the exact function origin with a single wildcard.
+ // Bearer-token requests omit cookies; either single value is browser-valid.
+ // Missing, duplicated or comma-separated origin values remain failures.
+ if(requestOrigin===browserOrigin){
+  const cors=res.headers.get('access-control-allow-origin')
+  assert.ok([browserOrigin,'*'].includes(cors),'Invalid POST CORS origin: '+JSON.stringify(cors))
+ }
 }
 try{
  if(!/^project_id\s*=\s*"erental-rehearsal"\s*$/m.test(readFileSync(join(root,'supabase/config.toml'),'utf8'))||existsSync(join(root,'supabase/.temp/project-ref')))throw Error('Use only the dedicated unlinked rehearsal clone')
@@ -66,8 +73,8 @@ try{
  for(const header of ['apikey','content-type'])assert.ok(allowedHeaders.includes(header)||allowedHeaders.includes('*'),'Preflight does not allow '+header)
  await preflight.text()
  console.log('PASS gateway preflight (HTTP '+preflight.status+')')
- await call(null,randomUUID(),'succeeded',401)
- await call(null,randomUUID(),'succeeded',403,'https://example.invalid')
+ await call(null,randomUUID(),'succeeded',401,browserOrigin,{},'Sign in required')
+ await call(null,randomUUID(),'succeeded',403,'https://example.invalid',{},'Checkout unavailable')
  console.log('PASS CORS and missing session denial')
  stage='real Auth fixture'
  const run=randomUUID(),accounts=[]
@@ -98,6 +105,7 @@ try{
  const begin=async()=>ok(await renter.c.rpc('begin_sandbox_checkout',{p_obligation:obligation.id,p_request:randomUUID()}),'Begin checkout')
  stage='authorization and failure/retry'
  const first=await begin()
+ await call(renter.token,first,'succeeded',403,'https://example.invalid',{},'Checkout unavailable')
  await call(owner.token,first,'succeeded',409)
  await call(other.token,first,'succeeded',409)
  await call(renter.token,first,'succeeded',400,browserOrigin,{amount_centavos:1})
