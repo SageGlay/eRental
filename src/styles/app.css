@@ -124,3 +124,9 @@
 .mobile-shortcuts a { min-width: 0; text-align: center; padding-inline: var(--s1); overflow-wrap: anywhere; }
 .mobile-menu, .mobile-account { min-width: 0; overflow-wrap: anywhere; }
 .mobile-menu > a:not(.btn) { white-space: normal; }
+
+/* Navigation locale control stays in the footer while page translations are incomplete. */
+.footer__language { margin-top: var(--s4); max-width: 36ch; font-size: .875rem; }
+.footer__language label { display: grid; gap: var(--s1); }
+.footer__language select { min-height: 44px; max-width: 100%; color: var(--footer-text); background: var(--footer-bg); border-color: var(--footer-border); }
+.footer__language p { margin: var(--s1) 0 0; font-size: .75rem; }
