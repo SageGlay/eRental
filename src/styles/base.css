@@ -30,7 +30,7 @@ svg.icon { flex-shrink: 0; vertical-align: middle; }
 .container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--s4); }
 @media (min-width: 768px) { .container { padding-inline: var(--s6); } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skip-link { position: absolute; left: var(--s4); top: -100px; z-index: 100; padding: var(--s2) var(--s4); border-radius: var(--r-sm); background: var(--primary); color: var(--on-primary); }
+.skip-link { position: fixed; left: var(--s4); top: -100px; z-index: 100; padding: var(--s2) var(--s4); border-radius: var(--r-sm); background: var(--primary); color: var(--on-primary); }
 .skip-link:focus { top: var(--s2); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: var(--s2) var(--s5); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-elevated); color: var(--text); font-weight: 650; font-size: .9375rem; line-height: 1.4; text-align: center; text-decoration: none; cursor: pointer; transition: background-color .18s, border-color .18s, transform .18s; }
