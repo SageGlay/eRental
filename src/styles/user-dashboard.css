@@ -24,3 +24,20 @@
 .dashboard-tools input,.dashboard-tools select{min-height:44px;max-width:100%}
 .dashboard-table-wrap:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @media(max-width:480px){.dashboard-chart li{grid-template-columns:1fr 1fr}.dashboard-chart-track{grid-column:1/-1;grid-row:2}}
+
+/* Keep financial report scrolling inside its labeled region, never the page. */
+.dashboard-tools, .dashboard-tools .field, .dashboard-tools fieldset,
+.dashboard-metric, .dashboard-section, .dashboard-table-wrap { min-width: 0; }
+.dashboard-tools fieldset { max-width: 100%; }
+.dashboard-tools > *, .dashboard-tools .btn { max-width: 100%; }
+.dashboard-tools .btn, .dashboard-recent .btn { overflow-wrap: anywhere; }
+.dashboard-table th, .dashboard-table td { overflow-wrap: anywhere; }
+.dashboard-table-wrap { overscroll-behavior-x: contain; }
+.dashboard-chart li > * { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .dashboard-tools .field { flex: 1 1 100%; min-width: 0; }
+  .dashboard-tools fieldset { width: 100%; margin-inline: 0; padding-inline: var(--s2); }
+  .dashboard-tools input:not([type="checkbox"]):not([type="radio"]),
+  .dashboard-tools select { width: 100%; min-width: 0; }
+  .dashboard-recent li > .btn { max-width: 100%; }
+}
