@@ -19,6 +19,12 @@ Status: implementation in progress; validation not complete.
 - Complete full production build and browser smoke tests before marking complete.
 
 ## Milestone B — security, privacy, performance and operational reliability
+Status: security transport and operational tooling batch implemented; staging validation remains open. See [Milestone 6 evidence and recovery runbook](SECURITY_PERFORMANCE_RELIABILITY.md).
+
+- HTTPS-only remote backend configuration, no-store SDK transport, no-referrer policy, recovery cancellation, network-only navigation, and Git backup exclusions implemented.
+- Five focused Node regression tests passed; build reporter validated against fixture assets. Unit suite and build reporting added to CI. Real application build measurements, full CI and database/recovery drills are not yet verified.
+- [Read-only database metadata review](supabase/review/security_inventory.sql) added; no production queries, migrations, real payments or external email changes performed.
+
 - Review authorization/RLS and private Storage with representative role and cross-account denial cases. Verify migrations in a disposable staging DB, not production. Respect deferred verification and external email decisions.
 - Audit sensitive caches, PWA offline behavior, mutation retries/idempotency, session handling, input and file validation.
 - Reconcile simulated ledger invariants, concurrency, and noncooperative return/dispute/compensation limitations; do not enable actual money.
