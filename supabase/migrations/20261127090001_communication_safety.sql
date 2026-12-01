@@ -138,36 +138,31 @@ $$;
 -- before installing the write guards and enabling Realtime. Reject ambiguous
 -- history rather than expose old data to a guessed recipient.
 ALTER TABLE public.messages ADD COLUMN recipient_id uuid;
--- The historical BEFORE UPDATE guard permits only marking unread messages read.
--- Backfill recipient_id without changing read_at or weakening runtime authorization.
--- ALTER TABLE above holds an exclusive lock until the migration transaction commits.
--- Disable only the expected legacy trigger inside this atomic block, restore it
--- immediately, and refuse to continue if its identity or enabled state has drifted.
-DO $recipient_backfill$
+-- The old guard rejects recipient-only backfills and repeated read receipts.
+-- The stronger trust_message_write trigger below supersedes it. Retire only
+-- that exact legacy trigger (some disposable fixtures have no legacy guard).
+-- ADD COLUMN holds an exclusive table lock until the migration commits, so
+-- there is no externally visible interval without the write guard.
+DO $retire_legacy_guard$
 DECLARE
-  guard_enabled "char";
+  legacy record;
 BEGIN
-  SELECT tgenabled INTO guard_enabled FROM pg_catalog.pg_trigger
-    WHERE tgrelid = 'public.messages'::regclass
-      AND tgname = 'messages_guard_update' AND NOT tgisinternal
-      AND tgfoid = to_regprocedure('public.guard_message_update()')
-      AND tgtype = 19;
-  IF NOT FOUND OR guard_enabled NOT IN ('O','A') THEN
-    RAISE EXCEPTION 'Legacy message update guard differs from the expected contract.';
-  END IF;
-  ALTER TABLE public.messages DISABLE TRIGGER messages_guard_update;
-  UPDATE public.messages AS message
-    SET recipient_id = CASE WHEN message.sender_id = thread.renter_id THEN thread.owner_id ELSE thread.renter_id END
-    FROM public.conversations AS thread
-    WHERE message.conversation_id = thread.id
-      AND message.sender_id IN (thread.renter_id, thread.owner_id) AND thread.renter_id <> thread.owner_id;
-  IF guard_enabled = 'A' THEN
-    ALTER TABLE public.messages ENABLE ALWAYS TRIGGER messages_guard_update;
-  ELSE
-    ALTER TABLE public.messages ENABLE TRIGGER messages_guard_update;
+  SELECT tgfoid, tgtype, tgisinternal INTO legacy FROM pg_catalog.pg_trigger
+    WHERE tgrelid = 'public.messages'::regclass AND tgname = 'messages_guard_update';
+  IF FOUND THEN
+    IF legacy.tgisinternal OR legacy.tgtype <> 19
+        OR legacy.tgfoid IS DISTINCT FROM to_regprocedure('public.guard_message_update()')::oid THEN
+      RAISE EXCEPTION 'Legacy message update guard differs from the expected contract.';
+    END IF;
+    DROP TRIGGER messages_guard_update ON public.messages;
   END IF;
 END;
-$recipient_backfill$;
+$retire_legacy_guard$;
+UPDATE public.messages AS message
+  SET recipient_id = CASE WHEN message.sender_id = thread.renter_id THEN thread.owner_id ELSE thread.renter_id END
+  FROM public.conversations AS thread
+  WHERE message.conversation_id = thread.id
+    AND message.sender_id IN (thread.renter_id, thread.owner_id) AND thread.renter_id <> thread.owner_id;
 ALTER TABLE public.messages ALTER COLUMN recipient_id SET NOT NULL;
 CREATE INDEX messages_recipient_unread_idx ON public.messages(recipient_id) WHERE read_at IS NULL;
 
