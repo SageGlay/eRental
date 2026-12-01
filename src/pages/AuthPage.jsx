@@ -1,3 +1,5 @@
+import { useLocale } from '../context/LocaleContext.jsx'
+import { translateKnown } from '../lib/localization.js'
 import { useRef, useState } from 'react'
 import { Link, matchPath, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -52,6 +54,7 @@ export default function AuthPage({ mode }) {
 }
 
 function AccountEntry({ mode }) {
+  const { locale, t } = useLocale()
   const isRegister = mode === 'register'
   const { user, loading, signIn, signUp, authError, retrySession } = useAuth()
   const location = useLocation()
@@ -125,14 +128,14 @@ function AccountEntry({ mode }) {
     <AccountFormFrame
       mode={mode}
       returnTo={destination}
-      title={isRegister ? 'Create your account' : 'Welcome back'}
+      title={isRegister ? t('createYourAccount') : t('welcomeBack')}
       description={
         isRegister
-          ? 'Rent from local owners and list your own items with the same account.'
-          : 'Log in to arrange a rental, message an owner or manage your listings.'
+          ? t('registerDescription')
+          : t('loginDescription')
       }
     >
-      {authError && <LoadError onRetry={retrySession}>{authError}</LoadError>}
+      {authError && <LoadError onRetry={retrySession}><span lang="en">{authError}</span></LoadError>}
       <form onSubmit={handleSubmit} noValidate aria-busy={busy}>
         <fieldset
           className="form-controls"
@@ -140,7 +143,7 @@ function AccountEntry({ mode }) {
         >
           {isRegister && (
             <div className="field">
-              <label htmlFor="fullName">Full name</label>
+              <label htmlFor="fullName">{t('fullName')}</label>
               <input
                 ref={(el) => {
                   fields.current.fullName = el
@@ -158,7 +161,7 @@ function AccountEntry({ mode }) {
             </div>
           )}
           <div className="field">
-            <label htmlFor="email">Email</label>
+            <label htmlFor="email">{t('email')}</label>
             <input
               ref={(el) => {
                 fields.current.email = el
@@ -177,7 +180,7 @@ function AccountEntry({ mode }) {
             />
           </div>
           <div className="field">
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">{t('password')}</label>
             <div className="account-auth__password">
               <input
                 ref={(el) => {
@@ -201,33 +204,33 @@ function AccountEntry({ mode }) {
               <button
                 type="button"
                 className="account-auth__reveal"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? t('hidePassword') : t('showPassword')}
                 aria-pressed={showPassword}
                 aria-controls="password"
                 onClick={() => setShowPassword((shown) => !shown)}
               >
-                {showPassword ? 'Hide' : 'Show'}
+                {showPassword ? t('hide') : t('show')}
               </button>
             </div>
             {!isRegister && (
               <Link className="account-entry__recover" to="/forgot-password">
-                Forgot password?
+                {t('forgotPassword')}
               </Link>
             )}
             {isRegister && (
               <span className="field__hint" id="password-hint">
-                At least 8 characters.
+                {t('passwordHint')}
               </span>
             )}
           </div>
           {error && (
             <p className="form-error" role="alert" id="auth-error">
-              {error}
+              <span lang={translateKnown(locale, error) === error ? 'en' : locale}>{translateKnown(locale, error)}</span>
             </p>
           )}
           {notice && (
             <p className="form-success" role="status">
-              {notice}
+              {translateKnown(locale, notice)}
             </p>
           )}
           <button
@@ -235,15 +238,15 @@ function AccountEntry({ mode }) {
             className="btn btn-primary btn-block"
             disabled={busy || loading || !isSupabaseConfigured}
           >
-            {busy ? 'Please wait…' : isRegister ? 'Create account' : 'Log in'}
+            {busy ? t('pleaseWait') : isRegister ? t('createAccount') : t('login')}
             {!busy && <Icon name="arrowRight" size={18} />}
           </button>
         </fieldset>
       </form>
       {isRegister && (
         <p className="account-entry__legal">
-          Read the <Link to="/terms">Terms and conditions</Link> and{' '}
-          <Link to="/privacy">Privacy notice</Link> before creating an account.
+          {t('legalRead')}{' '}<Link to="/terms">{t('terms')}</Link>{' '}{t('legalAnd')}{' '}
+          <Link to="/privacy">{t('privacy')}</Link>{' '}{t('legalBefore')}
         </p>
       )}
     </AccountFormFrame>
