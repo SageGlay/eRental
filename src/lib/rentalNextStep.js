@@ -1,6 +1,6 @@
 // Presentation only. Never infer physical possession or authorize a mutation
 // from this summary; the server and detailed handover/return records decide.
-export function rentalNextStep(booking, state, owner) {
+export function rentalNextStep(booking, state, owner, selfService=false) {
  if (!state || state.failed) return {stage:'unavailable',title:'Progress not confirmed',detail:'Refresh the secure records before taking another action.'}
  if (state.settlement) return state.settlement.negotiated
   ? {stage:'closed',title:'Negotiated closure recorded',detail:'Review the settlement and audit records. Closure does not establish physical return.'}
@@ -15,7 +15,7 @@ export function rentalNextStep(booking, state, owner) {
  }
  if (!state.summary.readyForHandoverReview) {
   const pending=state.obligations.some(o=>(o.kind==='deposit'||o.installment_no===1)&&o.secure_checkout_attempts?.some(a=>a.status==='pending'))
-  return {stage:'funding',title:pending?'Initial checkout pending':'Initial funding needed',detail:pending?'A trusted test confirmation is still required. Refresh the contract before initiating any further checkout.':owner?'The renter needs to complete the required initial simulated funding.':'Review the required deposit and first rental installment, then use the available test checkout actions.'}
+  return {stage:'funding',title:pending?'Initial checkout pending':'Initial funding needed',detail:pending?(selfService&&!owner?'Continue the existing test checkout below, or refresh to check its outcome.':'Server confirmation is still required. Refresh the contract before initiating any further checkout.'):owner?'The renter needs to complete the required initial simulated funding.':'Review the required deposit and first rental installment, then use the available test checkout actions.'}
  }
  return {stage:'handover',title:'Initial funding recorded',detail:'Review the handover and return sections for the current evidence, acknowledgments and administrative decisions. Funding alone does not establish receipt or return of an item.'}
 }

@@ -3,8 +3,8 @@ import {formatDate} from '../lib/format.js'
 import '../styles/rental-progress.css'
 
 const steps=[['booking','Booking'],['agreement','Agreement'],['funding','Initial funding'],['handover','Handover and return'],['closed','Settlement']]
-export default function RentalProgressGuide({booking,state,owner}){
- const next=rentalNextStep(booking,state,owner)
+export default function RentalProgressGuide({booking,state,owner,selfService}){
+ const next=rentalNextStep(booking,state,owner,selfService)
  const index=steps.findIndex(([key])=>key===next.stage)
  return <section className="rental-progress" aria-label="Rental progress and next action">
   <div className="rental-progress__heading">
