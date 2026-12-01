@@ -5,6 +5,7 @@ import App from './App.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
 import { SavedListingsProvider } from './context/SavedListingsContext.jsx'
 import { NotificationsProvider } from './context/NotificationsContext.jsx'
+import { LocaleProvider } from './context/LocaleContext.jsx'
 import { ThemeProvider } from './context/ThemeContext.jsx'
 import './styles/fonts.css'
 import './styles/tokens.css'
@@ -28,6 +29,7 @@ const router = createBrowserRouter([{
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
+    <LocaleProvider>
     <ThemeProvider>
       <AuthProvider>
         <SavedListingsProvider>
@@ -37,6 +39,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         </SavedListingsProvider>
       </AuthProvider>
     </ThemeProvider>
+    </LocaleProvider>
   </React.StrictMode>,
 )
 
