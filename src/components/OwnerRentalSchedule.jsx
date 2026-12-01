@@ -6,11 +6,11 @@ import { formatRange, today } from '../lib/bookings.js'
 import { shiftMonth } from '../lib/availabilityCalendar.js'
 import { ownerMonthSchedule } from '../lib/rentalSchedule.js'
 import '../styles/availability-calendar.css'
-const label = new Intl.DateTimeFormat('en-PH',{month:'long',year:'numeric',timeZone:'UTC'})
 
 export default function OwnerRentalSchedule({rows}) {
  const {locale}=useLocale()
  const tr=value=>translateKnown(locale,value)
+ const label = new Intl.DateTimeFormat(locale==='fil'?'fil-PH':'en-PH',{month:'long',year:'numeric',timeZone:'UTC'})
   const [offset,setOffset]=useState(0)
   const month=shiftMonth(today().slice(0,7),offset)
   const scheduled=ownerMonthSchedule(rows,month)
