@@ -138,11 +138,36 @@ $$;
 -- before installing the write guards and enabling Realtime. Reject ambiguous
 -- history rather than expose old data to a guessed recipient.
 ALTER TABLE public.messages ADD COLUMN recipient_id uuid;
-UPDATE public.messages AS message
-  SET recipient_id = CASE WHEN message.sender_id = thread.renter_id THEN thread.owner_id ELSE thread.renter_id END
-  FROM public.conversations AS thread
-  WHERE message.conversation_id = thread.id
-    AND message.sender_id IN (thread.renter_id, thread.owner_id) AND thread.renter_id <> thread.owner_id;
+-- The historical BEFORE UPDATE guard permits only marking unread messages read.
+-- Backfill recipient_id without changing read_at or weakening runtime authorization.
+-- ALTER TABLE above holds an exclusive lock until the migration transaction commits.
+-- Disable only the expected legacy trigger inside this atomic block, restore it
+-- immediately, and refuse to continue if its identity or enabled state has drifted.
+DO $recipient_backfill$
+DECLARE
+  guard_enabled "char";
+BEGIN
+  SELECT tgenabled INTO guard_enabled FROM pg_catalog.pg_trigger
+    WHERE tgrelid = 'public.messages'::regclass
+      AND tgname = 'messages_guard_update' AND NOT tgisinternal
+      AND tgfoid = to_regprocedure('public.guard_message_update()')
+      AND tgtype = 19;
+  IF NOT FOUND OR guard_enabled NOT IN ('O','A') THEN
+    RAISE EXCEPTION 'Legacy message update guard differs from the expected contract.';
+  END IF;
+  ALTER TABLE public.messages DISABLE TRIGGER messages_guard_update;
+  UPDATE public.messages AS message
+    SET recipient_id = CASE WHEN message.sender_id = thread.renter_id THEN thread.owner_id ELSE thread.renter_id END
+    FROM public.conversations AS thread
+    WHERE message.conversation_id = thread.id
+      AND message.sender_id IN (thread.renter_id, thread.owner_id) AND thread.renter_id <> thread.owner_id;
+  IF guard_enabled = 'A' THEN
+    ALTER TABLE public.messages ENABLE ALWAYS TRIGGER messages_guard_update;
+  ELSE
+    ALTER TABLE public.messages ENABLE TRIGGER messages_guard_update;
+  END IF;
+END;
+$recipient_backfill$;
 ALTER TABLE public.messages ALTER COLUMN recipient_id SET NOT NULL;
 CREATE INDEX messages_recipient_unread_idx ON public.messages(recipient_id) WHERE read_at IS NULL;
 
