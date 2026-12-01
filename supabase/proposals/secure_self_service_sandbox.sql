@@ -3,11 +3,11 @@
 -- after verifying the caller's Supabase Auth token. Never accept actor/amount
 -- from the browser. Preserve existing signed callback and ledger semantics.
 BEGIN;
-CREATE FUNCTION public.complete_self_service_sandbox(p_actor uuid,p_attempt uuid,p_outcome text)
+CREATE FUNCTION public.complete_self_service_sandbox(p_actor uuid,p_session uuid,p_attempt uuid,p_outcome text)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE t public.secure_checkout_attempts; o public.secure_payment_obligations; b public.bookings; a public.rental_agreements;
 BEGIN
- IF p_actor IS NULL OR p_attempt IS NULL OR p_outcome IS NULL OR p_outcome NOT IN ('succeeded','failed') THEN
+ IF p_actor IS NULL OR p_session IS NULL OR p_attempt IS NULL OR p_outcome IS NULL OR p_outcome NOT IN ('succeeded','failed') OR NOT EXISTS(SELECT FROM auth.sessions WHERE id=p_session AND user_id=p_actor AND (not_after IS NULL OR not_after>clock_timestamp())) THEN
   RAISE EXCEPTION 'Checkout unavailable.' USING ERRCODE='42501';
  END IF;
  SELECT * INTO t FROM public.secure_checkout_attempts WHERE id=p_attempt;
@@ -50,6 +50,6 @@ BEGIN
  PERFORM public.resolve_sandbox_checkout(t.id,t.id,p_outcome,o.amount_centavos,'PHP');
  RETURN p_outcome;
 END $$;
-REVOKE ALL ON FUNCTION public.complete_self_service_sandbox(uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.complete_self_service_sandbox(uuid,uuid,text) TO service_role;
+REVOKE ALL ON FUNCTION public.complete_self_service_sandbox(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.complete_self_service_sandbox(uuid,uuid,uuid,text) TO service_role;
 COMMIT;

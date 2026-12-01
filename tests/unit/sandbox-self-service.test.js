@@ -5,7 +5,8 @@ const actor='11111111-1111-4111-8111-111111111111',attempt='22222222-2222-4222-8
 const env={ENABLE_ERENTAL_SELF_SERVICE_SANDBOX:'true',ERENTAL_SANDBOX_ALLOWED_ORIGINS:'https://example.test'}
 const body={attempt_id:attempt,outcome:'succeeded'}
 const req=(input=body,token='test-token',origin='https://example.test',method='POST')=>new Request('https://example.invalid',{method,headers:{Origin:origin,Authorization:'Bearer '+token,'Content-Type':'application/json'},...(method==='POST'?{body:JSON.stringify(input)}:{})})
-const user=async()=>({id:actor,role:'authenticated',is_anonymous:false})
+const session='33333333-3333-4333-8333-333333333333'
+const user=async()=>({id:actor,session_id:session,role:'authenticated',is_anonymous:false})
 test('disabled simulator and disallowed origins do not authenticate or mutate',async()=>{
  const never=async()=>assert.fail('adapter called')
  assert.equal((await selfServiceCheckout(req(),{},never,never)).status,403)
@@ -21,14 +22,14 @@ test('rejects forged identity, amount, live mode, invalid outcome and oversized 
  assert.equal((await selfServiceCheckout(req({...body,extra:'x'.repeat(2000)}),env,never,never)).status,413)
 })
 test('invalid or anonymous user never reaches resolver',async()=>{
- for(const identity of [null,{id:actor,role:'anon'},{id:actor,role:'authenticated',is_anonymous:true}]){
+ for(const identity of [null,{id:actor,role:'anon'},{id:actor,role:'authenticated'},{id:actor,session_id:session,role:'authenticated',is_anonymous:true}]){
   assert.equal((await selfServiceCheckout(req(),env,async()=>identity,async()=>assert.fail())).status,401)
  }
 })
 test('only verified adapter identity and allowed outcome reach resolver',async()=>{
  for(const outcome of ['succeeded','failed']){
   const r=await selfServiceCheckout(req({...body,outcome}),env,user,async args=>{
-   assert.deepEqual(args,{p_actor:actor,p_attempt:attempt,p_outcome:outcome})
+   assert.deepEqual(args,{p_actor:actor,p_session:session,p_attempt:attempt,p_outcome:outcome})
    return outcome
   })
   assert.equal(r.status,200);assert.deepEqual(await r.json(),{status:outcome})

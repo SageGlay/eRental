@@ -9,7 +9,14 @@ Deno.serve(request=>selfServiceCheckout(request,{
  const r=await fetch(url+'/auth/v1/user',{headers:{apikey:key,Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000)})
  if(r.status===401||r.status===403)return null
  if(!r.ok)throw Error('Auth unavailable')
- return await r.json()
+ const user=await r.json()
+ // The claim is used only after Auth has validated this exact token.
+ try{
+  const payload=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')
+  const claims=JSON.parse(atob(payload.padEnd(Math.ceil(payload.length/4)*4,'=')))
+  if(claims.sub!==user.id||typeof claims.session_id!=='string')return null
+  return {...user,session_id:claims.session_id}
+ }catch{return null}
 },async args=>{
  const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
  if(!url||!key)throw Error('Missing server configuration')

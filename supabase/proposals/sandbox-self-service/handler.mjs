@@ -36,10 +36,10 @@ export async function selfServiceCheckout(request,env,authenticate,complete){
  return reply(400,{error:'Invalid checkout request'})
  let actor
  try{actor=await authenticate(token)}catch{return reply(503,{error:'Authentication unavailable'})}
- if(!actor||typeof actor.id!=='string'||!uuid.test(actor.id)||actor.role!=='authenticated'||actor.is_anonymous===true)
+ if(!actor||typeof actor.id!=='string'||!uuid.test(actor.id)||typeof actor.session_id!=='string'||!uuid.test(actor.session_id)||actor.role!=='authenticated'||actor.is_anonymous===true)
  return reply(401,{error:'Sign in required'})
  try{
-  const status=await complete({p_actor:actor.id,p_attempt:input.attempt_id,p_outcome:input.outcome})
+  const status=await complete({p_actor:actor.id,p_session:actor.session_id,p_attempt:input.attempt_id,p_outcome:input.outcome})
   if(status!==input.outcome)throw Error('Unconfirmed')
   return reply(200,{status})
  }catch{return reply(409,{error:'Checkout not confirmed. Refresh before retrying.'})}
