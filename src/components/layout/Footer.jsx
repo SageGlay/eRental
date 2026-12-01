@@ -1,58 +1,70 @@
+import { useLocale } from '../../context/LocaleContext.jsx'
 import { Link } from 'react-router-dom'
 import Brand from '../Brand.jsx'
 export default function Footer() {
+  const { locale, setLocale, t } = useLocale()
   return (
-    <footer className="footer">
+    <footer className="footer" lang={locale}>
       <div className="container">
         <div className="footer__grid">
           <div>
-            <Link to="/" aria-label="eRental home">
+            <Link to="/" aria-label={t('homeLabel')}>
               <Brand />
             </Link>
             <p className="footer__about">
-              Find and list equipment, vehicles and spaces around Iligan City.
+              {t('footerAbout')}
             </p>
             <span className="footer__place">
-              Iligan City, Philippines · Prices in PHP
+              {t('footerPlace')}
             </span>
+            <div className="footer__language">
+              <label>
+                {t('navigationLanguage')}
+                <select value={locale} onChange={event => setLocale(event.target.value)}>
+                  <option value="en" lang="en">English</option>
+                  <option value="fil" lang="fil">Filipino</option>
+                </select>
+              </label>
+              <p>{t('languageScope')}</p>
+            </div>
           </div>
-          <nav aria-label="Explore">
-            <h3>Explore rentals</h3>
+          <nav aria-label={t('explore')}>
+            <h3>{t('exploreRentals')}</h3>
             <ul>
               <li>
-                <Link to="/listings">Browse rentals</Link>
+                <Link to="/listings">{t('browseRentals')}</Link>
               </li>
               <li>
-                <Link to="/#categories">Explore categories</Link>
+                <Link to="/#categories">{t('exploreCategories')}</Link>
               </li>
               <li>
-                <Link to="/#how-it-works">How renting works</Link>
+                <Link to="/#how-it-works">{t('howRentingWorks')}</Link>
               </li>
             </ul>
           </nav>
-          <nav aria-label="Your marketplace">
-            <h3>Your account</h3>
+          <nav aria-label={t('marketplace')}>
+            <h3>{t('yourAccount')}</h3>
             <ul>
               <li>
-                <Link to="/list">List an item</Link>
+                <Link to="/list">{t('listItem')}</Link>
               </li>
               <li>
-                <Link to="/my-listings">Manage your listings</Link>
+                <Link to="/my-listings">{t('manageListings')}</Link>
               </li>
               <li>
-                <Link to="/profile">Your account</Link>
+                <Link to="/profile">{t('yourAccount')}</Link>
               </li>
               <li>
-                <Link to="/verification">Account verification</Link>
+                <Link to="/verification">{t('verification')}</Link>
               </li>
             </ul>
           </nav>
         </div>
         <div className="footer__legal">
-          <p>© 2026 eRental. Payments are simulated. No money changes hands on eRental.</p>
-          <nav aria-label="Legal information">
-            <Link to="/terms">Terms and conditions</Link>
-            <Link to="/privacy">Privacy notice</Link>
+          <p>{t('paymentNotice')}</p>
+          <nav aria-label={t('legal')}>
+            <Link to="/terms">{t('terms')}</Link>
+            <Link to="/privacy">{t('privacy')}</Link>
           </nav>
         </div>
       </div>
