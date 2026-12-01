@@ -48,3 +48,20 @@ test('public filters preserve canonical period and sorting values while labels t
   assert.equal(translate('en', 'listingsFound'), 'listings found')
   assert.equal(translate('fil', 'simulatedPayments'), 'Simulasyon lamang ang mga bayad. Walang totoong perang inililipat sa eRental.')
 })
+
+
+test('rental request validation and screening messages localize without changing values', () => {
+  assert.equal(translateKnown('fil', 'The end date can’t be before the start date.'), 'Hindi maaaring mas maaga ang petsa ng pagtatapos kaysa simula.')
+  assert.equal(translateKnown('fil', 'Personal use'), 'Personal na paggamit')
+  assert.equal(translateKnown('fil', 'Review and acknowledge the rental rules.'), 'Suriin at kilalanin ang mga patakaran ng rental.')
+})
+test('calendar labels preserve the difference between reserved and unconfirmed dates', () => {
+  assert.equal(translateKnown('en', 'Reserved'), 'Reserved')
+  assert.notEqual(translateKnown('fil', 'Reserved'), translateKnown('fil', 'No confirmed booking'))
+  assert.notEqual(translateKnown('fil', 'Past'), translateKnown('fil', 'Unavailable'))
+})
+test('message quick replies are localized but unknown message text remains untouched', () => {
+  assert.equal(translateKnown('fil', 'Is this still available?'), 'Available pa ba ito?')
+  assert.equal(translateKnown('fil', 'My unique rental title'), 'My unique rental title')
+  assert.equal(translate('invalid', 'send'), 'Send')
+})
