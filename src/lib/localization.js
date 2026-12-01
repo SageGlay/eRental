@@ -302,7 +302,7 @@ const messages = Object.freeze({
     privacy: "Privacy notice",
     paymentNotice: "© 2026 eRental. Payments are simulated. No money changes hands on eRental.",
     navigationLanguage: "Display language",
-    languageScope: "Navigation, discovery, browsing and account forms are translated. Other screens and service messages may remain in English.",
+    languageScope: "Navigation, discovery, account forms, listing details, booking requests and the inbox have translation coverage. Some screens, fields and service messages remain in English.",
   }),
   fil: Object.freeze({
     discover: 'Tuklasin', browse: 'Mag-browse', categories: 'Mga kategorya',
@@ -603,7 +603,7 @@ const messages = Object.freeze({
     privacy: "Abiso sa privacy",
     paymentNotice: "© 2026 eRental. Simulasyon lamang ang mga bayad. Walang totoong perang inililipat sa eRental.",
     navigationLanguage: "Wika ng interface",
-    languageScope: "Isinalin ang nabigasyon, pagtuklas, paghahanap at mga form ng account. Maaaring nasa English pa ang ibang screen at mensahe ng serbisyo.",
+    languageScope: "May salin ang nabigasyon, pagtuklas, mga form ng account, detalye ng listing, mga request sa booking at inbox. Nasa English pa ang ilang screen, field at mensahe ng serbisyo.",
   }),
 })
 
