@@ -24,6 +24,7 @@ export default function Layout() {
       '/list': 'Create listing',
       '/bookings': 'Bookings',
       '/dashboard': 'Dashboard',
+      '/payments': 'Financial center',
       '/dashboard/analytics': 'Business analytics',
       '/admin/handovers': 'Handover verification',
       '/admin/settlements': 'Return and refund review',
