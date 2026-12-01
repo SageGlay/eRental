@@ -1,3 +1,5 @@
+import { useLocale } from '../context/LocaleContext.jsx'
+import { translateKnown } from '../lib/localization.js'
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabaseClient.js'
 import { SCREENING_FIELDS, PURPOSES } from '../lib/rentalScreening.js'
@@ -15,7 +17,7 @@ export function useRentalScreening(listingId, userId) {
       .then(({data,error}) => {
         if (!live) return
         const mask = data?.application_requirement_mask
-        if (error || !Number.isInteger(mask) || mask < 0 || mask > 7) throw new Error('Unavailable')
+        if (error || !Number.isInteger(mask) || mask < 0 || mask > 7) throw new Error(t('unavailable'))
         setState({ loading: false, mask, terms: data.terms ?? '', error: '' })
       }).catch(() => { if (live) setState({ loading: false, mask: null, terms: '', error: 'Rental application requirements could not be checked. Try again before submitting.' }) })
       .finally(() => clearTimeout(timer))
@@ -25,14 +27,15 @@ export function useRentalScreening(listingId, userId) {
 }
 
 export function ScreeningOwnerEditor({ listing, userId, screening }) {
+  const { locale, t } = useLocale()
   const [mask,setMask] = useState(screening.mask)
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
   const [saved,setSaved] = useState(false)
   const active = useRef(false)
   useEffect(() => {if(screening.mask != null)setMask(screening.mask)},[screening.mask])
-  if (screening.loading) return <p role="status">Loading application requirements…</p>
-  if (screening.error) return <div><p role="alert" className="form-error">{screening.error}</p><button type="button" className="btn btn-ghost" onClick={screening.refresh}>Try again</button></div>
+  if (screening.loading) return <p role="status">{t('loadingRequirements')}</p>
+  if (screening.error) return <div><p role="alert" className="form-error">{translateKnown(locale, screening.error)}</p><button type="button" className="btn btn-ghost" onClick={screening.refresh}>{t('tryAgain')}</button></div>
   async function save() {
     if (active.current || mask == null) return
     active.current = true;setBusy(true);setSaved(false);setError('')
@@ -47,38 +50,40 @@ export function ScreeningOwnerEditor({ listing, userId, screening }) {
     } catch { setError('Could not confirm the requirements were saved. Reload to check before retrying.'); }
     finally { clearTimeout(timer);active.current=false;setBusy(false);screening.refresh() }
   }
-  return <section className="availability-calendar" aria-label="Rental application requirements">
-    <h3>Rental application requirements</h3>
-    <p className="detail__meta">Choose only what is needed. Existing requests retain their original answers.</p>
+  return <section lang={locale} className="availability-calendar" aria-label={t('applicationRequirements')}>
+    <h3>{t('applicationRequirements')}</h3>
+    <p className="detail__meta">{t('chooseRequirements')}</p>
     <fieldset disabled={busy || mask == null}>
-      <legend className="sr-only">Required applicant information</legend>
-      {SCREENING_FIELDS.map(({bit,label}) => <div className="field" key={bit}><label><input type="checkbox" checked={Boolean(mask & bit)} onChange={e=>{setSaved(false);setMask(n=>e.target.checked?n|bit:n&~bit)}} /> {label}</label></div>)}
+      <legend className="sr-only">{t('requiredApplicantInfo')}</legend>
+      {SCREENING_FIELDS.map(({bit,label}) => <div className="field" key={bit}><label><input type="checkbox" checked={Boolean(mask & bit)} onChange={e=>{setSaved(false);setMask(n=>e.target.checked?n|bit:n&~bit)}} /> {translateKnown(locale, label)}</label></div>)}
     </fieldset>
-    {error && <p className="form-error" role="alert">{error}</p>}
-    {saved && <p className="form-success" role="status">Requirements saved.</p>}
-    <button type="button" className="btn btn-primary" disabled={busy || mask == null || mask===screening.mask} onClick={save}>{busy?'Saving…':'Save requirements'}</button>
+    {error && <p className="form-error" role="alert">{translateKnown(locale, error)}</p>}
+    {saved && <p className="form-success" role="status">{t('requirementsSaved')}</p>}
+    <button type="button" className="btn btn-primary" disabled={busy || mask == null || mask===screening.mask} onClick={save}>{busy?t('saving'):t('saveRequirements')}</button>
   </section>
 }
 
 export function ScreeningQuestions({ mask, draft, onChange, terms }) {
+  const { locale, t } = useLocale()
   if (!mask) return null
   const set=(key,value)=>onChange({...draft,[key]:value})
-  return <fieldset className="form-controls">
-    <legend>Required application information</legend>
-    {(mask & 1) !== 0 && <div className="field"><label htmlFor="application-purpose">Rental purpose</label><select id="application-purpose" required value={draft.purpose||''} onChange={e=>set('purpose',e.target.value)}><option value="">Select a purpose</option>{Object.entries(PURPOSES).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></div>}
-    {(mask & 2) !== 0 && <div className="field"><label htmlFor="application-people">Number of users or occupants</label><input id="application-people" type="number" min="1" max="9999" step="1" required value={draft.people_count||''} onChange={e=>set('people_count',e.target.value)}/></div>}
-    {(mask & 4) !== 0 && <div className="field"><p className="prewrap">{terms || 'No additional rules were supplied. Review the rental listing and dates before proceeding.'}</p><label><input type="checkbox" required checked={draft.rules_acknowledged===true} onChange={e=>set('rules_acknowledged',e.target.checked)}/> I acknowledge the rental rules shown above.</label></div>}
+  return <fieldset lang={locale} className="form-controls">
+    <legend>{t('requiredApplicationInfo')}</legend>
+    {(mask & 1) !== 0 && <div className="field"><label htmlFor="application-purpose">{t('rentalPurpose')}</label><select id="application-purpose" required value={draft.purpose||''} onChange={e=>set('purpose',e.target.value)}><option value="">{t('selectPurpose')}</option>{Object.entries(PURPOSES).map(([value,label])=><option value={value} key={value}>{translateKnown(locale, label)}</option>)}</select></div>}
+    {(mask & 2) !== 0 && <div className="field"><label htmlFor="application-people">{t('numberUsersOccupants')}</label><input id="application-people" type="number" min="1" max="9999" step="1" required value={draft.people_count||''} onChange={e=>set('people_count',e.target.value)}/></div>}
+    {(mask & 4) !== 0 && <div className="field"><p className="prewrap">{terms || t('noExtraRules')}</p><label><input type="checkbox" required checked={draft.rules_acknowledged===true} onChange={e=>set('rules_acknowledged',e.target.checked)}/> {t('acknowledgeRules')}</label></div>}
   </fieldset>
 }
 
 export function ScreeningSummary({ booking }) {
+  const { locale, t } = useLocale()
   const mask=booking.application_requirement_mask
   const answers=booking.application_answers || {}
   if (!mask) return null
-  return <section className="booking-card__note" aria-label="Submitted application answers">
-    <h4>Application answers</h4>
-    {(mask & 1) !== 0 && <p>Purpose: {PURPOSES[answers.purpose] || 'Unavailable'}</p>}
-    {(mask & 2) !== 0 && <p>Number of users: {answers.people_count}</p>}
-    {(mask & 4) !== 0 && <><p>Rental rules acknowledged: {answers.rules_acknowledged===true?'Yes':'Not recorded'}</p>{booking.application_terms && <p className="prewrap">{booking.application_terms}</p>}</>}
+  return <section lang={locale} className="booking-card__note" aria-label={t('submittedAnswers')}>
+    <h4>{t('applicationAnswers')}</h4>
+    {(mask & 1) !== 0 && <p>{t('purpose')}: {PURPOSES[answers.purpose] ? translateKnown(locale, PURPOSES[answers.purpose]) : t('unavailable')}</p>}
+    {(mask & 2) !== 0 && <p>{t('numberUsers')}: {answers.people_count}</p>}
+    {(mask & 4) !== 0 && <><p>{t('rulesAcknowledged')}: {answers.rules_acknowledged===true?t('yes'):t('notRecorded')}</p>{booking.application_terms && <p className="prewrap">{booking.application_terms}</p>}</>}
   </section>
 }
