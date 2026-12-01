@@ -6,6 +6,7 @@ import { notificationDisplay } from '../lib/notifications.js'
 import { formatTime } from '../lib/messages.js'
 import { supabase } from '../lib/supabaseClient.js'
 import PageHeading from '../components/PageHeading.jsx'
+import NotificationPreferences from '../components/NotificationPreferences.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadError from '../components/LoadError.jsx'
 import EmptyState from '../components/EmptyState.jsx'
@@ -159,6 +160,7 @@ function NotificationCenter({ userId }) {
       }>
         {unreadCount !== null ? `${unreadCount} unread` : countError ? 'Unread count unavailable.' : 'Checking unread count…'}
       </PageHeading>
+      <NotificationPreferences key={userId} userId={userId}/>
       <div className="inbox-layout">
         <aside className="inbox-mailboxes" aria-label="Notification filters">
           <div role="group" aria-label="Show notifications">
