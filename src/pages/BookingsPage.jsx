@@ -350,7 +350,7 @@ function BookingCard({ b, role, onChange, onResult }) {
             <PriceBreakdown estimate={estimate} simulated={canPay} />
           </div>
         </div>
-        {b.secure_payment_required && <p className="detail__meta">{tr("Online-only secure rental. Contract, funding and verified handover are managed in the rental record. Funded cancellation and completion are not enabled in this development increment.")}</p>}
+        {b.secure_payment_required && <p className="detail__meta">{tr("Online-only secure rental. Open the rental record to manage the contract, simulated funding, verified handover and eligible return or settlement actions.")}</p>}
         <ScreeningSummary booking={b} />
         <ApplicationHistory bookingId={b.id} status={b.status} />
         {isOwner && b.status === 'pending' && <ApplicantReputation key={b.id} bookingId={b.id} />}
