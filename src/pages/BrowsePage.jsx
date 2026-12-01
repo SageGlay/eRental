@@ -1,6 +1,6 @@
 import { useLocale } from '../context/LocaleContext.jsx'
 import { translateKnown } from '../lib/localization.js'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import ListingCard from '../components/ListingCard.jsx'
 import EmptyState from '../components/EmptyState.jsx'
@@ -57,7 +57,7 @@ function FilterForm({ initial, categories, onApply, onClear }) {
         <label htmlFor="q">{t('search')}</label>
         <div className="browse-query-control">
           <input id="q" ref={queryRef} type="search" placeholder={t('searchExample')} value={f.q} onChange={set('q')} {...compositionEvents} />
-          {f.q && <button type="button" className="browse-query-control__clear" aria-label={t('clearSearch')} onClick={() => { setF({ ...f, q: '' }); setError(null); onApply({ ...f, q: '' }); requestAnimationFrame(() => document.getElementById('q')?.focus()) }}><Icon name="x" size={16} /></button>}
+          {f.q && <button type="button" className="browse-query-control__clear" aria-label={t('clearSearch')} onClick={() => { setF({ ...f, q: '' }); setError(null); onApply({ ...f, q: '' }, 'query') }}><Icon name="x" size={16} /></button>}
         </div>
       </div>
       <button type="button" className="btn browse-filters__toggle" aria-expanded={expanded} aria-controls="browse-filter-options" onClick={() => setExpanded((value) => !value)}>
@@ -115,6 +115,38 @@ export default function BrowsePage() {
 
   const resultsHeading = useRef(null)
   const chipList = useRef(null)
+  const pendingFocus = useRef(null)
+  const paramsKey = params.toString()
+
+  // Router v7 may commit a search-parameter update after the next frame.
+  // Restore focus only after the matching URL and its controls are committed.
+  function restoreFilterFocus(intent) {
+    if (intent.kind === 'query') {
+      document.getElementById('q')?.focus()
+      return
+    }
+    const remaining = chipList.current?.querySelectorAll('button')
+    const target = remaining?.[intent.position] || remaining?.[intent.position - 1] || resultsHeading.current
+    target?.focus()
+  }
+
+  useLayoutEffect(() => {
+    const intent = pendingFocus.current
+    if (!intent) return
+    pendingFocus.current = null
+    if (intent.key === paramsKey) restoreFilterFocus(intent)
+  }, [paramsKey])
+
+  function updateFilters(next, intent) {
+    const key = new URLSearchParams(next).toString()
+    if (intent && key === paramsKey) {
+      pendingFocus.current = null
+      restoreFilterFocus(intent)
+      return
+    }
+    pendingFocus.current = intent ? { ...intent, key } : null
+    setParams(next)
+  }
 
   const get = (key) => params.get(key) ?? ''
   const slug = get('category')
@@ -137,23 +169,17 @@ export default function BrowsePage() {
   function removeFilter(key, position) {
     const next = new URLSearchParams(params)
     next.delete(key)
-    setParams(next)
-    requestAnimationFrame(() => {
-      const remaining = chipList.current?.querySelectorAll('button')
-      const target = remaining?.[position] || remaining?.[position - 1] || resultsHeading.current
-      target?.focus()
-    })
+    updateFilters(next, { kind: 'chip', position })
   }
 
-  function apply(f) {
+  function apply(f, focus) {
     const next = {}
     for (const [key, value] of Object.entries(f)) if (String(value).trim() !== '') next[key] = String(value).trim()
-    setParams(next)
+    updateFilters(next, focus === 'query' ? { kind: 'query' } : null)
   }
 
   function clearFilters() {
-    setParams({})
-    requestAnimationFrame(() => document.getElementById('q')?.focus())
+    updateFilters({}, { kind: 'query' })
   }
 
   const searching = loading || (waitingForCategory && catsLoading)
@@ -163,7 +189,7 @@ export default function BrowsePage() {
       <PageHeading title={t('browseRentals')} actions={<span className="browse-place"><Icon name="mapPin" size={17} />{t('city')}</span>} />
       <div className="browse-layout">
         <aside className="browse-sidebar" aria-label={t('rentalFilters')}>
-          <FilterForm key={params.toString()} initial={initial} categories={categories} onApply={apply} onClear={clearFilters} />
+          <FilterForm key={paramsKey} initial={initial} categories={categories} onApply={apply} onClear={clearFilters} />
         </aside>
         <div className="browse-results">
           <header className="browse-results__heading">
