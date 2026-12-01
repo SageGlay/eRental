@@ -3,7 +3,7 @@ import {secureContractSummary,fundingRows} from './secureContract.js'
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function receiptRecords(agreement,rows,settlement){
  const s=secureContractSummary(agreement,rows)
- terminalTotals(rows,settlement?.outcome||null)
+ terminalTotals(rows,settlement?.outcome||null,settlement?.negotiated===true)
  if(!s.mutual||!uuid.test(agreement.booking_id))return []
  const records=[]
  for(const o of rows){
