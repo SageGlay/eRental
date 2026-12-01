@@ -27,6 +27,7 @@ CREATE TABLE erental_events.notification_delivery_previews (
  notification_id uuid NOT NULL REFERENCES public.notifications(id) ON DELETE CASCADE,
  channel text NOT NULL CHECK(channel='email'),
  preference_revision integer NOT NULL CHECK(preference_revision>=0),
+ previewed_at timestamptz,
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY(notification_id,channel)
 );
@@ -98,15 +99,19 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE result jsonb;
 BEGIN
  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'Invalid batch limit.'; END IF;
- SELECT coalesce(jsonb_agg(to_jsonb(z) ORDER BY z.created_at,z.notification_id),'[]') INTO result FROM (
+ WITH selected AS (
  SELECT p.notification_id,n.event_type,n.recipient_role,p.created_at
  FROM erental_events.notification_delivery_previews p
  JOIN public.notifications n ON n.id=p.notification_id
  JOIN public.notification_preferences pref ON pref.user_id=n.recipient_id AND pref.revision=p.preference_revision
  JOIN auth.users u ON u.id=n.recipient_id AND u.email_confirmed_at IS NOT NULL AND u.email IS NOT NULL
- WHERE (pref.email_mask & erental_events.external_alert_bit(n.event_type,n.recipient_role))<>0
- ORDER BY p.created_at,p.notification_id LIMIT p_limit
- ) z;
+ WHERE p.previewed_at IS NULL AND (pref.email_mask & erental_events.external_alert_bit(n.event_type,n.recipient_role))<>0
+ ORDER BY p.created_at,p.notification_id LIMIT p_limit FOR UPDATE OF p SKIP LOCKED FOR SHARE OF pref
+ ), marked AS (
+ UPDATE erental_events.notification_delivery_previews p SET previewed_at=clock_timestamp() FROM selected s WHERE p.notification_id=s.notification_id AND p.channel='email' AND p.previewed_at IS NULL
+ RETURNING p.notification_id,p.previewed_at,s.event_type,s.recipient_role
+ )
+ SELECT coalesce(jsonb_agg(jsonb_build_object('notification_id',m.notification_id,'event_type',m.event_type,'recipient_role',m.recipient_role,'previewed_at',m.previewed_at,'subject','eRental account update (test preview)','body','A rental account update is available. Sign in to eRental to review your notifications. No email has been sent.','mode','preview_only') ORDER BY m.notification_id),'[]') INTO result FROM marked m;
  RETURN result;
 END $$;
 REVOKE ALL ON FUNCTION public.secure_email_preview_batch(integer) FROM PUBLIC,anon,authenticated,service_role;
