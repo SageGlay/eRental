@@ -95,4 +95,28 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.enqueue_secure_payment_reminders() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.enqueue_secure_payment_reminders() TO service_role;
+-- Emit only on trusted ledger facts; retries are deduplicated by source ID.
+CREATE FUNCTION erental_events.secure_funding_notice() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE b public.bookings;
+BEGIN
+ SELECT z.* INTO b FROM public.bookings z JOIN public.secure_payment_obligations o ON o.booking_id=z.id WHERE o.id=NEW.obligation_id;
+ IF FOUND THEN
+  PERFORM erental_events.emit(b.owner_id,'owner','secure_funding_confirmed',b.id,NEW.obligation_id);
+  PERFORM erental_events.emit(b.renter_id,'renter','secure_funding_confirmed',b.id,NEW.obligation_id);
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER secure_funding_notification AFTER INSERT ON public.secure_funding_events FOR EACH ROW EXECUTE FUNCTION erental_events.secure_funding_notice();
+CREATE FUNCTION erental_events.secure_checkout_failure_notice() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE b public.bookings;
+BEGIN
+ IF NEW.status='failed' AND OLD.status IS DISTINCT FROM NEW.status THEN
+  SELECT z.* INTO b FROM public.bookings z JOIN public.secure_payment_obligations o ON o.booking_id=z.id WHERE o.id=NEW.obligation_id;
+  IF FOUND THEN PERFORM erental_events.emit(b.renter_id,'renter','secure_checkout_failed',b.id,NEW.id); END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER secure_checkout_failure_notification AFTER UPDATE OF status ON public.secure_checkout_attempts FOR EACH ROW EXECUTE FUNCTION erental_events.secure_checkout_failure_notice();
+REVOKE ALL ON FUNCTION erental_events.secure_funding_notice(),erental_events.secure_checkout_failure_notice() FROM PUBLIC,anon,authenticated,service_role;
+
 COMMIT;
