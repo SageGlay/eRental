@@ -82,7 +82,7 @@ export default function RequestForm({ listing }) {
     <form lang={locale} className="request-form" onSubmit={handleSubmit} noValidate aria-busy={busy || availability.loading}>
       <h2>{screening.mask ? t('applyRent') : t('requestRent')}</h2>
       {screening.loading && <p role="status">{t('checkingRequirements')}</p>}
-      {screening.error && <div><p className="form-error" role="alert"><span lang="en">{screening.error}</span></p><button type="button" className="btn btn-ghost" onClick={screening.refresh}>{t('tryAgain')}</button></div>}
+      {screening.error && <div><p className="form-error" role="alert">{translateKnown(locale, screening.error)}</p><button type="button" className="btn btn-ghost" onClick={screening.refresh}>{t('tryAgain')}</button></div>}
       {availability.loading && <p role="status">{t('checkingBookedDates')}</p>}
       {availability.error && (
         <div>
