@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, LOCALES, normalizeLocale, readLocale, saveLocale, translate, translateKnown, messageKeys } from '../../src/lib/localization.js'
+import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, LOCALES, normalizeLocale, readLocale, saveLocale, translate, translateKnown, financeDisplayLabel, messageKeys } from '../../src/lib/localization.js'
 
 test('only supported locale identifiers are accepted', () => {
   for (const locale of LOCALES) assert.equal(normalizeLocale(locale), locale)
@@ -64,4 +64,18 @@ test('message quick replies are localized but unknown message text remains untou
   assert.equal(translateKnown('fil', 'Is this still available?'), 'Available pa ba ito?')
   assert.equal(translateKnown('fil', 'My unique rental title'), 'My unique rental title')
   assert.equal(translate('invalid', 'send'), 'Send')
+})
+
+test('financial display labels preserve distinctions and never mutate canonical states', () => {
+  const states = ['settled','released','held','closed_unfunded','pending_checkout','overdue','failed_checkout','due_today','upcoming','recorded']
+  assert.equal(new Set(states.map(s => financeDisplayLabel('fil', s))).size, states.length)
+  assert.equal(financeDisplayLabel('fil','held'),'Naka-hold')
+  assert.equal(financeDisplayLabel('en','held'),'Held')
+  assert.equal(financeDisplayLabel('fil','unknown_state'),'unknown state')
+  assert.equal(financeDisplayLabel('fil',null),'')
+})
+test('known message index preserves fallback and duplicate first-match semantics', () => {
+  assert.equal(translateKnown('fil','Unknown external message'), 'Unknown external message')
+  assert.equal(translateKnown('fil','Messages'), translate('fil','messages'))
+  assert.equal(translateKnown('en','No real money is charged.'), 'No real money is charged.')
 })
