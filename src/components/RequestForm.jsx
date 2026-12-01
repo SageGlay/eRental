@@ -1,3 +1,5 @@
+import { useLocale } from '../context/LocaleContext.jsx'
+import { translateKnown } from '../lib/localization.js'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
@@ -9,6 +11,7 @@ import { useRentalScreening, ScreeningOwnerEditor, ScreeningQuestions } from './
 import { buildApplicationAnswers } from '../lib/rentalScreening.js'
 
 export default function RequestForm({ listing }) {
+  const { locale, t } = useLocale()
   const { user } = useAuth()
   const availability = useListingAvailability(listing.id, Boolean(!listing.removed_by_admin && (listing.status === 'available' || (user?.id === listing.owner_id && listing.status === 'unavailable'))))
   const [form, setForm] = useState({ start: '', end: '', message: '' })
@@ -21,26 +24,26 @@ export default function RequestForm({ listing }) {
   useEffect(() => { setAnswers({}) }, [screening.mask, screening.terms])
 
   if (!user) return <>
-    <p className="notice"><Link to="/login">Log in</Link> to request this rental.</p>
+    <p className="notice"><Link to="/login">{t('login')}</Link>{' '}{t('loginRequest')}</p>
     {listing.status === 'available' && !listing.removed_by_admin && (
-      availability.loading ? <p role="status">Checking booked dates…</p> :
-      availability.error ? <div><p className="form-error" role="alert">Availability could not be checked.</p><button type="button" className="btn btn-ghost" onClick={availability.refresh}>Try again</button></div> :
+      availability.loading ? <p role="status">{t('checkingBookedDates')}</p> :
+      availability.error ? <div><p className="form-error" role="alert">{t('availabilityFailed')}</p><button type="button" className="btn btn-ghost" onClick={availability.refresh}>{t('tryAgain')}</button></div> :
       <AvailabilityCalendar ranges={availability.ranges} listingAvailable refresh={availability.refresh} />
     )}
   </>
   if (user.id === listing.owner_id) return (
     <>
-      <p className="notice">This is your listing. Requests will appear under Bookings.</p>
+      <p className="notice">{t('ownListingNotice')}</p>
       {!listing.removed_by_admin && ['available', 'unavailable'].includes(listing.status) && <ScreeningOwnerEditor listing={listing} userId={user.id} screening={screening} />}
       {!listing.removed_by_admin && ['available', 'unavailable'].includes(listing.status) && (
-        availability.loading ? <p role="status">Checking booked dates…</p> :
-          availability.error ? <div><p className="form-error" role="alert">{availability.error}</p><button type="button" className="btn btn-ghost" onClick={availability.refresh}>Try again</button></div> :
+        availability.loading ? <p role="status">{t('checkingBookedDates')}</p> :
+          availability.error ? <div><p className="form-error" role="alert"><span lang="en">{availability.error}</span></p><button type="button" className="btn btn-ghost" onClick={availability.refresh}>{t('tryAgain')}</button></div> :
             <AvailabilityCalendar ranges={availability.ranges} listingAvailable={listing.status === 'available'} refresh={availability.refresh} />
       )}
     </>
   )
-  if (listing.status !== 'available') return <p className="notice">This listing is currently unavailable, so it can’t be requested.</p>
-  if (sent) return <p className="form-success" role="status">Request sent! The owner will review it. Track it under <Link to="/bookings">Bookings</Link>.</p>
+  if (listing.status !== 'available') return <p className="notice">{t('unavailableRequest')}</p>
+  if (sent) return <p className="form-success" role="status">{t('requestSent')}{' '}<Link to="/bookings">{t('bookings')}</Link>.</p>
 
   const set = (field) => (e) => setForm({ ...form, [field]: e.target.value })
 
@@ -76,45 +79,45 @@ export default function RequestForm({ listing }) {
   }
 
   return (
-    <form className="request-form" onSubmit={handleSubmit} noValidate aria-busy={busy || availability.loading}>
-      <h2>{screening.mask ? 'Apply to rent' : 'Request to rent'}</h2>
-      {screening.loading && <p role="status">Checking application requirements…</p>}
-      {screening.error && <div><p className="form-error" role="alert">{screening.error}</p><button type="button" className="btn btn-ghost" onClick={screening.refresh}>Try again</button></div>}
-      {availability.loading && <p role="status">Checking booked dates…</p>}
+    <form lang={locale} className="request-form" onSubmit={handleSubmit} noValidate aria-busy={busy || availability.loading}>
+      <h2>{screening.mask ? t('applyRent') : t('requestRent')}</h2>
+      {screening.loading && <p role="status">{t('checkingRequirements')}</p>}
+      {screening.error && <div><p className="form-error" role="alert"><span lang="en">{screening.error}</span></p><button type="button" className="btn btn-ghost" onClick={screening.refresh}>{t('tryAgain')}</button></div>}
+      {availability.loading && <p role="status">{t('checkingBookedDates')}</p>}
       {availability.error && (
         <div>
-          <p className="form-error" role="alert">{availability.error}</p>
-          <button type="button" className="btn btn-ghost" onClick={availability.refresh}>Try again</button>
+          <p className="form-error" role="alert"><span lang="en">{availability.error}</span></p>
+          <button type="button" className="btn btn-ghost" onClick={availability.refresh}>{t('tryAgain')}</button>
         </div>
       )}
       {!availability.loading && !availability.error && <AvailabilityCalendar ranges={availability.ranges} listingAvailable refresh={availability.refresh} busy={busy} />}
       {availability.ranges.length > 0 && (
         <>
-          <p className="detail__meta">Already booked:</p>
+          <p className="detail__meta">{t('alreadyBooked')}</p>
           <ul className="booked-list">{availability.ranges.map((b) => <li key={b.start_date + b.end_date}>{formatRange(b.start_date, b.end_date)}</li>)}</ul>
         </>
       )}
       <fieldset className="form-controls" disabled={busy}>
-        <legend className="sr-only">Rental dates and message</legend>
+        <legend className="sr-only">{t('rentalDatesMessage')}</legend>
         <div className="field-row field-row--even">
           <div className="field">
-            <label htmlFor="start">From</label>
+            <label htmlFor="start">{t('dateFrom')}</label>
             <input id="start" type="date" min={today()} value={form.start} onChange={set('start')} />
           </div>
           <div className="field">
-            <label htmlFor="end">Until (inclusive)</label>
+            <label htmlFor="end">{t('dateUntil')}</label>
             <input id="end" type="date" min={form.start || today()} value={form.end} onChange={set('end')} />
           </div>
         </div>
         <ScreeningQuestions mask={screening.mask} draft={answers} onChange={setAnswers} terms={screening.terms} />
         <div className="field">
-          <label htmlFor="message">Message to the owner (optional)</label>
+          <label htmlFor="message">{t('ownerMessageOptional')}</label>
           <textarea className="resize-none" id="message" maxLength={1000} value={form.message} onChange={set('message')} />
         </div>
       </fieldset>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <button type="submit" className="btn btn-primary btn-block" disabled={busy || availability.loading || Boolean(availability.error) || screening.loading || Boolean(screening.error) || screening.mask == null}>{busy ? 'Sending…' : screening.mask ? 'Submit application' : 'Send request'}</button>
-      <p className="detail__meta">Sending a request doesn’t reserve the item until the owner accepts. Rentals are booked by whole days. No payment is taken. The owner may review a limited summary of prior completed-rental evaluations when enough independent evaluations exist.</p>
+      {error && <p className="form-error" role="alert">{translateKnown(locale, error)}</p>}
+      <button type="submit" className="btn btn-primary btn-block" disabled={busy || availability.loading || Boolean(availability.error) || screening.loading || Boolean(screening.error) || screening.mask == null}>{busy ? t('sending') : screening.mask ? t('submitApplication') : t('sendRequest')}</button>
+      <p className="detail__meta">{t('requestNotice')}</p>
     </form>
   )
 }
