@@ -12,27 +12,54 @@ $names = @(
  'secure_dispute_recovery','secure_transaction_audit','secure_dashboards_analytics',
  'platform_admin_controls','platform_admin_workspace','secure_financial_center','secure_email_preferences'
 )
-$before = @(Get-ChildItem 'supabase/migrations' -Filter '*.sql')
-if ($before.Count -ne 14) { throw 'Expected exactly 14 predecessor migrations; do not rerun over partially generated files.' }
-$previous = '20261127095520'
+$baseVersions = @('20261102083451','20261103045746','20261103103035','20261103203100','20261103204421','20261105115354','20261105121542','20261112171452','20261119184647','20261125190326','20261127090000','20261127090001','20261127095438','20261127095520')
+$previous = $baseVersions[-1]
+$allFiles = @(Get-ChildItem 'supabase/migrations' -File -Filter '*.sql' | Sort-Object Name)
+foreach ($entry in $allFiles) {
+    if ($entry.Name -notmatch '^\d{14}_.+\.sql$') { throw "Unexpected migration filename: $($entry.Name)" }
+}
+$baseFiles = @($allFiles | Where-Object { $baseVersions -contains $_.Name.Substring(0,14) })
+$baseFound = @($baseFiles | ForEach-Object { $_.Name.Substring(0,14) })
+if (($baseFound -join ',') -ne ($baseVersions -join ',')) { throw 'Expected all 14 original predecessor versions.' }
+$newFiles = @($allFiles | Where-Object { $baseVersions -notcontains $_.Name.Substring(0,14) })
+if ($newFiles.Count -gt $names.Count) { throw 'Unexpected extra migrations.' }
 foreach ($name in $names) {
     $source = "supabase/proposals/$name.sql"
     if (-not (Test-Path $source)) { throw "Missing proposal: $source" }
-    $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $source))
+    $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $source).Path)
     if ([System.Text.Encoding]::UTF8.GetString($bytes).Contains([string][char]13)) { throw "Non-LF source: $source" }
+}
+# Validate the entire existing prefix before modifying anything.
+for ($i=0; $i -lt $newFiles.Count; $i++) {
+    $entry = $newFiles[$i]
+    $name = $names[$i]
+    $version = $entry.Name.Substring(0,14)
+    if ($version -le $previous -or $entry.Name.Substring(15) -ne "$name.sql") { throw "Unexpected migration sequence: $($entry.Name)" }
+    if ($entry.Length -eq 0) {
+        if ($i -ne $newFiles.Count-1) { throw "Empty file inside completed sequence: $($entry.Name)" }
+    } elseif ((Get-FileHash "supabase/proposals/$name.sql").Hash -ne (Get-FileHash $entry.FullName).Hash) {
+        throw "Existing migration content differs; refusing to overwrite: $($entry.Name)"
+    }
+    $previous = $version
 }
 npx.cmd --yes supabase@2.122.1 migration new --help
 if ($LASTEXITCODE -ne 0) { throw 'CLI migration command unavailable.' }
+$previous = $baseVersions[-1]
 foreach ($name in $names) {
-    Start-Sleep -Milliseconds 1100
-    npx.cmd --yes supabase@2.122.1 migration new $name
-    if ($LASTEXITCODE -ne 0) { throw "CLI migration creation failed: $name" }
-    $matches = @(Get-ChildItem 'supabase/migrations' -Filter "*_$name.sql")
-    if ($matches.Count -ne 1 -or $matches[0].Name -notmatch '^\d{14}_') { throw "Unexpected generated filename: $name" }
-    $target = $matches[0]
+    $migrationFiles = @(Get-ChildItem 'supabase/migrations' -File -Filter "*_$name.sql")
+    if ($migrationFiles.Count -eq 0) {
+        Start-Sleep -Milliseconds 1100
+        npx.cmd --yes supabase@2.122.1 migration new $name
+        if ($LASTEXITCODE -ne 0) { throw "CLI migration creation failed: $name" }
+        $migrationFiles = @(Get-ChildItem 'supabase/migrations' -File -Filter "*_$name.sql")
+    }
+    if ($migrationFiles.Count -ne 1 -or $migrationFiles[0].Name -notmatch '^\d{14}_') { throw "Unexpected generated filename: $name" }
+    $target = $migrationFiles[0]
     $version = $target.Name.Substring(0,14)
-    if ($version -le $previous -or $target.Length -ne 0) { throw "Migration order or empty-file check failed: $name" }
-    Copy-Item "supabase/proposals/$name.sql" $target.FullName
+    if ($version -le $previous) { throw "Migration order check failed: $name" }
+    if ($target.Length -eq 0) {
+        Copy-Item "supabase/proposals/$name.sql" $target.FullName
+    }
     if ((Get-FileHash "supabase/proposals/$name.sql").Hash -ne (Get-FileHash $target.FullName).Hash) { throw "Byte check failed: $name" }
     Write-Host ("VERIFIED " + $target.Name + " " + (Get-FileHash $target.FullName).Hash)
     $previous = $version
