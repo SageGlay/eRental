@@ -1,3 +1,5 @@
+import { useLocale } from '../context/LocaleContext.jsx'
+import { translateKnown } from '../lib/localization.js'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
@@ -46,6 +48,7 @@ export default function ConversationPage() {
 }
 
 function Conversation({ id, user }) {
+  const { locale, t } = useLocale()
   const [conv, setConv] = useState(undefined) // undefined = loading, null = not found
   const [conversationError, setConversationError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -216,12 +219,12 @@ function Conversation({ id, user }) {
 
   if (conversationError) {
     return (
-      <section className="container page conversation-page">
+      <section lang={locale} className="container page conversation-page">
         <LoadError onRetry={() => setRevision((v) => v + 1)}>
-          {conversationError}
+          {translateKnown(locale, conversationError)}
         </LoadError>
         <Link className="btn btn-ghost" to="/messages">
-          Back to messages
+          {t('backMessages')}
         </Link>
       </section>
     )
@@ -229,25 +232,25 @@ function Conversation({ id, user }) {
 
   if (conv === undefined)
     return (
-      <section className="container page conversation-page">
+      <section lang={locale} className="container page conversation-page">
         <p role="status" aria-busy="true">
-          Loading conversation…
+          {t('loadingConversation')}
         </p>
       </section>
     )
   if (conv === null) {
     return (
-      <section className="container page conversation-page">
+      <section lang={locale} className="container page conversation-page">
         <EmptyState
           icon={<Icon name="message" size={32} />}
-          title="Conversation not found"
+          title={t('conversationNotFound')}
           action={
             <Link className="btn btn-primary" to="/messages">
-              Back to messages
+              {t('backMessages')}
             </Link>
           }
         >
-          It may not exist, or it belongs to someone else.
+          {t('conversationMissing')}
         </EmptyState>
       </section>
     )
@@ -258,7 +261,7 @@ function Conversation({ id, user }) {
     isRenter
       ? conv.owner?.display_name
       : conv.renter?.display_name
-  const name = other?.trim() || 'Marketplace member'
+  const name = other?.trim() || t('marketplaceMember')
   const initials = name
     .split(/\s+/)
     .slice(0, 2)
@@ -266,12 +269,12 @@ function Conversation({ id, user }) {
     .join('')
     .toUpperCase()
   return (
-    <section className="container page conversation-page">
+    <section lang={locale} className="container page conversation-page">
       <div className="conversation-workspace">
-        <nav className="conversation-back" aria-label="Breadcrumb">
+        <nav className="conversation-back" aria-label={t('breadcrumb')}>
           <Link to="/messages">
             <Icon name="arrowLeft" size={18} />
-            Messages
+            {t('messages')}
           </Link>
         </nav>
         <div className="conversation-thread">
@@ -283,7 +286,7 @@ function Conversation({ id, user }) {
               <h1 ref={headingRef} tabIndex={-1}>
                 {name}
               </h1>
-              <p>{isRenter ? 'Listing owner' : 'Renter'}</p>
+              <p>{isRenter ? t('listingOwner') : t('renter')}</p>
             </div>
             <div className="conversation-actions">
               <button
@@ -296,45 +299,45 @@ function Conversation({ id, user }) {
               >
                 <Icon name="refresh" size={18} />
                 <span>
-                  {refreshing ? 'Refreshing messages…' : 'Refresh messages'}
+                  {refreshing ? t('refreshingMessages') : t('refreshMessages')}
                 </span>
               </button>
               <details className="conversation-action-menu">
-                <summary className="btn" aria-label="Conversation actions"><Icon name="sliders" size={19} /></summary>
+                <summary className="btn" aria-label={t('conversationActions')}><Icon name="sliders" size={19} /></summary>
                 <div className="conversation-action-menu__panel">
                   {readyToSend && conv.listings?.id && conv.owner_id && (
                     <RequestViewingButton listingId={conv.listings.id} ownerId={conv.owner_id} />
                   )}
                   {contact?.counterpart_id && (
                     <button type="button" className="btn btn-ghost" onClick={() => { setSafetyFeedback(''); setDialog('block') }}>
-                      {contact.blocked_by_me ? 'Unblock account' : 'Block account'}
+                      {contact.blocked_by_me ? t('unblockAccount') : t('blockAccount')}
                     </button>
                   )}
                   <button type="button" className="btn btn-ghost" onClick={() => { setSafetyFeedback(''); setDialog('report') }}>
-                    Report conversation
+                    {t('reportConversation')}
                   </button>
                 </div>
               </details>
             </div>
           </header>
-          <aside className="conversation-context" aria-label="Rental context">
+          <aside className="conversation-context" aria-label={t('rentalContext')}>
             <Icon name="box" size={20} />
             <div>
-              <span>Rental listing</span>
-              <strong>{conv.listings?.title || 'Listing unavailable'}</strong>
+              <span>{t('rentalListing')}</span>
+              <strong>{conv.listings?.title || t('listingUnavailable')}</strong>
             </div>
             {conv.listings?.id && (
               <Link to={`/listings/${conv.listings.id}`}>
-                View listing <Icon name="arrowRight" size={16} />
+                {t('viewListing')} <Icon name="arrowRight" size={16} />
               </Link>
             )}
           </aside>
           {messageError && (
             <LoadError onRetry={refreshMessages} retrying={refreshing}>
-              {messageError}
+              {translateKnown(locale, messageError)}
             </LoadError>
           )}
-          {safetyFeedback && <p className="form-success conversation-notice" role="status">{safetyFeedback}</p>}
+          {safetyFeedback && <p className="form-success conversation-notice" role="status">{translateKnown(locale, safetyFeedback)}</p>}
           <ul
             ref={listRef}
             className="conversation-messages"
@@ -348,22 +351,21 @@ function Conversation({ id, user }) {
               }
               followLatest.current = nearLatest
             }}
-            aria-label="Conversation messages"
+            aria-label={t('conversationMessages')}
             aria-live="polite"
             aria-relevant="additions text"
           >
             {messages === null && !messageError && (
               <li role="status" className="conversation-empty">
-                Loading messages…
+                {t('loadingMessages')}
               </li>
             )}
             {messages?.length === 0 && !messageError && (
               <li className="conversation-empty">
                 <Icon name="message" size={36} />
-                <h2>Start with a hello</h2>
+                <h2>{t('startHello')}</h2>
                 <p>
-                  Ask about the rental, discuss your dates, or arrange the
-                  handover.
+                  {t('conversationHint')}
                 </p>
               </li>
             )}
@@ -382,11 +384,11 @@ function Conversation({ id, user }) {
                       <time dateTime={m.created_at}>{day}</time>
                     </li>
                   )}
-                  {m.id === unreadStart && <li className="conversation-date">Unread messages</li>}
+                  {m.id === unreadStart && <li className="conversation-date">{t('unreadMessages')}</li>}
                   <li
                     className={`conversation-bubble${mine ? ' bubble--mine' : ''}`}
                   >
-                    <span className="sr-only">{mine ? 'You' : name}:</span>
+                    <span className="sr-only">{mine ? t('you') : name}:</span>
                     <p>{m.body}</p>
                     <div className="conversation-bubble__meta">
                       <time dateTime={m.created_at}>
@@ -397,10 +399,10 @@ function Conversation({ id, user }) {
                           {m.read_at ? (
                             <>
                               <Icon name="check" size={12} />
-                              Read
+                              {t('read')}
                             </>
                           ) : (
-                            'Sent'
+                            t('sent')
                           )}
                         </span>
                       )}
@@ -417,7 +419,7 @@ function Conversation({ id, user }) {
               listRef.current.focus()
               setUnseen(false)
               void loadMessages()
-            }}>Go to new messages</button>
+            }}>{t('goNewMessages')}</button>
           )}
           <form
             className="conversation-composer"
@@ -426,13 +428,13 @@ function Conversation({ id, user }) {
             aria-busy={busy}
           >
             <div className="conversation-compose-heading">
-              <label htmlFor="body">Your message</label>
+              <label htmlFor="body">{t('yourMessage')}</label>
               {readyToSend && (
                 <details className="conversation-quick-responses">
-                  <summary className="btn btn-ghost">Quick responses</summary>
+                  <summary className="btn btn-ghost">{t('quickResponses')}</summary>
                   <ul>
-                    {quickResponses[isRenter ? 'renter' : 'owner'].map((response) => (
-                      <li key={response}>
+                    {quickResponses[isRenter ? 'renter' : 'owner'].map((originalResponse) => { const response = translateKnown(locale, originalResponse); return (
+                      <li key={originalResponse}>
                         <button type="button" className="btn btn-ghost" disabled={busy || needsRefresh || !readyToSend}
                           onClick={(event) => {
                             setBody((draft) => draft.trim() ? (draft.trimEnd() + ' ' + response).slice(0, 2000) : response)
@@ -442,15 +444,15 @@ function Conversation({ id, user }) {
                           }}
                         >{response}</button>
                       </li>
-                    ))}
+                    )})}
                   </ul>
                 </details>
               )}
             </div>
             {contactError ? (
-              <p className="field__hint">Couldn’t check messaging availability. Refresh messages to try again.</p>
+              <p className="field__hint">{t('contactCheckFailed')}</p>
             ) : contact?.contact_allowed === false && (
-              <p className="field__hint">Messaging is restricted for this conversation. Your history and existing rental activity are still available.</p>
+              <p className="field__hint">{t('contactRestricted')}</p>
             )}
             <textarea
               ref={composerRef}
@@ -458,7 +460,7 @@ function Conversation({ id, user }) {
               className="resize-none"
               rows={2}
               maxLength={2000}
-              placeholder="Write a message…"
+              placeholder={t('writeMessage')}
               value={body}
               disabled={busy || needsRefresh || !readyToSend}
               aria-describedby={`message-help${error ? ' message-error' : ''}`}
@@ -470,7 +472,7 @@ function Conversation({ id, user }) {
             {error && (
               <div className="conversation-error">
                 <p id="message-error" className="form-error" role="alert">
-                  {error}
+                  {translateKnown(locale, error)}
                 </p>
               </div>
             )}
@@ -478,10 +480,10 @@ function Conversation({ id, user }) {
               <span id="message-help" className="field__hint">
                 {body
                   ? `${body.length.toLocaleString('en-PH')} / 2,000`
-                  : 'Up to 2,000 characters'}
+                  : t('upTo2000')}
               </span>
               <span className="conversation-feedback" role="status">
-                {feedback}
+                {translateKnown(locale, feedback)}
               </span>
               <button
                 type="submit"
@@ -489,14 +491,14 @@ function Conversation({ id, user }) {
                 disabled={busy || needsRefresh || !readyToSend || !messages || !body.trim()}
               >
                 <Icon name="arrowRight" size={18} />
-                {busy ? 'Sending…' : 'Send'}
+                {busy ? t('sending') : t('send')}
               </button>
             </div>
           </form>
         </div>
         <p className="conversation-sync" aria-live="polite">
           <Icon name="clock" size={16} />
-          {messageError && connection !== 'offline' ? 'Synchronization paused · Try refreshing messages' : syncLabels[connection]}
+          {messageError && connection !== 'offline' ? t('syncPaused') : translateKnown(locale, syncLabels[connection])}
         </p>
         <ConversationReportHistory reports={reports} />
         {dialog === 'block' && contact?.counterpart_id && (

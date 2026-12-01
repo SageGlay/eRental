@@ -14,8 +14,17 @@ const ListingDetail = lazy(() => import('./pages/ListingDetail.jsx'))
 const ConversationPage = lazy(() => import('./pages/ConversationPage.jsx'))
 const MessagesPage = lazy(() => import('./pages/MessagesPage.jsx'))
 const AdminPage = lazy(() => import('./pages/AdminPage.jsx'))
+const AdminWorkspacePage = lazy(() => import('./pages/AdminWorkspacePage.jsx'))
+const MyUserReportsPage = lazy(() => import('./pages/MyUserReportsPage.jsx'))
+const AdminHandoverPage = lazy(() => import('./pages/AdminHandoverPage.jsx'))
+const AdminSettlementPage = lazy(() => import('./pages/AdminSettlementPage.jsx'))
+const AdminSecureDisputesPage = lazy(() => import('./pages/AdminSecureDisputesPage.jsx'))
 import RequireAdmin from './components/RequireAdmin.jsx'
 const BookingsPage = lazy(() => import('./pages/BookingsPage.jsx'))
+const UserDashboardPage = lazy(() => import('./pages/UserDashboardPage.jsx'))
+const SecureFinancePage = lazy(() => import('./pages/SecureFinancePage.jsx'))
+const OwnerAnalyticsPage = lazy(() => import('./pages/OwnerAnalyticsPage.jsx'))
+const RentalRecordPage = lazy(() => import('./pages/RentalRecordPage.jsx'))
 const EditListing = lazy(() => import('./pages/EditListing.jsx'))
 const MyListings = lazy(() => import('./pages/MyListings.jsx'))
 import NotFound from './pages/NotFound.jsx'
@@ -64,11 +73,20 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Home />} />
+        <Route path="admin/workspace" element={<RequireAdmin><AdminWorkspacePage /></RequireAdmin>} />
+        <Route path="my-user-reports" element={<RequireAuth><MyUserReportsPage /></RequireAuth>} />
+        <Route path="payments" element={<RequireAuth><SecureFinancePage /></RequireAuth>} />
+        <Route path="dashboard" element={<RequireAuth><UserDashboardPage /></RequireAuth>} />
+        <Route path="dashboard/analytics" element={<RequireAuth><OwnerAnalyticsPage /></RequireAuth>} />
+        <Route path="rentals/:id" element={<RequireAuth><RentalRecordPage /></RequireAuth>} />
         <Route path="saved" element={<RequireAuth><SavedListingsPage /></RequireAuth>} />
         <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
         <Route path="viewings" element={<RequireAuth><ViewingsPage /></RequireAuth>} />
         <Route path="owners/:id" element={<OwnerProfilePage />} />
         <Route path="review-disputes" element={<RequireAuth><ReviewDisputesPage /></RequireAuth>} />
+        <Route path="admin/transactions/disputes" element={<RequireAdmin><AdminSecureDisputesPage /></RequireAdmin>} />
+        <Route path="admin/settlements" element={<RequireAdmin><AdminSettlementPage /></RequireAdmin>} />
+        <Route path="admin/handovers" element={<RequireAdmin><AdminHandoverPage /></RequireAdmin>} />
         <Route path="admin/conversation-reports" element={<RequireAdmin><AdminConversationReportsPage /></RequireAdmin>} />
         <Route path="admin/review-disputes" element={<RequireAdmin><AdminReviewDisputesPage /></RequireAdmin>} />
         <Route path="terms" element={<LegalPage kind="terms" />} />

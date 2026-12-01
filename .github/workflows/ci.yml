@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
 
+# Cancel superseded runs from the same branch/event, not unrelated PRs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -21,10 +26,13 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm run test:unit
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run build
         if: ${{ !cancelled() }}
+      - run: npm run report:build
+        if: ${{ !cancelled() && hashFiles('dist/index.html') != '' }}
 
   verification-database:
     runs-on: ubuntu-latest

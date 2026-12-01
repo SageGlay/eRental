@@ -1,12 +1,13 @@
 // Consume password-reset callbacks before initializing the ordinary account session.
 import './passwordRecovery.js'
 import { createClient } from '@supabase/supabase-js'
+import { privateFetch } from './privateFetch.js'
 
 function initializeSupabase(config) {
   if (config.error) return config
 
   try {
-    return { client: createClient(config.url, config.key) }
+    return { client: createClient(config.url, config.key, { global: { fetch: privateFetch } }) }
   } catch {
     return {
       error:

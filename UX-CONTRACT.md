@@ -83,3 +83,7 @@ The handover-tag identity, responsive navigation and role-specific workspaces sh
 - Blocks restrict messages, new conversations and new viewing requests while either direction is active. Previously authorized records and existing rental obligations remain available.
 - Viewings have their own incoming and outgoing queues, Manila schedule and audit history. A pending proposal reserves any earlier confirmed schedule until a decision.
 - Owner profiles show public data and published review averages. The public review cards show an authorized owner's response. Private dispute details and conversation report evidence stay within their case workflows. Administrator queues use explicit decisions and required reasons. [State and privacy rules](COMMUNICATION_TRUST_STATE_MACHINES.md)
+
+## Milestone 5 shared navigation and responsive reports
+
+Layout owns keyboard focus on pathname changes; query-only filters retain focus. The skip link focuses main without router navigation. Fragment IDs are decoded and resolved literally; delayed sections are observed for at most ten seconds and stop on user input. Static sections receive temporary programmatic focus only. Desktop account menus remain scrollable on short viewports; mobile menu labels and shared report filters/actions wrap. Report tables retain their labeled horizontal scroll region. Native controls and dialogs remain canonical. Browser acceptance is pending; see [increment 2](UX_SECURITY_PERFORMANCE_INCREMENT_2.md).

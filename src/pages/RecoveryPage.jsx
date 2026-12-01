@@ -1,3 +1,5 @@
+import { useLocale } from '../context/LocaleContext.jsx'
+import { translateKnown } from '../lib/localization.js'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -9,6 +11,7 @@ import AccountFormFrame from '../components/AccountFormFrame.jsx'
 import Icon from '../components/Icon.jsx'
 
 function RequestReset() {
+  const { locale, t } = useLocale()
   const { user } = useAuth()
   const [email, setEmail] = useState(user?.email || '')
   const [error, setError] = useState('')
@@ -58,8 +61,8 @@ function RequestReset() {
 
   return (
     <AccountFormFrame
-      title="Reset password"
-      description="Enter the email address you use for eRental. Open the recovery link in your email to choose a new password."
+      title={t('resetPassword')}
+      description={t('resetDescription')}
     >
       {sent ? (
         <>
@@ -69,12 +72,11 @@ function RequestReset() {
             role="status"
             className="form-success"
           >
-            If an account uses this email, a recovery link is on its way. Check
-            your inbox and spam folder.
+            {t('recoverySent')}
           </p>
           <div className="account-entry__actions">
             <Link className="btn btn-primary" to={user ? '/profile' : '/login'}>
-              {user ? 'Return to my profile' : 'Back to log in'}
+              {user ? t('returnProfile') : t('backLogin')}
             </Link>
             <button
               type="button"
@@ -84,7 +86,7 @@ function RequestReset() {
                 requestAnimationFrame(() => input.current?.focus())
               }}
             >
-              Use another email
+              {t('anotherEmail')}
             </button>
           </div>
         </>
@@ -92,7 +94,7 @@ function RequestReset() {
         <form onSubmit={send} noValidate aria-busy={busy}>
           <fieldset className="form-controls" disabled={busy}>
             <div className="field">
-              <label htmlFor="recovery-email">Email</label>
+              <label htmlFor="recovery-email">{t('email')}</label>
               <input
                 type="email"
                 id="recovery-email"
@@ -112,11 +114,11 @@ function RequestReset() {
             </div>
             {error && (
               <p role="alert" className="form-error" id="reset-error">
-                {error}
+                {translateKnown(locale, error)}
               </p>
             )}
             <button className="btn btn-primary btn-block" type="submit">
-              {busy ? 'Requesting link…' : 'Send recovery link'}
+              {busy ? t('requestingLink') : t('sendRecoveryLink')}
               <Icon name="arrowRight" size={18} />
             </button>
           </fieldset>
@@ -127,6 +129,7 @@ function RequestReset() {
 }
 
 function ChoosePassword() {
+  const { locale, t } = useLocale()
   const { user } = useAuth()
   const [state, setState] = useState('checking')
   const [email, setEmail] = useState('')
@@ -214,24 +217,23 @@ function ChoosePassword() {
 
   return (
     <AccountFormFrame
-      title="Choose a new password"
+      title={t('choosePassword')}
       description={
         state === 'ready'
-          ? `Change the eRental password for ${email}.`
-          : 'Recover access to your marketplace account.'
+          ? `${t('changePasswordFor')} ${email}.`
+          : t('recoverAccess')
       }
     >
       {state === 'checking' && (
-        <p role="status">Checking your recovery link…</p>
+        <p role="status">{t('checkingRecovery')}</p>
       )}
       {state === 'invalid' && (
         <>
           <p role="alert" className="form-error">
-            This recovery link is missing, invalid or expired. Request a fresh
-            link to continue.
+            {t('invalidRecovery')}
           </p>
           <Link className="btn btn-primary" to="/forgot-password">
-            Request a new link
+            {t('newRecoveryLink')}
           </Link>
         </>
       )}
@@ -243,10 +245,10 @@ function ChoosePassword() {
             role="status"
             className="form-success"
           >
-            Password updated. Use your new password the next time you log in.
+            {t('passwordUpdated')}
           </p>
           <Link className="btn btn-primary" to={user ? '/profile' : '/login'}>
-            {user ? 'Return to my profile' : 'Back to log in'}
+            {user ? t('returnProfile') : t('backLogin')}
           </Link>
         </>
       )}
@@ -254,7 +256,7 @@ function ChoosePassword() {
         <form onSubmit={update} noValidate aria-busy={busy}>
           <fieldset className="form-controls" disabled={busy}>
             <div className="field">
-              <label htmlFor="new-password">New password</label>
+              <label htmlFor="new-password">{t('newPassword')}</label>
               <div className="account-auth__password">
                 <input
                   ref={input}
@@ -277,25 +279,25 @@ function ChoosePassword() {
                 <button
                   type="button"
                   className="account-auth__reveal"
-                  aria-label={visible ? 'Hide password' : 'Show password'}
+                  aria-label={visible ? t('hidePassword') : t('showPassword')}
                   aria-pressed={visible}
                   aria-controls="new-password"
                   onClick={() => setVisible(!visible)}
                 >
-                  {visible ? 'Hide' : 'Show'}
+                  {visible ? t('hide') : t('show')}
                 </button>
               </div>
               <span className="field__hint" id="new-password-hint">
-                At least 8 characters.
+                {t('passwordHint')}
               </span>
             </div>
             {error && (
               <p className="form-error" role="alert" id="update-error">
-                {error}
+                {translateKnown(locale, error)}
               </p>
             )}
             <button type="submit" className="btn btn-primary btn-block">
-              {busy ? 'Updating…' : 'Update password'}
+              {busy ? t('updating') : t('updatePassword')}
               <Icon name="arrowRight" size={18} />
             </button>
           </fieldset>

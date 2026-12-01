@@ -1,12 +1,12 @@
 export const USER_ID = '11111111-1111-4111-8111-111111111111'
 export const OWNER_ID = '22222222-2222-4222-8222-222222222222'
 export const LISTING_ID = '33333333-3333-4333-8333-333333333333'
-export const categories = [{ id: 1, slug: 'electronics-gadgets', name: 'Electronics and Gadgets' }]
+export const categories = [{ id: 1, slug: 'electronics-gadgets', name: 'Electronics and Gadgets', active: true }]
 export const profile = { id: USER_ID, display_name: 'Test renter', account_type: 'individual', business_name: null }
 export const listing = {
   id: LISTING_ID, owner_id: OWNER_ID, category_id: 1, title: 'Camera for rent', description: 'A camera with a lens and carrying case.',
   price: 200, price_period: 'day', deposit: 0, location_text: 'Tibanga, Iligan City', terms: '', details: {},
-  status: 'available', removed_by_admin: false, created_at: '2026-01-01T00:00:00Z',
+  status: 'available', removed_by_admin: false, application_requirement_mask: 0, created_at: '2026-01-01T00:00:00Z',
   categories: categories[0], profiles: { display_name: 'Test owner', account_type: 'individual', created_at: '2026-01-01T00:00:00Z' }, listing_photos: [],
 }
 export const png = { name: 'camera.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=', 'base64') }
@@ -41,6 +41,13 @@ export async function mockMarketplace(page, override = async () => false, { sign
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
     if (url.pathname === '/auth/v1/logout') return json(route, {})
     if (url.pathname === '/rest/v1/rpc/is_admin') return json(route, false)
+    // Match the newer marketplace API contracts explicitly. Overrides above
+    // can exercise denied/failed/invalid responses. Unknown endpoints still fail.
+    if (url.pathname === '/rest/v1/rpc/my_marketplace_restriction' && method === 'POST') return json(route, false)
+    if (url.pathname === '/rest/v1/rpc/promoted_listing_ids' && method === 'POST') return json(route, [])
+    if (url.pathname === '/rest/v1/marketplace_catalog' && method === 'GET') return json(route, [])
+    if (url.pathname === '/rest/v1/rpc/record_analytics_view' && method === 'POST') return json(route, null)
+    if (url.pathname === '/rest/v1/renter_evaluations' && method === 'GET') return json(route, [])
     if (url.pathname === '/rest/v1/rpc/public_review_summary') return json(route, { count: 0, average: null })
     if (url.pathname === '/rest/v1/rpc/conversation_contact_status') return json(route, { contact_allowed: true, blocked_by_me: false, counterpart_id: OWNER_ID })
     if (['/rest/v1/user_blocks', '/rest/v1/conversation_reports'].includes(url.pathname) && method === 'GET') return json(route, [])
@@ -48,6 +55,7 @@ export async function mockMarketplace(page, override = async () => false, { sign
     if (url.pathname === '/rest/v1/saved_listings' && method === 'GET') return json(route, [])
     if (url.pathname === '/rest/v1/recently_viewed_listings' && ['GET', 'DELETE'].includes(method)) return json(route, [])
     if (url.pathname === '/rest/v1/rpc/record_listing_view' && method === 'POST') return json(route, null)
+    if (url.pathname === '/rest/v1/notification_preferences' && method === 'GET') return json(route, [])
     if (url.pathname === '/rest/v1/notifications' && method === 'HEAD') {
       return route.fulfill({ status: 200, headers: { 'content-range': '*/0', 'access-control-expose-headers': 'content-range' } })
     }
@@ -73,6 +81,10 @@ export async function mockMarketplace(page, override = async () => false, { sign
         const id = url.searchParams.get('id').slice(3)
         model.listings.set(id, { ...model.listings.get(id), ...body })
         return json(route, { id })
+      }
+      if (method === 'GET' && url.searchParams.get('select') === 'application_requirement_mask,terms') {
+        const row = { application_requirement_mask: model.listing.application_requirement_mask, terms: model.listing.terms }
+        return json(route, request.headers().accept?.includes('vnd.pgrst.object') ? row : [row])
       }
       return json(route, [{ ...model.listing, listing_photos: model.photos }])
     }

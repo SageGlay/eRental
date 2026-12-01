@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { recoveryFetch } from './privateFetch.js'
 
 const resetPath = '/reset-password'
 
@@ -30,8 +31,7 @@ function recoveryAuth() {
       detectSessionInUrl: false,
     },
     global: {
-      fetch: (input, init) =>
-        fetch(input, { ...init, signal: AbortSignal.timeout(15000) }),
+      fetch: recoveryFetch,
     },
   }).auth
 }

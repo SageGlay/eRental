@@ -57,7 +57,8 @@ const secretLike = ['sb', 'secret', 'fixture', 'sentinel'].join('_')
 
 const invalidCases = [
   ['missing URL', { key: fixtureKey }, /Set VITE_SUPABASE_URL/],
-  ['invalid URL', { url: malformed, key: fixtureKey }, /valid HTTP or HTTPS/],
+  ['invalid URL', { url: malformed, key: fixtureKey }, /valid HTTPS project URL/],
+  ['remote HTTP URL', { url: 'http://config-fixture.supabase.co', key: fixtureKey }, /HTTP is allowed only for local development/],
   [
     'URL with a query',
     { url: `${fixtureUrl}?value=${querySentinel}`, key: fixtureKey },

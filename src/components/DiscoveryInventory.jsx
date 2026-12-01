@@ -1,3 +1,4 @@
+import { useLocale } from '../context/LocaleContext.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSavedListings } from '../context/SavedListingsContext.jsx'
@@ -30,12 +31,13 @@ function useDiscoveryRead(read) {
 }
 
 function RentalGrid({ rows, featured = false }) {
+  const { locale, t } = useLocale()
   return (
-    <ul className={'listing-grid' + (featured ? ' discovery-featured-grid' : '')}>
+    <ul lang={locale} className={'listing-grid' + (featured ? ' discovery-featured-grid' : '')}>
       {rows.map(item => (
         <li key={item.id}>
           <ListingCard listing={item} />
-          {featured && <p className="discovery-owner"><Icon name="user" size={16} />Listed by {ownerName(item)}</p>}
+          {featured && <p className="discovery-owner"><Icon name="user" size={16} />{t('listedBy')}{' '}{ownerName(item)}</p>}
         </li>
       ))}
     </ul>
@@ -43,6 +45,7 @@ function RentalGrid({ rows, featured = false }) {
 }
 
 export default function DiscoveryInventory({ userId }) {
+  const { locale, t } = useLocale()
   const latest = useLatestListings(32)
   const { savedIds, savedCategoryIds } = useSavedListings()
   const loadHistory = useCallback(signal => readHistory(userId, signal), [userId])
@@ -89,53 +92,53 @@ export default function DiscoveryInventory({ userId }) {
   return (
     <>
       {featured.length > 0 && (
-        <section className="discovery-section discovery-featured" aria-labelledby="featured-title">
-          <div className="home-section-head"><h2 id="featured-title">Featured listings</h2></div>
+        <section lang={locale} className="discovery-section discovery-featured" aria-labelledby="featured-title">
+          <div className="home-section-head"><h2 id="featured-title">{t('featuredListings')}</h2></div>
           <RentalGrid rows={featured} featured />
         </section>
       )}
 
       {(recommended.length > 0 || matches.error) && (
-        <section className="discovery-section" aria-labelledby="recommended-title">
-          <div className="home-section-head"><h2 id="recommended-title">From your categories</h2></div>
+        <section lang={locale} className="discovery-section" aria-labelledby="recommended-title">
+          <div className="home-section-head"><h2 id="recommended-title">{t('fromCategories')}</h2></div>
           {matches.error
-            ? <LoadError onRetry={matches.retry}>We couldn’t load recommendations. Try again.</LoadError>
-            : <><p className="discovery-caption">Based on rentals you’ve viewed or saved.</p><RentalGrid rows={recommended} /></>}
+            ? <LoadError onRetry={matches.retry}>{t('recommendationsFailed')}</LoadError>
+            : <><p className="discovery-caption">{t('basedOnViewed')}</p><RentalGrid rows={recommended} /></>}
         </section>
       )}
 
-      <section className="home-latest" aria-labelledby="latest-title">
+      <section lang={locale} className="home-latest" aria-labelledby="latest-title">
         <div className="home-section-head">
-          <h2 id="latest-title" ref={inventoryHeading} tabIndex={-1}>Latest listings</h2>
-          <Link className="home-text-link" to="/listings?sort=newest">View all <Icon name="arrowRight" size={16} /></Link>
+          <h2 id="latest-title" ref={inventoryHeading} tabIndex={-1}>{t('latestListings')}</h2>
+          <Link className="home-text-link" to="/listings?sort=newest">{t('viewAll')} <Icon name="arrowRight" size={16} /></Link>
         </div>
-        {latest.loading && <><p className="sr-only" role="status">Loading listings…</p><ListingSkeleton count={4} /></>}
-        {latest.error && <LoadError onRetry={latest.retry}>{latest.error}</LoadError>}
+        {latest.loading && <><p className="sr-only" role="status">{t('loadingListings')}</p><ListingSkeleton count={4} /></>}
+        {latest.error && <LoadError onRetry={latest.retry}><span lang="en">{latest.error}</span></LoadError>}
         {!latest.loading && !latest.error && latest.listings.length === 0 && (
-          <EmptyState icon={<Icon name="box" size={32} />} title="No listings yet" action={<Link className="btn btn-primary" to="/list">List an item</Link>}>
-            Have something to rent out in Iligan? Add photos, a rate and your pickup area.
+          <EmptyState icon={<Icon name="box" size={32} />} title={t('noListingsYet')} action={<Link className="btn btn-primary" to="/list">{t('listItem')}</Link>}>
+            {t('rentOutPrompt')}
           </EmptyState>
         )}
         {remaining.length > 0 && <RentalGrid rows={remaining} />}
         {!latest.loading && !latest.error && latest.listings.length > 0 && !remaining.length && (
-          <p className="discovery-caption">You’ve reached the end of the latest rentals.</p>
+          <p className="discovery-caption">{t('endLatest')}</p>
         )}
       </section>
 
       {(history.data?.hasHistory || history.error) && (
-        <section className="discovery-section" aria-labelledby="recent-title">
+        <section lang={locale} className="discovery-section" aria-labelledby="recent-title">
           <div className="home-section-head">
-            <h2 id="recent-title">Recently viewed</h2>
+            <h2 id="recent-title">{t('recentlyViewed')}</h2>
             {history.data?.hasHistory && (
               <button type="button" className="btn btn-ghost" disabled={clearing} onClick={clear}>
-                {clearing ? 'Clearing…' : 'Clear history'}
+                {clearing ? t('clearing') : t('clearHistory')}
               </button>
             )}
           </div>
-          {history.error && <LoadError onRetry={history.retry}>We couldn’t load recently viewed rentals. Try again.</LoadError>}
-          {clearError && <p className="form-error" role="alert">We couldn’t clear your viewing history. Try again.</p>}
+          {history.error && <LoadError onRetry={history.retry}>{t('historyFailed')}</LoadError>}
+          {clearError && <p className="form-error" role="alert">{t('clearHistoryFailed')}</p>}
           {recent.length > 0 && <RentalGrid rows={recent} />}
-          {history.data?.hasHistory && !recent.length && <p>Your previously viewed rentals are no longer visible.</p>}
+          {history.data?.hasHistory && !recent.length && <p>{t('historyUnavailable')}</p>}
         </section>
       )}
     </>

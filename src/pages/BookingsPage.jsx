@@ -1,3 +1,5 @@
+import { useLocale } from '../context/LocaleContext.jsx'
+import { translateKnown } from '../lib/localization.js'
 import {
   useCallback,
   useEffect,
@@ -19,6 +21,10 @@ import {
 } from '../lib/bookings.js'
 import { StarRating } from '../components/Stars.jsx'
 import ReviewForm from '../components/ReviewForm.jsx'
+import { ScreeningSummary } from '../components/RentalScreening.jsx'
+import OwnerRentalSchedule from '../components/OwnerRentalSchedule.jsx'
+import ApplicationHistory from '../components/ApplicationHistory.jsx'
+import { RenterEvaluation, ApplicantReputation } from '../components/RenterEvaluation.jsx'
 import { startConversation } from '../lib/messages.js'
 import EmptyState from '../components/EmptyState.jsx'
 import LoadError from '../components/LoadError.jsx'
@@ -28,14 +34,14 @@ import Icon from '../components/Icon.jsx'
 import '../styles/bookings.css'
 
 const SELECT =
-  'id, status, start_date, end_date, message, owner_response, price, price_period, deposit, simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
+  'id, status, secure_payment_required, start_date, end_date, message, owner_response, price, price_period, deposit, application_requirement_mask, application_answers, application_terms, simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
 const STATUSES = Object.keys(STATUS_LABELS)
 const CONFIRMATION = {
   accepted: {
     title: 'Accept this rental request?',
     action: 'Accept',
     description:
-      'This confirms the requested dates for your listing. The renter can then simulate payment and arrange the handover with you.',
+      'This confirms the requested dates for your listing. Secure bookings require a mutually accepted digital contract and verified online funding before handover.',
   },
   rejected: {
     title: 'Decline this request?',
@@ -120,18 +126,20 @@ function BookingDate({ date }) {
 }
 
 function PriceBreakdown({ estimate, simulated = false }) {
+ const {locale}=useLocale()
+ const tr=value=>translateKnown(locale,value)
   return (
     <dl className="booking-costs">
       <div>
-        <dt>Rental estimate</dt>
+        <dt>{tr("Rental estimate")}</dt>
         <dd>{formatPrice(estimate.rental)}</dd>
       </div>
       <div>
-        <dt>Deposit</dt>
+        <dt>{tr("Deposit")}</dt>
         <dd>{formatPrice(estimate.deposit)}</dd>
       </div>
       <div className="booking-costs__total">
-        <dt>{simulated ? 'Simulated payment total' : 'Estimated total'}</dt>
+        <dt>{simulated ? tr("Simulated payment total") : tr("Estimated total")}</dt>
         <dd>{formatPrice(estimate.total)}</dd>
       </div>
     </dl>
@@ -139,6 +147,8 @@ function PriceBreakdown({ estimate, simulated = false }) {
 }
 
 function BookingCard({ b, role, onChange, onResult }) {
+ const {locale}=useLocale()
+ const tr=value=>translateKnown(locale,value)
   const [confirm, setConfirm] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -154,7 +164,7 @@ function BookingCard({ b, role, onChange, onResult }) {
   const refunded = payments.filter((p) => p.status === 'simulated_refunded')
   const sum = (list) => list.reduce((total, p) => total + Number(p.amount), 0)
   const estimate = estimateAmounts(b)
-  const canPay = !isOwner && b.status === 'accepted' && payments.length === 0
+  const canPay = !b.secure_payment_required && !isOwner && b.status === 'accepted' && payments.length === 0
   const actions = []
   if (b.status === 'pending') {
     if (isOwner)
@@ -162,9 +172,9 @@ function BookingCard({ b, role, onChange, onResult }) {
     else actions.push(['Cancel request', 'cancelled', true])
   }
   if (b.status === 'accepted') {
-    if (b.start_date > today())
+    if (!b.secure_payment_required && b.start_date > today())
       actions.push(['Cancel booking', 'cancelled', true])
-    if (isOwner && b.end_date <= today())
+    if (!b.secure_payment_required && isOwner && b.end_date <= today())
       actions.push(['Mark completed', 'completed', true])
   }
 
@@ -282,7 +292,7 @@ function BookingCard({ b, role, onChange, onResult }) {
                   {b.listings.title}
                 </Link>
               ) : (
-                <span>Listing no longer available</span>
+                <span>{tr("Listing no longer available")}</span>
               )}
             </h3>
             <p className="booking-card__range">
@@ -290,34 +300,33 @@ function BookingCard({ b, role, onChange, onResult }) {
             </p>
           </div>
           <span className={`status status--${b.status}`}>
-            {STATUS_LABELS[b.status]}
+            {tr(STATUS_LABELS[b.status])}
           </span>
         </header>
         <div className="booking-card__body">
           <div className="booking-card__terms">
             <dl className="booking-card__details">
               <div>
-                <dt>Rental rate</dt>
-                <dd>{formatRate(b.price, b.price_period)}</dd>
+                <dt>{tr("Rental rate")}</dt>
+                <dd>{formatRate(b.price, ['hour','day','week','month','year'].includes(b.price_period)?tr(b.price_period):b.price_period)}</dd>
               </div>
               {isOwner && (
                 <div>
                   <dt>
-                    <Icon name="user" size={16} /> Requested by
-                  </dt>
-                  <dd>{b.renter?.display_name || 'Renter'}</dd>
+                    <Icon name="user" size={16} />{tr("Requested by")}</dt>
+                  <dd>{b.renter?.display_name || tr("Renter")}</dd>
                 </div>
               )}
             </dl>
             {b.message && (
               <blockquote className="booking-card__note">
-                <span>Request message</span>
+                <span>{tr("Request message")}</span>
                 <p>“{b.message}”</p>
               </blockquote>
             )}
             {b.owner_response && (
               <div className="booking-card__note">
-                <span>Owner’s note</span>
+                <span>{tr("Owner’s note")}</span>
                 <p>{b.owner_response}</p>
               </div>
             )}
@@ -325,13 +334,13 @@ function BookingCard({ b, role, onChange, onResult }) {
               <div className="booking-card__payments">
                 {paid.length > 0 && (
                   <span className="status status--completed">
-                    {isOwner ? 'Renter paid' : 'Paid'} (simulated) ·{' '}
+                    {isOwner ? tr("Renter paid") : tr("Paid")} (simulated) ·{' '}
                     {formatPrice(sum(paid))}
                   </span>
                 )}
                 {refunded.length > 0 && (
                   <span className="status status--cancelled">
-                    Refunded (simulated) · {formatPrice(sum(refunded))}
+                    {tr('Refunded (simulated)')} · {formatPrice(sum(refunded))}
                   </span>
                 )}
               </div>
@@ -341,11 +350,16 @@ function BookingCard({ b, role, onChange, onResult }) {
             <PriceBreakdown estimate={estimate} simulated={canPay} />
           </div>
         </div>
+        {b.secure_payment_required && <p className="detail__meta">{tr("Online-only secure rental. Open the rental record to manage the contract, simulated funding, verified handover and eligible return or settlement actions.")}</p>}
+        <ScreeningSummary booking={b} />
+        <ApplicationHistory bookingId={b.id} status={b.status} />
+        {isOwner && b.status === 'pending' && <ApplicantReputation key={b.id} bookingId={b.id} />}
+        {isOwner && b.status === 'completed' && <RenterEvaluation key={b.id} bookingId={b.id} />}
         {b.status === 'completed' && review && (
           <div className="booking-card__review">
             <StarRating value={review.rating} />
             <p>
-              {isOwner ? 'Renter’s review' : 'Your review'}
+              {isOwner ? tr("Renter’s review") : tr("Your review")}
               {review.comment ? `: “${review.comment}”` : ''}
             </p>
           </div>
@@ -363,18 +377,17 @@ function BookingCard({ b, role, onChange, onResult }) {
         )}
         {error && !confirm && (
           <p className="form-error" role="alert">
-            {error}
+            {tr(error)}
           </p>
         )}
       </div>
       <footer className="booking-card__footer">
         {b.listings?.id && (
-          <Link className="btn btn-ghost" to={`/listings/${b.listings.id}`}>
-            View listing
-            <Icon name="arrowRight" size={16} />
+          <Link className="btn btn-ghost" to={`/listings/${b.listings.id}`}>{tr("View listing")}<Icon name="arrowRight" size={16} />
           </Link>
         )}
         <div className="booking__actions">
+          {["accepted","completed","cancelled"].includes(b.status) && <Link className="btn btn-ghost" to={`/rentals/${b.id}`}>{tr("Rental record")}</Link>}
           {!isOwner && b.listings?.id && (
             <button
               type="button"
@@ -382,9 +395,7 @@ function BookingCard({ b, role, onChange, onResult }) {
               disabled={busy}
               onClick={messageOwner}
             >
-              <Icon name="message" size={16} />
-              Message owner
-            </button>
+              <Icon name="message" size={16} />{tr("Message owner")}</button>
           )}
           {canPay && (
             <button
@@ -393,7 +404,7 @@ function BookingCard({ b, role, onChange, onResult }) {
               disabled={busy || needsRefresh}
               onClick={askPayment}
             >
-              Pay {formatPrice(estimate.total)} (simulated)
+              {tr('Pay')} {formatPrice(estimate.total)} (simulated)
             </button>
           )}
           {actions.map(([label, status, needsConfirm]) => (
@@ -408,7 +419,7 @@ function BookingCard({ b, role, onChange, onResult }) {
               }
               onClick={() => (needsConfirm ? ask(label, status) : act(status))}
             >
-              {label}
+              {tr(label)}
             </button>
           ))}
           {needsRefresh && !confirm && (
@@ -419,14 +430,14 @@ function BookingCard({ b, role, onChange, onResult }) {
               disabled={busy}
               onClick={refreshBooking}
             >
-              {busy ? 'Refreshing…' : 'Refresh bookings'}
+              {busy ? tr("Refreshing…") : tr("Refresh bookings")}
             </button>
           )}
         </div>
       </footer>
       {confirm && (
         <Dialog
-          title={confirm.title}
+          title={tr(confirm.title)}
           busy={busy}
           onClose={() => setConfirm(null)}
         >
@@ -434,16 +445,16 @@ function BookingCard({ b, role, onChange, onResult }) {
           <p className="detail__meta">
             {formatRange(b.start_date, b.end_date)}
           </p>
-          <p>{confirm.description}</p>
+          <p>{tr(confirm.description)}</p>
           {confirm.status === 'accepted' && (
             <dl className="booking-card__details booking-confirm__details">
               <div>
-                <dt>Rental rate</dt>
-                <dd>{formatRate(b.price, b.price_period)}</dd>
+                <dt>{tr("Rental rate")}</dt>
+                <dd>{formatRate(b.price, ['hour','day','week','month','year'].includes(b.price_period)?tr(b.price_period):b.price_period)}</dd>
               </div>
               {b.deposit != null && (
                 <div>
-                  <dt>Deposit</dt>
+                  <dt>{tr("Deposit")}</dt>
                   <dd>{formatPrice(b.deposit)}</dd>
                 </div>
               )}
@@ -454,7 +465,7 @@ function BookingCard({ b, role, onChange, onResult }) {
           )}
           {error && (
             <p className="form-error" role="alert">
-              {error}
+              {tr(error)}
             </p>
           )}
           <div className="booking-confirm__actions">
@@ -463,9 +474,7 @@ function BookingCard({ b, role, onChange, onResult }) {
               className="btn btn-ghost"
               disabled={busy}
               onClick={() => setConfirm(null)}
-            >
-              Go back
-            </button>
+            >{tr("Go back")}</button>
             <button
               type="button"
               ref={needsRefresh ? refreshRef : undefined}
@@ -477,13 +486,13 @@ function BookingCard({ b, role, onChange, onResult }) {
             >
               {needsRefresh
                 ? busy
-                  ? 'Refreshing…'
-                  : 'Refresh bookings'
+                  ? tr("Refreshing…")
+                  : tr("Refresh bookings")
                 : busy
                   ? confirm.status === 'simulate_payment'
-                    ? 'Simulating…'
-                    : 'Updating…'
-                  : confirm.action}
+                    ? tr("Simulating…")
+                    : tr("Updating…")
+                  : tr(confirm.action)}
             </button>
           </div>
         </Dialog>
@@ -515,6 +524,8 @@ function Section({ title, rows, role, onChange, onResult }) {
 }
 
 function Panel({ role, userId, status, onStatusChange }) {
+ const {locale}=useLocale()
+ const tr=value=>translateKnown(locale,value)
   const isOwner = role === 'owner'
   const [notice, setNotice] = useState('')
   const listHeading = useRef(null)
@@ -528,14 +539,14 @@ function Panel({ role, userId, status, onStatusChange }) {
   }
   const result = notice && (
     <p className="form-success" role="status">
-      {notice}
+      {tr(notice)}
     </p>
   )
   if (loading)
     return (
       <div className="bookings-loading" role="status" aria-busy="true">
         <Icon name="calendar" size={28} />
-        <p>Loading your bookings…</p>
+        <p>{tr("Loading your bookings…")}</p>
       </div>
     )
   if (error)
@@ -543,7 +554,7 @@ function Panel({ role, userId, status, onStatusChange }) {
       <div>
         {result}
         <LoadError onRetry={reload}>
-          We couldn’t load your bookings. {error}
+          {tr('We couldn’t load your bookings.')} {tr(error)}
         </LoadError>
       </div>
     )
@@ -551,22 +562,18 @@ function Panel({ role, userId, status, onStatusChange }) {
     return (
       <EmptyState
         icon={<Icon name="calendar" size={32} />}
-        title="No requests yet"
+        title={tr("No requests yet")}
         action={
           isOwner ? (
-            <Link className="btn btn-primary" to="/my-listings">
-              My listings
-            </Link>
+            <Link className="btn btn-primary" to="/my-listings">{tr("My listings")}</Link>
           ) : (
-            <Link className="btn btn-primary" to="/listings">
-              Browse rentals
-            </Link>
+            <Link className="btn btn-primary" to="/listings">{tr("Browse rentals")}</Link>
           )
         }
       >
         {isOwner
-          ? 'When renters request your listings, they will show up here.'
-          : 'Requests you send to owners will show up here with their status.'}
+          ? tr("When renters request your listings, they will show up here.")
+          : tr("Requests you send to owners will show up here with their status.")}
       </EmptyState>
     )
   }
@@ -579,7 +586,7 @@ function Panel({ role, userId, status, onStatusChange }) {
       <div className="bookings-toolbar">
         <div>
           <h2 ref={listHeading} tabIndex={-1}>
-            {isOwner ? 'Your incoming requests' : 'Your rental activity'}
+            {isOwner ? tr("Your incoming requests") : tr("Your rental activity")}
           </h2>
           <p>
             {rows.length} {rows.length === 1 ? 'booking' : 'bookings'} ·{' '}
@@ -587,38 +594,35 @@ function Panel({ role, userId, status, onStatusChange }) {
           </p>
         </div>
         <div className="field">
-          <label htmlFor="booking-status">Filter bookings</label>
+          <label htmlFor="booking-status">{tr("Filter bookings")}</label>
           <select
             id="booking-status"
             value={status}
             onChange={(e) => onStatusChange(e.target.value)}
           >
-            <option value="">All statuses</option>
+            <option value="">{tr("All statuses")}</option>
             {STATUSES.map((value) => (
               <option value={value} key={value}>
-                {STATUS_LABELS[value]}
+                {tr(STATUS_LABELS[value])}
               </option>
             ))}
           </select>
         </div>
       </div>
       {result}
+      {isOwner && <OwnerRentalSchedule rows={rows} />}
       {filtered.length === 0 ? (
         <EmptyState
           icon={<Icon name="calendar" size={32} />}
-          title="No bookings with this status"
+          title={tr("No bookings with this status")}
           action={
             <button
               type="button"
               className="btn btn-primary"
               onClick={() => onStatusChange('')}
-            >
-              Show all bookings
-            </button>
+            >{tr("Show all bookings")}</button>
           }
-        >
-          Choose another status to see your other rental activity.
-        </EmptyState>
+        >{tr("Choose another status to see your other rental activity.")}</EmptyState>
       ) : !isOwner ? (
         <ul className="bookings">
           {filtered.map((b) => (
@@ -634,21 +638,21 @@ function Panel({ role, userId, status, onStatusChange }) {
       ) : (
         <>
           <Section
-            title="Pending requests"
+            title={tr("Pending requests")}
             rows={filtered.filter((b) => b.status === 'pending')}
             role="owner"
             onChange={reload}
             onResult={showResult}
           />
           <Section
-            title="Confirmed bookings (schedule)"
+            title={tr("Confirmed bookings (schedule)")}
             rows={confirmed}
             role="owner"
             onChange={reload}
             onResult={showResult}
           />
           <Section
-            title="History"
+            title={tr("History")}
             rows={filtered.filter(
               (b) => !['pending', 'accepted'].includes(b.status),
             )}
@@ -671,6 +675,8 @@ function observeRail(callback) {
 const hasRail = () => window.matchMedia(railQuery).matches
 
 export default function BookingsPage() {
+ const {locale}=useLocale()
+ const tr=value=>translateKnown(locale,value)
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'incoming' ? 'incoming' : 'mine'
@@ -703,21 +709,21 @@ export default function BookingsPage() {
   }
 
   return (
-    <section className="container page bookings-page">
-      <PageHeading title="Bookings">
-        <p>Manage the rentals you request and the items you rent out.</p>
+    <section lang={locale} className="container page bookings-page">
+      <PageHeading title={tr("Bookings")}>
+        <p>{tr("Manage the rentals you request and the items you rent out.")}</p>
       </PageHeading>
       <div className="bookings-workspace">
         <div className="bookings-navigation">
           <div
             className="bookings-tabs"
             role="tablist"
-            aria-label="Booking views"
+            aria-label={tr("Booking views")}
             aria-orientation={vertical ? 'vertical' : 'horizontal'}
           >
             {[
-              ['mine', 'My requests', 'key'],
-              ['incoming', 'Requests for my listings', 'home'],
+              ['mine', tr("My requests"), 'key'],
+              ['incoming', tr("Requests for my listings"), 'home'],
             ].map(([value, label, icon], index) => (
               <button
                 key={value}
@@ -741,9 +747,7 @@ export default function BookingsPage() {
           <div className="bookings-simulation">
             <Icon name="shield" size={20} />
             <p>
-              <strong>Simulated payments only.</strong> No real money is
-              charged.
-            </p>
+              <strong>{tr("Simulated payments only.")}</strong>{' '}{tr("No real money is charged.")}</p>
           </div>
         </div>
         <div

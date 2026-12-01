@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
+import { useLocale } from '../../context/LocaleContext.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useUnreadCount } from '../../hooks/useUnreadCount.js'
 import Brand from '../Brand.jsx'
@@ -7,74 +8,88 @@ import Icon from '../Icon.jsx'
 import ThemeControl from '../ThemeControl.jsx'
 import NotificationBell from '../NotificationBell.jsx'
 
-const discover = ['/', 'Discover', 'home']
-const browse = ['/listings', 'Browse', 'search']
-const listings = ['/my-listings', 'My listings', 'grid']
-const bookings = ['/bookings', 'Bookings', 'calendar']
-const messages = ['/messages', 'Messages', 'message']
+const discover = ['/', 'discover', 'home']
+const browse = ['/listings', 'browse', 'search']
+const listings = ['/my-listings', 'myListings', 'grid']
+const bookings = ['/bookings', 'bookings', 'calendar']
+const messages = ['/messages', 'messages', 'message']
 
 function TaskLinks({ items, unread = 0 }) {
+  const { t } = useLocale()
   return items.map(([to, label, icon]) => to.includes('#') ? (
-    <Link key={to} to={to}><Icon name={icon} size={18} />{label}</Link>
+    <Link key={to} to={to}><Icon name={icon} size={18} />{t(label)}</Link>
   ) : (
     <NavLink key={to} end={to === '/'} to={to}>
       <Icon name={icon} size={18} />
-      <span>{label}</span>
+      <span>{t(label)}</span>
       {to === '/messages' && unread > 0 && (
-        <span className="nav-badge" aria-label={`${unread} unread`}>{unread}</span>
+        <span className="nav-badge" aria-label={`${unread} ${t('unread')}`}>{unread}</span>
       )}
     </NavLink>
   ))
 }
 function AccountActions({ mobile = false }) {
+  const { t } = useLocale()
   const { user, profile, loading, signOut } = useAuth()
   if (loading)
     return (
       <span className="field__hint" role="status">
-        Loading account…
+        {t('loadingAccount')}
       </span>
     )
   if (!user)
     return (
       <>
         <Link to="/login" className="btn btn-ghost">
-          Log in
+          {t('login')}
         </Link>
         <Link to="/register" className="btn btn-primary">
-          Sign up
+          {t('signup')}
           <Icon name="arrowRight" size={16} />
         </Link>
       </>
     )
   const items = (
     <>
+      <Link to="/payments">
+        <Icon name="wallet" />
+        {t('payments')}
+      </Link>
+      <Link to="/dashboard">
+        <Icon name="grid" />
+        {t('dashboard')}
+      </Link>
       <Link to="/profile">
         <Icon name="user" />
-        My profile
+        {t('profile')}
       </Link>
       <Link to="/saved">
         <Icon name="bookmark" />
-        Saved listings
+        {t('saved')}
       </Link>
       <Link to="/viewings">
         <Icon name="calendar" />
-        Viewings
+        {t('viewings')}
       </Link>
       <Link to="/review-disputes">
         <Icon name="star" />
-        Review disputes
+        {t('reviewDisputes')}
+      </Link>
+      <Link to="/my-user-reports">
+        <Icon name="shield" />
+        {t('accountReports')}
       </Link>
       <Link to="/verification">
         <Icon name="shield" />
-        Account verification
+        {t('verification')}
       </Link>
       <Link to="/profile#account-settings">
         <Icon name="sliders" />
-        Account settings
+        {t('accountSettings')}
       </Link>
       <button type="button" onClick={signOut}>
         <Icon name="logOut" />
-        Log out
+        {t('logout')}
       </button>
     </>
   )
@@ -82,21 +97,21 @@ function AccountActions({ mobile = false }) {
     <>
       <Link to="/list" className="btn btn-primary">
         <Icon name="plus" size={18} />
-        List an item
+        {t('listItem')}
       </Link>
       {mobile ? (
         <div className="mobile-account">
-          <p className="field__hint">{profile?.display_name ?? 'My account'}</p>
+          <p className="field__hint">{profile?.display_name ?? t('account')}</p>
           {items}
         </div>
       ) : (
         <details className="account-menu">
-          <summary aria-label="My account">
+          <summary aria-label={t('account')}>
             <Icon name="user" />
             <Icon name="chevronDown" size={14} />
           </summary>
           <div className="account-menu__panel">
-            <p>{profile?.display_name ?? 'My account'}</p>
+            <p>{profile?.display_name ?? t('account')}</p>
             {items}
           </div>
         </details>
@@ -105,17 +120,18 @@ function AccountActions({ mobile = false }) {
   )
 }
 export default function Navbar() {
+  const { locale, t } = useLocale()
   const { user, isAdmin } = useAuth()
   const unread = useUnreadCount()
   const taskLinks = user
-    ? [bookings, messages, listings, ...(isAdmin ? [['/admin', 'Admin', 'shield']] : [])]
-    : [discover, ['/#categories', 'Categories', 'grid'], ['/list', 'List an item', 'plus']]
+    ? [bookings, messages, listings, ...(isAdmin ? [['/admin/workspace', 'admin', 'shield']] : [])]
+    : [discover, ['/#categories', 'categories', 'grid'], ['/list', 'listItem', 'plus']]
   const shortcuts = user
     ? [discover, browse, bookings, messages]
-    : [discover, browse, ['/list', 'List an item', 'plus'], ['/login', 'Log in', 'user']]
+    : [discover, browse, ['/list', 'listItem', 'plus'], ['/login', 'login', 'user']]
   const menuLinks = user
-    ? [listings, ...(isAdmin ? [['/admin', 'Admin', 'shield']] : [])]
-    : [['/#categories', 'Categories', 'grid'], ['/#how-it-works', 'How renting works', 'key']]
+    ? [listings, ...(isAdmin ? [['/admin/workspace', 'admin', 'shield']] : [])]
+    : [['/#categories', 'categories', 'grid'], ['/#how-it-works', 'howRentingWorks', 'key']]
   const [open, setOpen] = useState(false)
   const toggle = useRef(null)
   const header = useRef(null)
@@ -188,28 +204,29 @@ export default function Navbar() {
     <>
       <header className="navbar" ref={header}>
         <div className="container navbar__inner">
-          <Link to="/" aria-label="eRental home" className="brand-link">
+          <Link lang={locale} to="/" aria-label={t('homeLabel')} className="brand-link">
             <Brand />
           </Link>
-          <Link to="/listings#q" className="nav-search">
-            <Icon name="search" size={18} />Search rentals
+          <Link lang={locale} to="/listings#q" className="nav-search">
+            <Icon name="search" size={18} />{t('searchRentals')}
           </Link>
-          <nav className="navbar__links" aria-label="Main">
+          <nav lang={locale} className="navbar__links" aria-label={t('mainNav')}>
             <TaskLinks items={taskLinks} unread={unread} />
           </nav>
           <div className="navbar__end">
             <NotificationBell />
             <ThemeControl />
-            <div className="navbar__actions">
+            <div lang={locale} className="navbar__actions">
               <AccountActions />
             </div>
             <button
               ref={toggle}
+              lang={locale}
               type="button"
               className="navbar__toggle"
               aria-expanded={open}
               aria-controls="mobile-menu"
-              aria-label={open ? 'Close menu' : 'Open menu'}
+              aria-label={open ? t('closeMenu') : t('openMenu')}
               onClick={() => setOpen(!open)}
             >
               <Icon name={open ? 'x' : 'menu'} />
@@ -219,15 +236,16 @@ export default function Navbar() {
         {open && (
           <nav
             id="mobile-menu"
+            lang={locale}
             className="mobile-menu container"
-            aria-label="Mobile"
+            aria-label={t('mobileNav')}
           >
             <TaskLinks items={menuLinks} />
             <AccountActions mobile />
           </nav>
         )}
       </header>
-      <nav className="mobile-shortcuts" aria-label="Quick navigation">
+      <nav lang={locale} className="mobile-shortcuts" aria-label={t('quickNav')}>
         <TaskLinks items={shortcuts} unread={unread} />
       </nav>
     </>

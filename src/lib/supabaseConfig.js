@@ -20,10 +20,12 @@ export function validateSupabaseConfig(env) {
   if (!url) return { error: 'Set VITE_SUPABASE_URL to the project URL.' }
 
   const invalidUrl =
-    'Set VITE_SUPABASE_URL to a valid HTTP or HTTPS project URL without credentials, a query, or a fragment.'
+    'Set VITE_SUPABASE_URL to a valid HTTPS project URL (HTTP is allowed only for local development) without credentials, a query, or a fragment.'
   try {
     const parsed = new URL(url)
+    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
     if (
+      (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && loopback)) ||
       !/^https?:\/\/[^/]/i.test(url) ||
       /[\s\\?#]/.test(url) ||
       parsed.username ||

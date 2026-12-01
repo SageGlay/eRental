@@ -1,6 +1,8 @@
+import { useLocale } from '../context/LocaleContext.jsx'
 import { Link } from 'react-router-dom'
 import SearchBar from '../components/SearchBar.jsx'
 import DiscoveryInventory from '../components/DiscoveryInventory.jsx'
+import PromotedRentals from '../components/PromotedRentals.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadError from '../components/LoadError.jsx'
@@ -16,22 +18,23 @@ const categoryIcons = {
 }
 
 const rentingSteps = [
-  ['Choose a rental', 'Compare photos, rates, deposits and owner details.'],
-  ['Request your dates', 'The owner reviews your request and confirms availability.'],
-  ['Arrange handover', 'Use Messages to agree on pickup, access and return.'],
+  ['chooseRental', 'compareRentals'],
+  ['requestDates', 'ownerReviews'],
+  ['arrangeHandover', 'messagesHandover'],
 ]
 
 export default function Home() {
+  const { locale, t } = useLocale()
   const { categories, loading, error, retry } = useCategories()
   const auth = useAuth()
 
   return (
-    <div className="home-page container">
+    <div className="home-page container" lang={locale}>
       <section className="home-hero" aria-labelledby="home-title">
         <div className="home-hero__layout">
           <div className="home-hero__content">
-            <h1 id="home-title">Rent it in <em>Iligan.</em></h1>
-            <p>Find gear, vehicles and spaces from local owners.</p>
+            <h1 id="home-title">{t('heroLead')} <em>Iligan.</em></h1>
+            <p>{t('heroDescription')}</p>
           </div>
           <div className="home-hero__photo" aria-hidden="true">
             <img src="/assets/rental-counter.webp" width="1200" height="800" fetchPriority="high" alt="" />
@@ -42,12 +45,12 @@ export default function Home() {
 
       <section className="home-categories" id="categories" aria-labelledby="categories-title">
         <div className="home-section-head">
-          <h2 id="categories-title">Categories</h2>
-          <Link className="home-text-link" to="/listings">All rentals <Icon name="arrowRight" size={16} /></Link>
+          <h2 id="categories-title">{t('categories')}</h2>
+          <Link className="home-text-link" to="/listings">{t('allRentals')} <Icon name="arrowRight" size={16} /></Link>
         </div>
-        {loading && <p role="status">Loading categories…</p>}
+        {loading && <p role="status">{t('loadingCategories')}</p>}
         {error && <LoadError onRetry={retry}>{error}</LoadError>}
-        {!loading && !error && !categories.length && <p>Browse all rentals while categories are being added.</p>}
+        {!loading && !error && !categories.length && <p>{t('categoriesEmpty')}</p>}
         {categories.length > 0 && (
           <ul className="home-category-list">
             {categories.map((category) => (
@@ -62,28 +65,29 @@ export default function Home() {
         )}
       </section>
 
+      {!auth.loading&&<PromotedRentals key={auth.user?.id||'guest'}/>}
       {auth.loading
-        ? <p role="status">Loading listings…</p>
+        ? <p role="status">{t('loadingListings')}</p>
         : <DiscoveryInventory key={auth.user?.id || 'guest'} userId={auth.user?.id || null} />}
 
       <div className="home-guide" id="how-it-works">
         <section aria-labelledby="how-title">
-          <h2 id="how-title">How renting works</h2>
+          <h2 id="how-title">{t('howRentingWorks')}</h2>
           <ol className="home-steps">
-            {rentingSteps.map(([title, description]) => <li key={title}><h3>{title}</h3><p>{description}</p></li>)}
+            {rentingSteps.map(([title, description]) => <li key={title}><h3>{t(title)}</h3><p>{t(description)}</p></li>)}
           </ol>
-          <p className="home-guide__note">Payments are simulated. No money changes hands on eRental.</p>
+          <p className="home-guide__note">{t('simulatedPayments')}</p>
         </section>
         <div className="home-guide__side">
           <section>
-            <h2>List something for rent</h2>
-            <p>Set your price, add photos and manage incoming requests from the same account.</p>
-            <Link className="home-text-link" to="/list">Create a listing <Icon name="arrowRight" size={16} /></Link>
+            <h2>{t('listSomething')}</h2>
+            <p>{t('setPrice')}</p>
+            <Link className="home-text-link" to="/list">{t('createListing')} <Icon name="arrowRight" size={16} /></Link>
           </section>
           <section>
-            <h2>Account verification</h2>
-            <p>Identity and business badges show that an account has passed a document review. Ask the owner about the item’s condition before arranging pickup.</p>
-            <Link className="home-text-link" to="/verification">Check your verification status <Icon name="arrowRight" size={16} /></Link>
+            <h2>{t('verification')}</h2>
+            <p>{t('verificationInfo')}</p>
+            <Link className="home-text-link" to="/verification">{t('checkVerification')} <Icon name="arrowRight" size={16} /></Link>
           </section>
         </div>
       </div>

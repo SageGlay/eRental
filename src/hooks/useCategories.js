@@ -18,7 +18,7 @@ export function useCategories() {
     setState({ categories: [], loading: true, error: null })
     ;(async () => {
       try {
-        const { data, error } = await supabase.from('categories').select('id, slug, name').order('sort_order').abortSignal(controller.signal)
+        const { data, error } = await supabase.from('categories').select('id, slug, name, active').order('sort_order').abortSignal(controller.signal)
         if (error) throw error
         if (!cancelled) setState({ categories: data ?? [], loading: false, error: null })
       } catch {

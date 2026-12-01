@@ -1,3 +1,4 @@
+import { useLocale } from '../context/LocaleContext.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { formatDate, formatPrice, formatRate } from '../lib/format.js'
@@ -5,6 +6,8 @@ import { photoUrl, sortedPhotos } from '../lib/photos.js'
 import { fieldsFor } from '../data/categoryFields.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import ReportListing from '../components/ReportListing.jsx'
+import ReportMarketplaceUser from '../components/ReportMarketplaceUser.jsx'
+import {CatalogDetails} from '../components/MarketplaceCatalogFields.jsx'
 import ListingReviews from '../components/ListingReviews.jsx'
 import OwnerRating from '../components/OwnerRating.jsx'
 import MessageOwnerButton from '../components/MessageOwnerButton.jsx'
@@ -23,13 +26,14 @@ const FIELDS =
   'id, owner_id, title, description, price, price_period, deposit, location_text, terms, details, status, removed_by_admin, created_at, categories(name, slug), listing_photos(storage_path, sort_order), profiles(display_name, account_type, business_name, created_at, verified_kind, verified_at)'
 
 function RentalPhoto({ path, alt, thumbnail = false }) {
+  const { locale, t } = useLocale()
   const [failed, setFailed] = useState(false)
   return failed ? (
     <span
       className={`rental-photo-fallback${thumbnail ? ' rental-photo-fallback--thumbnail' : ''}`}
     >
       <Icon name="image" size={thumbnail ? 24 : 40} />
-      {!thumbnail && <span>This photo couldn’t be loaded.</span>}
+      {!thumbnail && <span>{t('photoLoadFailed')}</span>}
     </span>
   ) : (
     <img
@@ -42,13 +46,15 @@ function RentalPhoto({ path, alt, thumbnail = false }) {
 }
 
 export default function ListingDetail() {
+  const { locale, t } = useLocale()
   const { id } = useParams()
   const { user, loading, authError } = useAuth()
-  if (loading) return <p className="container page" role="status">Loading listing…</p>
+  if (loading) return <p lang={locale} className="container page" role="status">{t('loadingListing')}</p>
   return <RentalDetails key={user?.id || 'guest'} id={id} user={user} trackViews={!authError} />
 }
 
 function RentalDetails({ id, user, trackViews }) {
+  const { locale, t } = useLocale()
   const { listing, loading, error, retry } = useListingRecord(id, FIELDS)
   const lastView = useRef(null)
   useEffect(() => {
@@ -65,8 +71,8 @@ function RentalDetails({ id, user, trackViews }) {
 
   if (loading)
     return (
-      <section className="container page listing-detail" aria-busy="true">
-        <p role="status">Loading listing…</p>
+      <section lang={locale} className="container page listing-detail" aria-busy="true">
+        <p role="status">{t('loadingListing')}</p>
         <div className="listing-detail__loading" aria-hidden="true">
           <div className="skeleton" />
           <div className="skeleton" />
@@ -75,23 +81,23 @@ function RentalDetails({ id, user, trackViews }) {
     )
   if (error)
     return (
-      <section className="container page">
-        <LoadError onRetry={retry}>{error}</LoadError>
+      <section lang={locale} className="container page">
+        <LoadError onRetry={retry}><span lang="en">{error}</span></LoadError>
       </section>
     )
   if (!listing) {
     return (
-      <section className="container page">
+      <section lang={locale} className="container page">
         <EmptyState
           icon={<Icon name="search" size={32} />}
-          title="Listing not found"
+          title={t('listingNotFound')}
           action={
             <Link className="btn btn-primary" to="/">
-              Back to home
+              {t('backHome')}
             </Link>
           }
         >
-          This listing may have been removed, or the link is wrong.
+          {t('listingMissing')}
         </EmptyState>
       </section>
     )
@@ -102,18 +108,18 @@ function RentalDetails({ id, user, trackViews }) {
   const ownerName =
     owner?.account_type === 'business' && owner.business_name
       ? owner.business_name
-      : owner?.display_name || 'Listing owner'
+      : owner?.display_name || t('listingOwner')
   const specs = fieldsFor(listing.categories?.slug).filter(
     (f) => listing.details?.[f.key],
   )
   const activeIndex = Math.min(active, Math.max(0, photos.length - 1))
 
   return (
-    <section className="container page listing-detail">
-      <nav className="rental-breadcrumb" aria-label="Breadcrumb">
-        <Link to="/">Home</Link>
+    <section lang={locale} className="container page listing-detail">
+      <nav className="rental-breadcrumb" aria-label={t('breadcrumb')}>
+        <Link to="/">{t('home')}</Link>
         <Icon name="chevronRight" size={14} />
-        <Link to="/listings">Browse rentals</Link>
+        <Link to="/listings">{t('browseRentals')}</Link>
         {listing.categories?.slug && (
           <>
             <Icon name="chevronRight" size={14} />
@@ -132,9 +138,9 @@ function RentalDetails({ id, user, trackViews }) {
               <Icon name="mapPin" size={18} />
               {listing.location_text}
             </span>
-            {listing.status === 'available' && <span className="rental-card__status rental-card__status--open">Open for requests</span>}
-            {listing.status === 'unavailable' && <span className="rental-card__status">Currently unavailable</span>}
-            <span>Listed {formatDate(listing.created_at)}</span>
+            {listing.status === 'available' && <span className="rental-card__status rental-card__status--open">{t('openRequests')}</span>}
+            {listing.status === 'unavailable' && <span className="rental-card__status">{t('currentlyUnavailable')}</span>}
+            <span>{t('listed')} {formatDate(listing.created_at)}</span>
           </div>
         </div>
         {visibleRental(listing) && <BookmarkButton listing={listing} />}
@@ -143,31 +149,31 @@ function RentalDetails({ id, user, trackViews }) {
             className="btn btn-ghost listing-detail__edit"
             to={`/listings/${listing.id}/edit`}
           >
-            Edit this listing
+            {t('editThisListing')}
             <Icon name="arrowRight" size={16} />
           </Link>
         )}
       </header>
 
-      <nav className="rental-jumps" aria-label="On this listing">
-        <a href="#rental-overview">Overview</a>
-        <a href="#rental-request">Rental rate &amp; dates</a>
-        <a href="#rental-owner">Owner</a>
-        <a href="#rental-reviews">Reviews</a>
+      <nav className="rental-jumps" aria-label={t('onThisListing')}>
+        <a href="#rental-overview">{t('overview')}</a>
+        <a href="#rental-request">{t('rateDates')}</a>
+        <a href="#rental-owner">{t('owner')}</a>
+        <a href="#rental-reviews">{t('reviews')}</a>
       </nav>
       <div className="listing-detail__layout">
-        <section className="rental-gallery" aria-label="Listing photos">
+        <section className="rental-gallery" aria-label={t('listingPhotos')}>
           <div className={'gallery__main' + (photos.length ? '' : ' gallery__main--empty')}>
             {photos.length > 0 ? (
               <RentalPhoto
                 key={photos[activeIndex].storage_path}
                 path={photos[activeIndex].storage_path}
-                alt={`${listing.title}, photo ${activeIndex + 1} of ${photos.length}`}
+                alt={`${listing.title}, ${t('photo')} ${activeIndex + 1} ${t('of')} ${photos.length}`}
               />
             ) : (
               <span className="rental-photo-fallback">
                 <Icon name="image" size={40} />
-                <span>No photos added</span>
+                <span>{t('noPhotosAdded')}</span>
               </span>
             )}
             {photos.length > 0 && (
@@ -181,7 +187,7 @@ function RentalDetails({ id, user, trackViews }) {
               <button
                 type="button"
                 className="rental-gallery__arrow"
-                aria-label="Previous photo"
+                aria-label={t('previousPhoto')}
                 disabled={activeIndex === 0}
                 onClick={() => setActive(activeIndex - 1)}
               >
@@ -193,7 +199,7 @@ function RentalDetails({ id, user, trackViews }) {
                     <button
                       type="button"
                       className={i === activeIndex ? 'is-active' : ''}
-                      aria-label={`Show photo ${i + 1}`}
+                      aria-label={`${t('showPhoto')} ${i + 1}`}
                       aria-current={i === activeIndex ? 'true' : undefined}
                       onClick={() => setActive(i)}
                     >
@@ -205,7 +211,7 @@ function RentalDetails({ id, user, trackViews }) {
               <button
                 type="button"
                 className="rental-gallery__arrow"
-                aria-label="Next photo"
+                aria-label={t('nextPhoto')}
                 disabled={activeIndex === photos.length - 1}
                 onClick={() => setActive(activeIndex + 1)}
               >
@@ -218,17 +224,17 @@ function RentalDetails({ id, user, trackViews }) {
         <aside
           id="rental-request"
           className="rental-request"
-          aria-label="Rental rate and booking"
+          aria-label={t('rateBooking')}
           tabIndex={-1}
         >
           <div className="rental-request__rate">
-            <h2 className="rental-request__heading"><Icon name="calendar" size={18} />Rental rate</h2>
+            <h2 className="rental-request__heading"><Icon name="calendar" size={18} />{t('rentalRate')}</h2>
             <p className="detail__price">
-              {formatRate(listing.price, listing.price_period)}
+              {formatRate(listing.price, ['hour', 'day', 'week', 'month', 'year'].includes(listing.price_period) ? t(listing.price_period) : listing.price_period)}
             </p>
             {listing.deposit != null && (
               <p className="detail__meta">
-                Deposit: {formatPrice(listing.deposit)}
+                {t('deposit')}: {formatPrice(listing.deposit)}
               </p>
             )}
           </div>
@@ -245,12 +251,12 @@ function RentalDetails({ id, user, trackViews }) {
 
         <div className="listing-detail__content">
           <section className="listing-detail__section" id="rental-overview" tabIndex={-1}>
-            <h2>About this rental</h2>
+            <h2>{t('aboutRental')}</h2>
             <p className="prewrap">{listing.description}</p>
           </section>
           {specs.length > 0 && (
             <section className="listing-detail__section">
-              <h2>Details</h2>
+              <h2>{t('details')}</h2>
               <dl className="specs">
                 {specs.map((f) => (
                   <div key={f.key}>
@@ -261,9 +267,10 @@ function RentalDetails({ id, user, trackViews }) {
               </dl>
             </section>
           )}
+          <CatalogDetails details={listing.details}/>
           {listing.terms && (
             <section className="listing-detail__section">
-              <h2>Rental terms and conditions</h2>
+              <h2>{t('rentalTerms')}</h2>
               <p className="prewrap">{listing.terms}</p>
             </section>
           )}
@@ -282,19 +289,19 @@ function RentalDetails({ id, user, trackViews }) {
             </div>
             <div className="rental-owner__identity">
               <p className="detail__meta" id="rental-owner-title">
-                Listed by
+                {t('listedBy')}
               </p>
               <h2>{ownerName}</h2>
               <div className="rental-owner__badges">
                 <VerifiedBadge profile={owner} />
                 {owner?.account_type === 'business' && (
-                  <span className="badge badge--inline">Rental business</span>
+                  <span className="badge badge--inline">{t('rentalBusiness')}</span>
                 )}
               </div>
               <OwnerRating ownerId={listing.owner_id} />
               {owner && (
                 <p className="detail__meta">
-                  Member since {formatDate(owner.created_at)}
+                  {t('memberSince')} {formatDate(owner.created_at)}
                 </p>
               )}
               <MessageOwnerButton listing={listing} />
@@ -305,17 +312,18 @@ function RentalDetails({ id, user, trackViews }) {
             id="rental-reviews"
             tabIndex={-1}
             className="listing-detail__section listing-detail__reviews"
-            aria-label="Listing reviews"
+            aria-label={t('listingReviews')}
           >
             <ListingReviews listingId={listing.id} />
           </section>
           <section className="listing-detail__section rental-safety">
-            <h2><Icon name="shield" size={22} /> Handover &amp; safety</h2>
-            <p>Ask about the condition before requesting dates. Renters and owners arrange handover directly. eRental does not inspect listings.</p>
+            <h2><Icon name="shield" size={22} /> {t('handoverSafety')}</h2>
+            <p>{t('safetyNotice')}</p>
             <ReportListing
               key={`report-${listing.id}-${user?.id ?? 'guest'}`}
               listing={listing}
             />
+            <ReportMarketplaceUser key={'account-report-'+listing.owner_id} subjectId={listing.owner_id} label={t('reportListingOwner')}/>
           </section>
         </div>
       </div>

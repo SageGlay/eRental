@@ -43,3 +43,8 @@
   .moderation-toolbar { gap: var(--s2); }
   .moderation-toolbar > .btn, .admin-reports-page .moderation-tabs button { padding-inline: var(--s2); }
 }
+
+/* Long reasons, references and narrow admin workspaces retain all actions. */
+.moderation-toolbar > *, .moderation-queue-head > *, .moderation-card__buttons > * { min-width: 0; max-width: 100%; }
+.moderation-card__buttons .btn, .moderation-card__content .btn { max-width: 100%; overflow-wrap: anywhere; }
+.admin-reports-page .moderation-tabs { flex-wrap: wrap; }

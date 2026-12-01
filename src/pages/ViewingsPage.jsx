@@ -8,6 +8,7 @@ import Icon from '../components/Icon.jsx'
 import LoadError from '../components/LoadError.jsx'
 import PageHeading from '../components/PageHeading.jsx'
 import ViewingActionDialog from '../components/ViewingActionDialog.jsx'
+import { focusDestination } from '../lib/routeFocus.js'
 import '../styles/viewings.css'
 
 const pageSize = 20
@@ -195,6 +196,19 @@ export default function ViewingsPage() {
   const [selection, setSelection] = useState(null)
   const [notice, setNotice] = useState('')
   const title = useRef(null)
+  const retryFocus = useRef(null)
+
+  function retryRead() {
+    retryFocus.current = selected
+    reload()
+  }
+
+  useEffect(() => {
+    if (!result || result.error) return
+    const target = retryFocus.current
+    retryFocus.current = null
+    if (target && target === selected) focusDestination(document.getElementById('viewing-' + target))
+  }, [result, selected])
 
   function changeView(nextIncoming, nextFilter, nextPage = 1) {
     setParams({
@@ -253,7 +267,7 @@ export default function ViewingsPage() {
       </div>
       {notice && <p role="status" className="form-success">{notice}</p>}
       {!result && <p className="notice" role="status">Loading viewings…</p>}
-      {result?.error && <LoadError onRetry={reload}>We couldn’t load your viewings. Check your connection and try again.</LoadError>}
+      {result?.error && <LoadError onRetry={retryRead}>We couldn’t load your viewings. Check your connection and try again.</LoadError>}
       {result?.missing && <p className="notice" role="status">This viewing is no longer available to your account.</p>}
       {result?.rows?.length === 0 && (
         <EmptyState icon="calendar" title="No viewings here" action={<Link className="btn btn-primary" to="/listings">Browse rentals</Link>}>
