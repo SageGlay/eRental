@@ -1,0 +1,52 @@
+.app-dialog:has(> .transaction-receipt) > .dialog-heading > .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.transaction-receipt {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+.transaction-receipt__amount {
+  padding: var(--s4);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+}
+.transaction-receipt__amount span { display: block; font-size: .875rem; font-weight: 650; }
+.transaction-receipt__amount strong {
+  display: block;
+  margin-top: var(--s1);
+  font: 750 clamp(1.5rem, 6vw, 2.25rem)/1.15 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.transaction-receipt h3 { margin: 0; font-size: 1.125rem; overflow-wrap: anywhere; }
+.transaction-receipt__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3) var(--s4);
+  margin: 0;
+}
+.transaction-receipt__facts dt { font-size: .8125rem; color: var(--muted); }
+.transaction-receipt__facts dd {
+  margin: var(--s1) 0 0;
+  font-size: .9rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.transaction-receipt__reference { grid-column: 1 / -1; }
+.transaction-receipt__notes {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: .875rem;
+}
+.transaction-receipt__notes p { margin: 0; }
+.transaction-receipt__actions { display: flex; justify-content: flex-end; }
+@media (max-width: 360px) {
+  .transaction-receipt__facts { grid-template-columns: 1fr; }
+}
