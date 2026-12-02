@@ -21,7 +21,7 @@
 }
 .profile-index a:hover { background: var(--surface); }
 .profile-form, .profile-settings, .profile-loading {
-  padding: var(--s5); border: 1px solid var(--border); background: var(--surface-elevated);
+  padding: var(--s5); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-elevated);
 }
 .profile-section-heading {
   display: flex; align-items: baseline; gap: var(--s3); padding-bottom: var(--s4); margin-bottom: var(--s5);
@@ -61,6 +61,8 @@
 .profile-settings__row h3 { margin: 0 0 var(--s1); font-size: .9375rem; }
 .profile-settings__row > div { min-width: 0; }
 .profile-settings__row p { overflow-wrap: anywhere; }
+.profile-settings__row .language-control { min-width: min(8rem, 100%); }
+.profile-settings__row > .btn { min-height: 44px; }
 .profile-loading .skeleton { display: block; margin-bottom: var(--s5); }
 @media (min-width: 900px) {
   .profile-layout { grid-template-columns: minmax(14rem,.72fr) minmax(0,1.7fr); gap: var(--s7); }

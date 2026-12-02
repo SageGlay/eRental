@@ -5,6 +5,10 @@ import { useAuth } from '../context/AuthContext.jsx'
 import LoadError from '../components/LoadError.jsx'
 import VerifiedBadge from '../components/VerifiedBadge.jsx'
 import ThemeControl from '../components/ThemeControl.jsx'
+import LanguageControl from '../components/LanguageControl.jsx'
+import { useLocale } from '../context/LocaleContext.jsx'
+import { useToast } from '../context/ToastContext.jsx'
+import { accountText } from '../lib/accountLocale.js'
 import PageHeading from '../components/PageHeading.jsx'
 import BlockedAccounts from '../components/BlockedAccounts.jsx'
 import Icon from '../components/Icon.jsx'
@@ -12,12 +16,14 @@ import UnsavedChangesGuard from '../components/UnsavedChangesGuard.jsx'
 import '../styles/profile.css'
 
 function ProfileForm({ user, profile, onSaved }) {
+  const { locale } = useLocale()
+  const text = key => accountText(locale, key)
+  const toast = useToast()
   const [displayName, setDisplayName] = useState(profile.display_name)
   const [accountType, setAccountType] = useState(profile.account_type)
   const [businessName, setBusinessName] = useState(profile.business_name ?? '')
   const [error, setError] = useState('')
   const [invalidField, setInvalidField] = useState('')
-  const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [baseline, setBaseline] = useState({
     displayName: profile.display_name,
@@ -43,19 +49,15 @@ function ProfileForm({ user, profile, onSaved }) {
     if (submitting.current) return
     setError('')
     setInvalidField('')
-    setSaved(false)
     const name = displayName.trim()
     const business = businessName.trim()
     if (name.length < 1 || name.length > 80)
-      return invalid('displayName', 'Display name must be 1 to 80 characters.')
+      return invalid('displayName', text('profileNameError'))
     if (
       accountType === 'business' &&
       (business.length < 2 || business.length > 120)
     ) {
-      return invalid(
-        'businessName',
-        'Please enter your business name (2 to 120 characters).',
-      )
+      return invalid('businessName', text('profileBusinessError'))
     }
 
     setBusy(true)
@@ -71,10 +73,7 @@ function ProfileForm({ user, profile, onSaved }) {
         .eq('id', user.id)
         .select('id')
         .single()
-      if (err || !data)
-        return setError(
-          'We couldn’t save your profile. Try again. Your changes are still here.',
-        )
+      if (err || !data) return setError(text('profileSaveError'))
       setDisplayName(name)
       setBusinessName(accountType === 'business' ? business : '')
       setBaseline({
@@ -82,12 +81,10 @@ function ProfileForm({ user, profile, onSaved }) {
         accountType,
         businessName: accountType === 'business' ? business : '',
       })
-      setSaved(true)
+      toast(text('profileSaved'))
       onSaved()
     } catch {
-      setError(
-        'We couldn’t confirm your profile was saved. Try again. Your changes are still here.',
-      )
+      setError(text('profileUnknown'))
     } finally {
       submitting.current = false
       setBusy(false)
@@ -105,13 +102,13 @@ function ProfileForm({ user, profile, onSaved }) {
       <div className="profile-section-heading">
         <Icon name="user" />
         <div>
-          <h2>Public profile</h2>
-          <p>Choose how your name appears on listings and rental requests.</p>
+          <h2>{text('publicProfile')}</h2>
+          <p>{text('profileIntro')}</p>
         </div>
       </div>
       <fieldset className="form-controls" disabled={busy}>
         <div className="field">
-          <label htmlFor="displayName">Display name</label>
+          <label htmlFor="displayName">{text('displayName')}</label>
           <input
             ref={nameInput}
             id="displayName"
@@ -121,17 +118,14 @@ function ProfileForm({ user, profile, onSaved }) {
             value={displayName}
             aria-invalid={invalidField === 'displayName' || undefined}
             aria-describedby={`displayName-hint${invalidField === 'displayName' ? ' profile-error' : ''}`}
-            onChange={(e) => {
-              setDisplayName(e.target.value)
-              setSaved(false)
-            }}
+            onChange={event => setDisplayName(event.target.value)}
           />
           <span className="field__hint" id="displayName-hint">
-            Use a name renters and owners will recognize.
+            {text('profileNameHint')}
           </span>
         </div>
         <fieldset className="field--choices profile-account-choices">
-          <legend>Account type</legend>
+          <legend>{text('accountType')}</legend>
           <div className="profile-account-options">
             <label
               className={`choice profile-account-choice${accountType === 'individual' ? ' is-selected' : ''}`}
@@ -140,14 +134,11 @@ function ProfileForm({ user, profile, onSaved }) {
                 type="radio"
                 name="accountType"
                 checked={accountType === 'individual'}
-                onChange={() => {
-                  setAccountType('individual')
-                  setSaved(false)
-                }}
+                onChange={() => setAccountType('individual')}
               />
               <span>
-                <strong>Individual</strong>
-                <span>Rent for yourself or list things you own.</span>
+                <strong>{text('individual')}</strong>
+                <span>{text('individualHint')}</span>
               </span>
             </label>
             <label
@@ -157,21 +148,18 @@ function ProfileForm({ user, profile, onSaved }) {
                 type="radio"
                 name="accountType"
                 checked={accountType === 'business'}
-                onChange={() => {
-                  setAccountType('business')
-                  setSaved(false)
-                }}
+                onChange={() => setAccountType('business')}
               />
               <span>
-                <strong>Rental business</strong>
-                <span>Represent your rental business.</span>
+                <strong>{text('business')}</strong>
+                <span>{text('businessHint')}</span>
               </span>
             </label>
           </div>
         </fieldset>
         {accountType === 'business' && (
           <div className="field">
-            <label htmlFor="businessName">Business name</label>
+            <label htmlFor="businessName">{text('businessName')}</label>
             <input
               ref={businessInput}
               id="businessName"
@@ -183,10 +171,7 @@ function ProfileForm({ user, profile, onSaved }) {
               aria-describedby={
                 invalidField === 'businessName' ? 'profile-error' : undefined
               }
-              onChange={(e) => {
-                setBusinessName(e.target.value)
-                setSaved(false)
-              }}
+              onChange={event => setBusinessName(event.target.value)}
             />
           </div>
         )}
@@ -194,8 +179,7 @@ function ProfileForm({ user, profile, onSaved }) {
       <div className="profile-verification-note">
         <Icon name="shield" />
         <p>
-          Changing your display name, business name or account type clears an
-          existing verification and requires a new review.
+          {text('profileVerification')}
         </p>
       </div>
       {error && (
@@ -203,14 +187,9 @@ function ProfileForm({ user, profile, onSaved }) {
           {error}
         </p>
       )}
-      {saved && (
-        <p className="form-success" role="status">
-          Profile saved.
-        </p>
-      )}
       <div className="profile-save">
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Save changes'}
+          {busy ? text('profileSaving') : text('profileSave')}
         </button>
       </div>
     </form>
@@ -218,14 +197,16 @@ function ProfileForm({ user, profile, onSaved }) {
 }
 
 export default function ProfilePage() {
+  const { locale, t } = useLocale()
+  const text = key => accountText(locale, key)
   const { user, profile, profileLoading, profileError, refreshProfile } =
     useAuth()
   const authoritativeProfile = !profileLoading && !profileError ? profile : null
   return (
-    <section className="container page profile-page">
-      <PageHeading title="My profile" />
+    <section lang={locale} className="container page profile-page">
+      <PageHeading title={t('profile')} />
       <div className="profile-layout">
-        <aside className="profile-sidebar" aria-label="Account overview">
+        <aside className="profile-sidebar" aria-label={text('profileOverview')}>
           <div className="profile-identity">
             <span className="profile-avatar" aria-hidden="true">
               {profile?.display_name?.trim().slice(0, 1).toUpperCase() || (
@@ -233,31 +214,31 @@ export default function ProfilePage() {
               )}
             </span>
             <div>
-              <h2>{profile?.display_name || 'Your account'}</h2>
+              <h2>{profile?.display_name || text('yourAccount')}</h2>
               {authoritativeProfile && (
                 <p className="profile-kind">
                   {authoritativeProfile.account_type === 'business'
-                    ? 'Rental business'
-                    : 'Individual account'}
+                    ? text('business')
+                    : text('individualAccount')}
                 </p>
               )}
               <VerifiedBadge profile={authoritativeProfile} />
             </div>
           </div>
-          <nav className="profile-index" aria-label="Profile sections">
+          <nav className="profile-index" aria-label={text('profileSections')}>
             <a href="#public-profile">
-              <Icon name="user" size={18} /> Public profile
+              <Icon name="user" size={18} /> {text('publicProfile')}
             </a>
             <Link to="/verification">
-              <Icon name="shield" size={18} /> Account verification
+              <Icon name="shield" size={18} /> {t('verification')}
             </Link>
             <a href="#account-settings">
-              <Icon name="sliders" size={18} /> Account settings
+              <Icon name="sliders" size={18} /> {t('accountSettings')}
             </a>
           </nav>
         </aside>
         <div className="profile-editor">
-          <section id="public-profile" aria-label="Edit public profile">
+          <section id="public-profile" aria-label={text('editPublicProfile')}>
             {profileError && (
               <LoadError onRetry={refreshProfile}>{profileError}</LoadError>
             )}
@@ -271,7 +252,7 @@ export default function ProfilePage() {
             ) : profileLoading ? (
               <div className="profile-loading" role="status" aria-busy="true">
                 <span className="skeleton skeleton--line" aria-hidden="true" />
-                <p>Loading your profile…</p>
+                <p>{text('profileLoading')}</p>
               </div>
             ) : null}
           </section>
@@ -280,27 +261,34 @@ export default function ProfilePage() {
             className="profile-settings"
             aria-labelledby="settings-heading"
           >
-            <h2 id="settings-heading">Account settings</h2>
+            <h2 id="settings-heading">{t('accountSettings')}</h2>
             <div className="profile-settings__row">
               <div>
-                <h3>Sign-in email</h3>
+                <h3>{text('signInEmail')}</h3>
                 <p>{user.email}</p>
               </div>
               <Link to="/forgot-password" className="btn btn-small">
-                Reset password
+                {t('resetPassword')}
               </Link>
             </div>
             <div className="profile-settings__row">
               <div>
-                <h3>Appearance</h3>
-                <p>Choose a color theme for this browser.</p>
+                <h3>{text('appearance')}</h3>
+                <p>{text('appearanceHint')}</p>
               </div>
               <ThemeControl />
             </div>
             <div className="profile-settings__row">
               <div>
-                <h3>Marketplace information</h3>
-                <p><Link to="/terms">Terms and conditions</Link> · <Link to="/privacy">Privacy notice</Link></p>
+                <h3>{t('language')}</h3>
+                <p>{text('languageHint')}</p>
+              </div>
+              <LanguageControl />
+            </div>
+            <div className="profile-settings__row">
+              <div>
+                <h3>{text('marketplaceInfo')}</h3>
+                <p><Link to="/terms">{t('terms')}</Link> · <Link to="/privacy">{t('privacy')}</Link></p>
               </div>
             </div>
             <BlockedAccounts key={user.id} userId={user.id} />
