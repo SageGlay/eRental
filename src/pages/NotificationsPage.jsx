@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
+import { useLocale } from '../context/LocaleContext.jsx'
 import { useNotifications } from '../context/NotificationsContext.jsx'
+import { useToast } from '../context/ToastContext.jsx'
 import { notificationDisplay } from '../lib/notifications.js'
-import { formatTime } from '../lib/messages.js'
+import { formatNotificationTime, notificationEventCopy, notificationText } from '../lib/notificationCopy.js'
 import { supabase } from '../lib/supabaseClient.js'
 import PageHeading from '../components/PageHeading.jsx'
 import NotificationPreferences from '../components/NotificationPreferences.jsx'
@@ -25,6 +27,9 @@ function dateGroup(stamp, today, yesterday) {
 
 function NotificationCenter({ userId }) {
   const navigate = useNavigate()
+  const { locale, t } = useLocale()
+  const toast = useToast()
+  const copy = (text) => notificationText(locale, text)
   const [params, setParams] = useSearchParams()
   const unreadOnly = params.get('view') === 'unread'
   const pageNumber = Number(params.get('page') ?? 1)
@@ -35,7 +40,6 @@ function NotificationCenter({ userId }) {
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(null)
   const [actionError, setActionError] = useState(null)
-  const [notice, setNotice] = useState('')
   const mutation = useRef(null)
   const heading = useRef(null)
 
@@ -96,7 +100,6 @@ function NotificationCenter({ userId }) {
   function showView(unread, pageToShow = 1) {
     setParams({ ...(unread ? { view: 'unread' } : {}), ...(pageToShow > 1 ? { page: String(pageToShow) } : {}) })
     setActionError(null)
-    setNotice('')
   }
 
   async function markRead(id, destination = null) {
@@ -104,7 +107,6 @@ function NotificationCenter({ userId }) {
     const controller = new AbortController()
     mutation.current = controller
     setBusy(id ?? 'all')
-    setNotice('')
     setActionError(null)
     const deadline = setTimeout(() => controller.abort(), 15000)
     try {
@@ -116,7 +118,7 @@ function NotificationCenter({ userId }) {
       refresh()
       if (destination) navigate(destination)
       else {
-        setNotice(id ? 'Notification marked as read.' : 'Notifications marked as read.')
+        toast(copy(id ? 'Notification marked as read.' : 'Notifications marked as read.'))
         heading.current?.focus()
       }
     } catch {
@@ -141,6 +143,9 @@ function NotificationCenter({ userId }) {
 
   const current = result?.viewKey === viewKey ? result : null
   const rows = current?.rows ?? []
+  const countLabel = unreadCount !== null
+    ? locale === 'fil' ? `${unreadCount} na hindi pa nababasa` : `${unreadCount} unread`
+    : copy(countError ? 'Unread count unavailable.' : 'Checking unread count…')
   const now = new Date()
   const yesterday = new Date(now)
   yesterday.setDate(yesterday.getDate() - 1)
@@ -152,75 +157,76 @@ function NotificationCenter({ userId }) {
   }
 
   return (
-    <section className="container page notifications-page">
-      <PageHeading title="Notifications" actions={
+    <section lang={locale} className="container page notifications-page">
+      <PageHeading title={copy('Notifications')} actions={
         <button type="button" className="btn" onClick={refresh}>
-          <Icon name="refresh" size={18} /> Refresh
+          <Icon name="refresh" size={18} />{copy('Refresh')}
         </button>
       }>
-        {unreadCount !== null ? `${unreadCount} unread` : countError ? 'Unread count unavailable.' : 'Checking unread count…'}
+        <p aria-live="polite">{countLabel}</p>
       </PageHeading>
-      <NotificationPreferences key={userId} userId={userId}/>
-      <div className="inbox-layout">
-        <aside className="inbox-mailboxes" aria-label="Notification filters">
-          <div role="group" aria-label="Show notifications">
-            <button type="button" aria-pressed={!unreadOnly} onClick={() => showView(false)}><Icon name="bell" />All notifications</button>
-            <button type="button" aria-pressed={unreadOnly} onClick={() => showView(true)}><Icon name="clock" />Unread</button>
-          </div>
-        </aside>
-        <section className="inbox-panel" aria-labelledby="notification-activity-title">
-          <div className="inbox-panel__tools">
-            <h2 id="notification-activity-title" tabIndex={-1} ref={heading}>{unreadOnly ? 'Unread activity' : 'Your activity'}</h2>
-            <button type="button" className="btn" disabled={Boolean(busy) || !(unreadCount > 0 || rows.some((row) => !row.read_at))}
+      <div className="notification-center">
+        <section className="notification-activity" aria-labelledby="notification-activity-title">
+          <h2 id="notification-activity-title" tabIndex={-1} ref={heading}>{copy(unreadOnly ? 'Unread activity' : 'Your activity')}</h2>
+          <div className="notification-toolbar">
+            <div className="notification-tabs" role="group" aria-label={copy('Show notifications')}>
+              <button type="button" aria-pressed={!unreadOnly} onClick={() => showView(false)}>{copy('All notifications')}</button>
+              <button type="button" aria-pressed={unreadOnly} onClick={() => showView(true)}>{copy('Unread')}</button>
+            </div>
+            <button type="button" className="btn btn-ghost" disabled={Boolean(busy) || !(unreadCount > 0 || rows.some((row) => !row.read_at))}
               onClick={() => markRead(null)}>
-              <Icon name="check" size={16} />{busy === 'all' ? 'Marking as read…' : 'Mark all as read'}
+              <Icon name="check" size={16} />{copy(busy === 'all' ? 'Marking as read…' : 'Mark all as read')}
             </button>
           </div>
-          {notice && <p role="status" className="form-success">{notice}</p>}
-          {actionError && <p role="alert" className="form-error">{actionError}</p>}
+          {actionError && <p role="alert" className="form-error">{copy(actionError)}</p>}
           {!current && <div role="status" className="inbox-loading" aria-busy="true">
-            <span className="sr-only">Loading notifications…</span>
+            <span className="sr-only">{copy('Loading notifications…')}</span>
             {[1, 2, 3].map((key) => <div key={key} className="skeleton" aria-hidden="true" />)}
           </div>}
-          {current?.error && <LoadError onRetry={refresh}>{current.error}</LoadError>}
+          {current?.error && <LoadError onRetry={refresh}>{copy(current.error)}</LoadError>}
           {current && !current.error && !rows.length && <EmptyState
             icon={<Icon name={unreadOnly ? 'check' : 'bell'} size={28} />}
-            title={unreadOnly ? 'You’re all caught up' : 'No notifications yet'}
-            action={unreadOnly && <button type="button" className="btn" onClick={() => showView(false)}>Show all notifications</button>}
-          >{unreadOnly ? 'You have no unread notifications.' : 'Updates about rentals, messages and account verification will appear here.'}</EmptyState>}
+            title={copy(unreadOnly ? 'You’re all caught up' : 'No notifications yet')}
+            action={unreadOnly && <button type="button" className="btn" onClick={() => showView(false)}>{copy('Show all notifications')}</button>}
+          >{copy(unreadOnly ? 'You have no unread notifications.' : 'Updates about rentals, messages and account verification will appear here.')}</EmptyState>}
           {[...grouped].map(([label, group]) => (
             <div className="notification-group" key={label}>
-              <h3>{label}</h3>
-              <ul aria-label={label}>
+              <h3>{copy(label)}</h3>
+              <ul aria-label={copy(label)}>
                 {group.map((row) => {
-                  const { icon, title, description, to } = notificationDisplay(row)
+                  const { icon, title, description, to } = notificationEventCopy(locale, row.event_type, notificationDisplay(row))
+                  const markLabel = locale === 'fil' ? `Markahang nabasa ang “${title}”` : `Mark ${title} as read`
                   return (
                     <li key={row.id} className={'notification-row' + (row.read_at ? '' : ' notification-row--unread')}>
-                      <span className="notification-icon"><Icon name={icon} /></span>
+                      <span className="notification-icon" aria-hidden="true"><Icon name={icon} /></span>
                       <div className="notification-details">
-                        {to ? <Link to={to} onClick={(event) => openNotification(event, row, to)}>{title}</Link> : <strong>{title}</strong>}
+                        <div className="notification-title">
+                          {to ? <Link to={to} onClick={(event) => openNotification(event, row, to)}>{title}</Link> : <strong>{title}</strong>}
+                          {!row.read_at && <span className="notification-unread-dot" aria-hidden="true" />}
+                          <span className="sr-only">{copy(row.read_at ? 'Read' : 'Unread')}</span>
+                        </div>
                         <p>{description}</p>
-                        <time dateTime={row.created_at}>{formatTime(row.created_at)}</time>
+                        <time dateTime={row.created_at}>{formatNotificationTime(locale, row.created_at)}</time>
                       </div>
-                      <div className="notification-controls">
-                        <span className="notification-state">{row.read_at ? 'Read' : 'Unread'}</span>
-                        {!row.read_at && <button className="btn btn-ghost" type="button" disabled={Boolean(busy)}
-                          aria-label={`Mark ${title} as read`} onClick={() => markRead(row.id)}>
-                          {busy === row.id ? 'Saving…' : 'Mark as read'}
-                        </button>}
-                      </div>
+                      {!row.read_at && <div className="notification-controls">
+                        <button className="btn btn-ghost" type="button" disabled={Boolean(busy)}
+                          aria-label={markLabel} onClick={() => markRead(row.id)}>
+                          {busy === row.id ? t('saving') : copy('Mark as read')}
+                        </button>
+                      </div>}
                     </li>
                   )
                 })}
               </ul>
             </div>
           ))}
-          {current?.total > pageSize && <nav className="notification-pagination" aria-label="Notification pages">
-            <button className="btn" type="button" disabled={page === 1} onClick={() => showView(unreadOnly, page - 1)}>Previous</button>
-            <span>Page {page} of {Math.ceil(current.total / pageSize)}</span>
-            <button className="btn" type="button" disabled={page * pageSize >= current.total} onClick={() => showView(unreadOnly, page + 1)}>Next</button>
+          {current?.total > pageSize && <nav className="notification-pagination" aria-label={copy('Notification pages')}>
+            <button className="btn" type="button" disabled={page === 1} onClick={() => showView(unreadOnly, page - 1)}>{t('previous')}</button>
+            <span>{locale === 'fil' ? `Pahina ${page} sa ${Math.ceil(current.total / pageSize)}` : `Page ${page} of ${Math.ceil(current.total / pageSize)}`}</span>
+            <button className="btn" type="button" disabled={page * pageSize >= current.total} onClick={() => showView(unreadOnly, page + 1)}>{t('next')}</button>
           </nav>}
         </section>
+        <NotificationPreferences key={userId} userId={userId} />
       </div>
     </section>
   )
