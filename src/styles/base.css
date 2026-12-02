@@ -54,6 +54,15 @@ svg.icon { flex-shrink: 0; vertical-align: middle; }
 .page-heading__actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .eyebrow { display: block; margin-bottom: var(--s3); font-size: .75rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; color: var(--muted); }
 .panel { padding: var(--s5); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-elevated); }
+.information-panel {
+  display: flex; align-items: flex-start; gap: var(--s3);
+  margin-block-start: var(--s6); padding: var(--s4);
+  border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface); color: var(--muted); font-size: .875rem;
+}
+.information-panel h2 { margin: 0 0 var(--s1); font-size: 1rem; letter-spacing: -.01em; color: var(--text); }
+.information-panel > .icon { flex-shrink: 0; }
+.information-panel p:last-child { margin-bottom: 0; }
 .skeleton { background: var(--surface); border-radius: var(--r-sm); animation: skeleton-pulse 1.5s ease-in-out infinite alternate; }
 .skeleton--image { aspect-ratio: 4 / 3; margin-bottom: var(--s4); }
 .skeleton--line { height: 20px; width: 90%; margin-bottom: var(--s3); }

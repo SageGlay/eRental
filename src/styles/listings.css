@@ -121,6 +121,5 @@
 .review__meta { color: var(--muted); font-size: 0.875rem; }
 
 /* Reports and admin */
-.btn-small { min-height: 36px; padding: 0 var(--s3); font-size: 0.875rem; }
 .report-box { margin-top: var(--s3); }
 .admin-note { min-width: 180px; min-height: 40px; padding: 0 var(--s3); border: 1px solid var(--input-border); border-radius: var(--r-sm); font: inherit; }

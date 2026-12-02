@@ -11,6 +11,7 @@ import { downloadText, manilaToday } from '../lib/secureDashboard.js'
 import { financeData, financePageTotals, financePreset, financeRange, financeReceipt, financialCsv } from '../lib/secureFinanceCenter.js'
 import EmptyState from '../components/EmptyState.jsx'
 import Icon from '../components/Icon.jsx'
+import InformationPanel from '../components/InformationPanel.jsx'
 import LoadError from '../components/LoadError.jsx'
 import PageHeading from '../components/PageHeading.jsx'
 import ReceiptPreview from '../components/ReceiptPreview.jsx'
@@ -188,6 +189,7 @@ function Finance() {
   const [receipt, setReceipt] = useState(null)
   const active = useRef(null)
   const exporting = useRef(null)
+  const recordsHeading = useRef(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -250,6 +252,11 @@ function Finance() {
   function refresh() {
     setError('')
     setRequest({ ...request })
+  }
+
+  function changePage(offset) {
+    recordsHeading.current?.focus()
+    setRequest(previous => ({ ...previous, p_page: previous.p_page + offset }))
   }
 
   function showReceipt(row) {
@@ -332,9 +339,9 @@ function Finance() {
 
           <section className="finance-records" aria-labelledby="finance-records-title">
             <div className="finance-records__heading">
-              <h2 id="finance-records-title">{tr(request.p_view === 'schedule' ? 'Payment schedule' : 'Transaction history')}</h2>
+              <h2 id="finance-records-title" tabIndex={-1} ref={recordsHeading}>{tr(request.p_view === 'schedule' ? 'Payment schedule' : 'Transaction history')}</h2>
               <div className="finance-records__controls">
-                <button type="button" className="btn btn-ghost" disabled={busy || !current} onClick={refresh}><Icon name="refresh" size={16} />{tr('Refresh')}</button>
+                <button type="button" className="btn btn-ghost" aria-disabled={busy || !current} onClick={() => { if (current && !busy) refresh() }}><Icon name="refresh" size={16} />{tr('Refresh')}</button>
                 {data?.balanced && <button type="button" className="btn" disabled={busy} onClick={exportCsv}>{busy ? tr('Preparing…') : tr('Download complete filtered CSV')}</button>}
               </div>
             </div>
@@ -348,26 +355,22 @@ function Finance() {
             ))}
             {data?.balanced && (
               <nav className="finance-pagination" aria-label={tr('Financial record pages')}>
-                <button type="button" className="btn btn-ghost" disabled={busy || request.p_page === 0} onClick={() => setRequest(previous => ({ ...previous, p_page: previous.p_page - 1 }))}>{tr('Previous')}</button>
+                <button type="button" className="btn btn-ghost" disabled={busy || request.p_page === 0} onClick={() => changePage(-1)}>{tr('Previous')}</button>
                 <span>{tr('Page')} {request.p_page + 1}</span>
-                <button type="button" className="btn btn-ghost" disabled={busy || !data.overflow || request.p_page === 10000} onClick={() => setRequest(previous => ({ ...previous, p_page: previous.p_page + 1 }))}>{tr('Next')}</button>
+                <button type="button" className="btn btn-ghost" disabled={busy || !data.overflow || request.p_page === 10000} onClick={() => changePage(1)}>{tr('Next')}</button>
               </nav>
             )}
           </section>
 
-          <aside className="finance-information" aria-labelledby="finance-information-title">
-            <Icon name="shield" size={20} />
-            <div>
-              <h2 id="finance-information-title">{tr('Payment information')}</h2>
-              <p><strong>{tr('Simulation only')}.</strong> {tr('No real money is collected, transferred or refunded.')} {tr('Exported records are not tax receipts or proof of actual transfer.')}</p>
-              <details>
-                <summary>{tr('Financial records')}</summary>
-                <p>{tr('Schedule filters use contractual due dates, including future dates. History filters use actual recorded event dates. Only mutually accepted secure contracts are included.')}</p>
-                <p>{tr('Payment records retain original funding and separately show releases, refunds and deductions.')}</p>
-                {data?.legacy > 0 && <p>{tr('Legacy bookings are excluded from secure financial records.')}</p>}
-              </details>
-            </div>
-          </aside>
+          <InformationPanel title={tr('Payment information')}>
+            <p><strong>{tr('Simulation only')}.</strong> {tr('No real money is collected, transferred or refunded.')} {tr('Exported records are not tax receipts or proof of actual transfer.')}</p>
+            <details>
+              <summary>{tr('Financial records')}</summary>
+              <p>{tr('Schedule filters use contractual due dates, including future dates. History filters use actual recorded event dates. Only mutually accepted secure contracts are included.')}</p>
+              <p>{tr('Payment records retain original funding and separately show releases, refunds and deductions.')}</p>
+              {data?.legacy > 0 && <p>{tr('Legacy bookings are excluded from secure financial records.')}</p>}
+            </details>
+          </InformationPanel>
         </div>
       </div>
       {selectedReceipt && <ReceiptPreview record={selectedReceipt.row} text={selectedReceipt.text} onClose={() => setReceipt(null)} tr={tr} />}

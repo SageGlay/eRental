@@ -70,6 +70,7 @@ test('financial selectors preserve applied dates and export the complete filtere
   expect(applied.p_from).toBe(initial.p_to)
   expect((Date.parse(applied.p_to) - Date.parse(applied.p_from)) / 86400000).toBe(30)
   await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Transaction history', exact: true })).toBeFocused()
   await expect(table.getByRole('row', { name: /Additional rental/ })).toBeVisible()
   expect(calls(model, endpoint, 'POST').at(-1).body).toEqual({ ...applied, p_page: 1 })
   const downloadEvent = page.waitForEvent('download')
@@ -120,8 +121,11 @@ test('mobile history keeps peso amounts and downloads the canonical receipt with
 
 test('reconciliation withholds currency totals and export while keeping refresh available', async ({ page }) => {
   let balanced = false
+  let completeRefresh
+  const refreshPending = new Promise(resolve => { completeRefresh = resolve })
   await mockMarketplace(page, async (route, { url, body }) => {
     if (url.pathname !== endpoint) return false
+    if (balanced) await refreshPending
     await json(route, financialFixture(body, { balanced }))
     return true
   })
@@ -130,8 +134,17 @@ test('reconciliation withholds currency totals and export while keeping refresh 
   await expect(page.getByRole('region', { name: 'Totals on this page' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Download complete filtered CSV' })).toHaveCount(0)
   balanced = true
-  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  const refresh = page.getByRole('button', { name: 'Refresh', exact: true })
+  await refresh.focus()
+  await page.keyboard.press('Enter')
+  try {
+    await expect(refresh).toBeFocused()
+    await expect(refresh).toBeDisabled()
+  } finally {
+    completeRefresh()
+  }
   await expect(page.getByRole('region', { name: 'Totals on this page' })).toBeVisible()
+  await expect(refresh).toBeFocused()
   await expect(page.getByRole('button', { name: 'Download complete filtered CSV' })).toBeEnabled()
 })
 
