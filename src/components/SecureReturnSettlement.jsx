@@ -11,8 +11,13 @@ import {agreementAcceptance} from '../lib/agreementPresentation.js'
 import '../styles/secure-agreement.css'
 import {depositProposal} from '../lib/depositProposal.js'
 import Dialog from './Dialog.jsx'
+import RentalDisclosure from './RentalDisclosure.jsx'
+import {useLocale} from '../context/LocaleContext.jsx'
+import {rentalText} from '../lib/rentalRecordCopy.js'
 const money=n=>formatPrice(Number(n)/100)
 export default function SecureReturnSettlement({booking,owner,settlement,onProgress}){
+ const {locale}=useLocale()
+ const tr=message=>rentalText(locale,message)
  const id=booking.id
  const [state,setState]=useState(null),[error,setError]=useState(''),[feedback,setFeedback]=useState('')
  const [file,setFile]=useState(null),[condition,setCondition]=useState('good'),[notes,setNotes]=useState(''),[claim,setClaim]=useState('0'),[claimReason,setClaimReason]=useState(''),[response,setResponse]=useState(''),[cancelReason,setCancelReason]=useState('')
@@ -69,7 +74,7 @@ export default function SecureReturnSettlement({booking,owner,settlement,onProgr
    timer=setTimeout(()=>c.abort(),15000)
    const {data,error}=await supabase.rpc(name,args).abortSignal(c.signal)
    if(error||decision.kind==='return'&&data!==decision.draft.id)throw Error('Unconfirmed')
-   if(working.current===c){draft.current=null;setDecision(null);setFeedback('Recorded for review. No real money transferred.');await load()}
+   if(working.current===c){draft.current=null;setDecision(null);setFeedback('Recorded for review.');await load()}
   }catch{if(working.current===c){setDecision(null);setError('Update not confirmed. Check the refreshed record before retrying.');await load()}}
   finally{clearTimeout(timer);clearTimeout(storageTimer);if(working.current===c){working.current=null;setBusy(false)}}
  }
@@ -78,30 +83,31 @@ export default function SecureReturnSettlement({booking,owner,settlement,onProgr
  const deposit=Math.round(Number(booking.deposit||0)*100)
  const proposed=depositProposal(deposit,r?Number(r.claim_centavos):null)
  const draftProposal=decision?.kind==='return'?depositProposal(deposit,decision.draft.amount):null
- return <section className="availability-calendar" aria-label="Return and settlement">
-  <h2>Return and settlement</h2>
-  <p className="detail__meta">The owner records item receipt and condition. The renter confirms the item was returned and accepts or disputes the claim. An administrator reviews the records before settlement.</p>
-  {feedback&&<p role="status" className="form-success">{feedback}</p>}{error&&<p role="alert" className="form-error">{error}</p>}
-  <button type="button" className="btn btn-ghost" disabled={busy||!state} onClick={()=>{setError('');load()}}>Refresh return records</button>
-  {settlement&&<p><strong>{settlement.outcome==='completed'?'Rental settled and completed':'Cancellation settled'}</strong> · {settlement.reason}</p>}
-  {!state?<p role="status">Checking return records…</p>:state.failed?<p>Records unavailable.</p>:<>
+ return <section className="rental-section" aria-labelledby="rental-return-heading">
+  <header className="rental-section__heading">
+   <h2 id="rental-return-heading">{tr('Return and settlement')}</h2>
+   <button type="button" className="btn btn-ghost" disabled={busy||!state} onClick={()=>{setError('');load()}}>{tr('Refresh return records')}</button>
+  </header>
+  {feedback&&<p role="status" className="form-success">{tr(feedback)}</p>}{error&&<p role="alert" className="form-error">{tr(error)}</p>}
+  {settlement&&<div className="secure-agreement__review"><h3>{tr(settlement.outcome==='completed'?'Rental settled and completed':'Cancellation settled')}</h3><p>{settlement.reason}</p></div>}
+  {!state?<p role="status">{tr('Checking return records…')}</p>:state.failed?<p>{tr('Records unavailable.')}</p>:<>
    {r?<><h3>Return evidence</h3><p>Condition: {CONDITIONS[r.condition]||r.condition}</p><p className="prewrap">{r.notes}</p><PrivateHandoverPhoto key={r.id} path={r.photo_path} bucket={RETURN_BUCKET} alt="Submitted condition of the returned item"/>
     <DepositBreakdown proposal={proposed}/>
     {r.claim_reason&&<p className="prewrap">Deduction justification: {r.claim_reason}</p>}
     <p>Renter response: {r.renter_response==='accept'?'Accepted':r.renter_response==='dispute'?'Disputed':'Awaiting response'}{r.response_note?' — '+r.response_note:''}</p>
     {!owner&&open&&!r.renter_response&&<><button className="btn btn-primary" type="button" disabled={busy} onClick={()=>choose('accept')}>Confirm return and accept condition/claim</button><form onSubmit={e=>{e.preventDefault();choose('dispute',response)}}><div className="field"><label htmlFor="return-dispute">Dispute condition or deduction (confirm item was returned)</label><textarea id="return-dispute" value={response} required maxLength={1000} onChange={e=>setResponse(e.target.value)}/></div><button type="submit" className="btn btn-ghost" disabled={busy}>Confirm return and dispute claim</button></form></>}
-    {r.renter_response&&!settlement&&<p>Awaiting administrator settlement. Disputed claims cannot be deducted without agreement.</p>}
+    {r.renter_response&&!settlement&&<p className="rental-workspace__warning" role="status">{tr('Awaiting administrator settlement. Disputed claims cannot be deducted without agreement.')}</p>}
    </>:owner&&open&&state.approved&&!x?<form onSubmit={prepare}><fieldset disabled={busy}><legend>Document returned item</legend><p>Confirm the actual item is back with you. Compare its condition and accessories against the handover record before making a claim.</p>
     <div className="field"><label htmlFor="return-photo">Private JPEG photograph (up to 5 MB)</label><input id="return-photo" type="file" accept="image/jpeg" required onChange={e=>setFile(e.target.files?.[0]||null)}/></div><EvidenceDraftPreview file={file}/>
     <div className="field"><label htmlFor="return-condition">Condition</label><select id="return-condition" value={condition} onChange={e=>setCondition(e.target.value)}>{Object.entries(CONDITIONS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
     <div className="field"><label htmlFor="return-notes">Condition and accessories</label><textarea id="return-notes" required maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)}/></div>
     <div className="field"><label htmlFor="return-claim">Proposed deduction (PHP; zero for full refund)</label><input id="return-claim" type="number" min="0" max={Number(booking.deposit||0)} step=".01" value={claim} onChange={e=>setClaim(e.target.value)} required/></div>
     <div className="field"><label htmlFor="return-claim-reason">Damage claim justification</label><textarea id="return-claim-reason" maxLength={1000} value={claimReason} onChange={e=>setClaimReason(e.target.value)}/></div>
-    <p className="detail__meta">A deduction requires damage evidence and a justification. The renter must acknowledge the return; a disputed claim cannot be deducted without agreement.</p><button className="btn btn-primary" type="submit">Review return submission</button></fieldset></form>:!settlement&&<p>Return verification requires an approved handover.</p>}
-   {x?<><h3>Pre-handover cancellation</h3><p>{x.reason}</p><p>{x.confirmed_at?'Both participants confirmed no transfer. Awaiting administrative refund review.':'Awaiting the other participant’s confirmation.'}</p>{open&&!x.confirmed_at&&x.requested_by!==(owner?booking.owner_id:booking.renter_id)&&<button className="btn btn-primary" type="button" disabled={busy} onClick={()=>choose('cancel','I confirm that no item transfer occurred.')}>Confirm no transfer and request refund</button>}</>:open&&!state.hasHandover&&<form onSubmit={e=>{e.preventDefault();choose('cancel',cancelReason)}}><fieldset disabled={busy}><legend>Request pre-handover cancellation</legend><p>Only use this if no item transfer occurred. Both parties must confirm. Remaining releases and new checkout requests will be blocked.</p><div className="field"><label htmlFor="cancel-reason">Cancellation reason</label><textarea id="cancel-reason" required maxLength={1000} value={cancelReason} onChange={e=>setCancelReason(e.target.value)}/></div><button type="submit" className="btn btn-ghost">Request cancellation review</button></fieldset></form>}
+    <p className="detail__meta">A deduction requires damage evidence and a justification. The renter must acknowledge the return; a disputed claim cannot be deducted without agreement.</p><button className="btn btn-primary" type="submit">Review return submission</button></fieldset></form>:!settlement&&<p>{tr(state.approved?'Waiting for the owner to record the returned item.':'Return verification requires an approved handover.')}</p>}
+   {x?<div className="secure-agreement__review"><h3>{tr('Pre-handover cancellation')}</h3><p>{x.reason}</p><p role="status">{tr(x.confirmed_at?'Both participants confirmed no transfer. Awaiting administrative refund review.':'Awaiting the other participant’s confirmation.')}</p>{open&&!x.confirmed_at&&x.requested_by!==(owner?booking.owner_id:booking.renter_id)&&<button className="btn btn-primary" type="button" disabled={busy} onClick={()=>choose('cancel','I confirm that no item transfer occurred.')}>{tr('Confirm no transfer and request refund')}</button>}</div>:open&&!state.hasHandover&&<RentalDisclosure label={tr('Request pre-handover cancellation')}><form onSubmit={e=>{e.preventDefault();choose('cancel',cancelReason)}}><fieldset disabled={busy}><p>{tr('Only use this if no item transfer occurred. Both parties must confirm. Remaining releases and new checkout requests will be blocked.')}</p><div className="field"><label htmlFor="cancel-reason">{tr('Cancellation reason')}</label><textarea id="cancel-reason" required maxLength={1000} value={cancelReason} onChange={e=>setCancelReason(e.target.value)}/></div><button type="submit" className="btn btn-ghost">{tr('Request cancellation review')}</button></fieldset></form></RentalDisclosure>}
   </>}
   {decision&&<Dialog title="Confirm transaction statement" busy={busy} onClose={()=>setDecision(null)}>
-   <p>{decision.kind==='return'?'I confirm I received the returned item. The photo, condition and claim will be stored as an immutable statement.':decision.kind==='accept'?'I confirm I returned the item and agree to the recorded condition and proposed deduction.':decision.kind==='dispute'?'I confirm I returned the item but dispute the recorded condition or claim. Remaining releases will be frozen.':'I confirm no item transfer occurred and request cancellation review. This cannot be undone in this increment.'}</p>
+   <p>{decision.kind==='return'?'I confirm I received the returned item. The photo, condition and claim will be stored as an immutable statement.':decision.kind==='accept'?'I confirm I returned the item and agree to the recorded condition and proposed deduction.':decision.kind==='dispute'?'I confirm I returned the item but dispute the recorded condition or claim. Remaining releases will be frozen.':'I confirm no item transfer occurred and request cancellation review. You cannot undo this request.'}</p>
    {decision.kind==='return'&&<div className="secure-agreement__review"><strong>Return evidence to submit</strong><p>Condition: {CONDITIONS[decision.draft.condition]}</p><p className="prewrap">{decision.draft.notes}</p><EvidenceDraftPreview file={decision.draft.file}/><DepositBreakdown proposal={draftProposal}/>{decision.draft.reason&&<p className="prewrap">Justification: {decision.draft.reason}</p>}</div>}
    {(decision.kind==='accept'||decision.kind==='dispute')&&<DepositBreakdown proposal={proposed}/>}
    <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>Confirm statement</button>

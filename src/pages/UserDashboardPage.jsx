@@ -1,64 +1,331 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { supabase } from '../lib/supabaseClient.js'
+import { formatPrice, formatDate } from '../lib/format.js'
+import { formatRange, STATUS_LABELS } from '../lib/bookings.js'
+import { dashboardData, percent } from '../lib/secureDashboard.js'
+import { notificationDisplay } from '../lib/notifications.js'
+import { notificationEventCopy } from '../lib/notificationCopy.js'
 import { translateKnown } from '../lib/localization.js'
-import {useEffect,useRef,useState} from 'react'
-import {Link} from 'react-router-dom'
-import {useAuth} from '../context/AuthContext.jsx'
-import {supabase} from '../lib/supabaseClient.js'
-import {formatPrice,formatDate} from '../lib/format.js'
-import {formatRange,STATUS_LABELS} from '../lib/bookings.js'
-import {dashboardData,percent} from '../lib/secureDashboard.js'
+import { accountText } from '../lib/accountLocale.js'
 import PageHeading from '../components/PageHeading.jsx'
 import LoadError from '../components/LoadError.jsx'
+import InformationPanel from '../components/InformationPanel.jsx'
+import Icon from '../components/Icon.jsx'
 import '../styles/user-dashboard.css'
-const money=n=>n===null?'Needs reconciliation':formatPrice(n/100)
-const filters=[['recent','Recent activity'],['applications','Applications'],['active','Active rentals'],['upcoming','Upcoming rentals'],['verification','Verification pending'],['disputes','Disputes and holds'],['history','Completed and cancelled']]
-export default function UserDashboardPage(){
- const {user}=useAuth()
- return user&&<Dashboard key={user.id}/>
+
+const money = amount => amount === null ? 'Needs reconciliation' : formatPrice(amount / 100)
+const filters = [
+  ['recent', 'Recent activity'],
+  ['applications', 'Applications'],
+  ['active', 'Active rentals'],
+  ['upcoming', 'Upcoming rentals'],
+  ['verification', 'Verification pending'],
+  ['disputes', 'Disputes and holds'],
+  ['history', 'Completed and cancelled'],
+]
+
+function RecentNotifications({ userId, refreshKey }) {
+  const { locale } = useLocale()
+  const t = key => accountText(locale, key)
+  const [state, setState] = useState(null)
+  const [revision, setRevision] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 15000)
+    let active = true
+    const load = async () => {
+      try {
+        const { data, error } = await supabase.from('notifications')
+          .select('id,event_type,entity_id,recipient_role,created_at,read_at')
+          .eq('recipient_id', userId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(3)
+          .abortSignal(controller.signal)
+        if (error || !Array.isArray(data)) throw error || new Error('Invalid notification response')
+        if (active) setState({ revision, refreshKey, rows: data })
+      } catch {
+        if (active) setState({ revision, refreshKey, error: true })
+      } finally {
+        clearTimeout(timeout)
+      }
+    }
+    load()
+    return () => {
+      active = false
+      controller.abort()
+      clearTimeout(timeout)
+    }
+  }, [userId, revision, refreshKey])
+
+  const current = state?.revision === revision && state.refreshKey === refreshKey ? state : null
+
+  return (
+    <section className="dashboard-section dashboard-lane" aria-labelledby="dashboard-notifications">
+      <div className="dashboard-section__head">
+        <h2 id="dashboard-notifications">{t('recentNotifications')}</h2>
+        <Link className="dashboard-text-link" to="/notifications">{t('moreNotifications')}</Link>
+      </div>
+      {!current ? <p role="status">{t('notificationsLoading')}</p>
+        : current.error ? (
+          <LoadError onRetry={() => setRevision(value => value + 1)}>{t('notificationsError')}</LoadError>
+        ) : !current.rows.length ? <p>{t('notificationsEmpty')}</p>
+          : (
+            <ul className="dashboard-recent dashboard-updates">
+              {current.rows.map(row => {
+                const item = notificationEventCopy(locale, row.event_type, notificationDisplay(row))
+                return (
+                  <li key={row.id}>
+                    <Icon name={item.icon} size={18} />
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p><time dateTime={row.created_at}>{formatDate(row.created_at)}</time>{!row.read_at && <> · {t('unread')}</>}</p>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+    </section>
+  )
 }
-function Dashboard(){
- const {locale}=useLocale()
- const tr=value=>translateKnown(locale,value)
- const [role,setRole]=useState('renter'),[filter,setFilter]=useState('recent'),[page,setPage]=useState(0),[revision,setRevision]=useState(0),[state,setState]=useState(null)
- const active=useRef(null)
- useEffect(()=>{
-  const c=new AbortController();active.current=c;setState(null)
-  const timer=setTimeout(()=>c.abort(),15000)
-  ;(async()=>{try{
-   const {data,error}=await supabase.rpc('secure_user_dashboard',{p_role:role,p_filter:filter,p_page:page}).abortSignal(c.signal)
-   if(error)throw error
-   const value=dashboardData(data,role)
-   if(active.current===c)setState({role,filter,page,value})
-  }catch{if(active.current===c)setState({role,filter,page,error:true})}finally{clearTimeout(timer)}})()
-  return()=>{if(active.current===c)active.current=null;c.abort();clearTimeout(timer)}
- },[role,filter,page,revision])
- const current=state?.role===role&&state.filter===filter&&state.page===page?state:null,d=current?.value,owner=role==='owner'
- const occupancy=d?percent(d.reserved,d.eligible):null
- const metrics=d?[
- ...(owner?[['Listings accepting requests',d.available,'Listing status, not date availability'],['Unavailable listings',d.unavailable,'Nonremoved inventory'],['Reserved listings today',occupancy===null?'Not applicable':occupancy+'%',d.reserved+' of '+d.eligible+' nonremoved listings'],['Rent released',money(d.released_centavos),'All-time simulated owner rent; excludes deposits']]:[['Applications pending',d.pending,'Awaiting owner decision'],['Total funded',money(d.funded_centavos),'All-time simulated funding, including deposits']]),
- ...(owner?[['Applications pending',d.pending,'Awaiting your decision']]:[]),
- ['Active rentals',d.active,'Confirmed booking dates include today'],['Upcoming rentals',d.upcoming,'Confirmed future dates'],
- ['Outstanding obligations',money(d.outstanding_centavos),'Mutually accepted secure contracts only'],
- ['Due in next 7 days',money(d.due_soon_centavos),'Includes today and day 7'],['Overdue obligations',money(d.overdue_centavos),'Unfunded obligations before today'],
- ['Rental funds held',money(d.rental_held_centavos),'Awaiting eligible release or refund'],['Security deposits held',money(d.deposit_held_centavos),'Separate from rent'],['Refunded funds',money(d.refunded_centavos),'All-time simulated refunds'],['Deposit deductions',money(d.deducted_centavos),'All-time simulated compensation'],
- ['Handover pending',d.handover_pending,'Confirmed secure rentals without approved handover'],['Return pending',d.return_pending,'Approved handover, rental end reached, no return response'],['Disputes / release holds',d.disputes,'Open cases or active holds']
- ]:[]
- const retry=()=>{setState(null);setRevision(n=>n+1)}
- return <section lang={locale} className="container page user-dashboard">
-  <PageHeading title={tr("Dashboard")}>{tr("Rental activity, verification and simulated secure financial records.")}</PageHeading>
-  <div className="dashboard-tools"><div className="field"><label htmlFor="dashboard-role">{tr("Rental role")}</label><select id="dashboard-role" value={role} onChange={e=>{setState(null);setRole(e.target.value);setFilter('recent');setPage(0)}}><option value="renter">{tr("Renter")}</option><option value="owner">{tr("Owner")}</option></select></div><button type="button" className="btn btn-ghost" onClick={retry}>{tr("Refresh dashboard")}</button></div>
-  {!current?<p role="status">{tr("Loading dashboard…")}</p>:current.error?<LoadError onRetry={retry}>{tr("Dashboard could not be checked.")}</LoadError>:<>
-   <p className="detail__meta">{tr('As of')} {formatDate(d.as_of)} · {tr('Philippine dates. Financial totals are simulated, secure bookings only.')}</p>
-   {!d.balanced&&<p className="form-error" role="alert">{tr("Financial records require reconciliation; financial totals and schedule are withheld.")}</p>}
-   {d.legacy>0&&<p>{d.legacy} {tr('legacy booking(s) included in activity, not secure financial totals.')}</p>}
-   {d.unscheduled>0&&<p>{d.unscheduled} {tr('confirmed secure rental(s) need a mutually accepted contract; unagreed amounts are not included in the payment schedule.')}</p>}
-   <div className="dashboard-metrics">{metrics.map(([label,value,note])=><article className="dashboard-metric" key={label}><h2>{tr(label)}</h2><strong>{typeof value==='string'?tr(value):value}</strong><p>{tr(note)}</p></article>)}</div>
-   <nav className="dashboard-tools" aria-label={tr("Dashboard actions")}><Link className="btn btn-ghost" to="/payments">{tr("Financial center")}</Link><Link className="btn btn-primary" to={owner?'/bookings?tab=incoming':'/bookings'}>{owner?tr("Review applications"):tr("My applications and rentals")}</Link>{owner&&<><Link className="btn btn-ghost" to="/my-listings">{tr("Manage listings and availability")}</Link><Link className="btn btn-ghost" to="/dashboard/analytics">{tr("Business analytics")}</Link></>}</nav>
-   <section className="dashboard-metric dashboard-section"><h2>{tr("Next payment obligations")}</h2>{!d.balanced?<p>{tr("Schedule withheld pending reconciliation.")}</p>:!d.due.length?<p>{tr("No outstanding agreed obligations.")}</p>:<ul className="dashboard-recent">{d.due.map(o=><li key={o.id}><div><strong>{o.title||tr("Rental listing")} · {o.kind==='deposit'?tr("Deposit"):tr("Rental payment")}</strong><p>{tr(money(o.amount_centavos))} · {formatDate(o.due_date)} · {o.due_date<d.as_of?tr("Overdue"):o.due_date===d.as_of?tr("Due today"):tr("Upcoming")}</p></div><Link className="btn btn-ghost" to={'/rentals/'+o.booking_id}>{tr("View payment record")}</Link></li>)}</ul>}<p>{tr("Up to eight earliest obligations; all totals include the full role scope.")}</p></section>
-   <section className="dashboard-metric dashboard-section"><h2>{tr("Rental activity")}</h2><div className="dashboard-tools"><div className="field"><label htmlFor="dashboard-filter">{tr("Activity filter")}</label><select id="dashboard-filter" value={filter} onChange={e=>{setState(null);setFilter(e.target.value);setPage(0)}}>{filters.map(([v,l])=><option key={v} value={v}>{tr(l)}</option>)}</select></div></div>
-    {d.recent.length===0?<p>{tr("No matching activity.")}</p>:<ul className="dashboard-recent">{d.recent.map(b=><li key={b.id}><div><strong>{b.title||tr("Rental listing")}</strong><p>{formatRange(b.start_date,b.end_date)} · {STATUS_LABELS[b.status]?tr(STATUS_LABELS[b.status]):b.status}</p>{b.secure_payment_required&&['accepted','completed','cancelled'].includes(b.status)&&<p>{tr('Contract')}: {b.contract_accepted?tr("Accepted"):tr("Not mutually accepted")} · {tr('Handover')}: {b.handover_status||tr("Not submitted")} · {tr('Return')}: {b.return_response|| (b.return_submitted?tr("Awaiting response"):tr("Not submitted"))}{b.disputed?' · '+tr('Open dispute'):b.frozen?' · '+tr('Release hold'):''}{b.settlement_outcome?' · '+tr('Settled')+': '+b.settlement_outcome:''}</p>}{!b.secure_payment_required&&<p>{tr("Legacy rental")}</p>}</div><Link className="btn btn-ghost" to={['accepted','completed','cancelled'].includes(b.status)?'/rentals/'+b.id:'/bookings'+(owner?'?tab=incoming':'')+'#booking-'+b.id}>{b.secure_payment_required&&['accepted','completed','cancelled'].includes(b.status)?tr("Contract, payments & receipts"):tr("View record")}</Link></li>)}</ul>}
-    <div className="dashboard-tools"><button type="button" className="btn btn-ghost" disabled={page===0} onClick={()=>{setState(null);setPage(n=>n-1)}}>{tr("Previous")}</button><span>{tr('Page')} {page+1}</span><button type="button" className="btn btn-ghost" disabled={!d.has_more||page===10000} onClick={()=>{setState(null);setPage(n=>n+1)}}>{tr("Next")}</button></div>
-   </section>
-  </>}
- </section>
+
+function BalanceDetails({ data, owner }) {
+  const { locale } = useLocale()
+  const tr = value => translateKnown(locale, value)
+  const occupancy = percent(data.reserved, data.eligible)
+  const metrics = [
+    ...(owner ? [
+      ['Listings accepting requests', data.available, 'Listing status, not date availability'],
+      ['Unavailable listings', data.unavailable, 'Nonremoved inventory'],
+      ['Reserved listings today', occupancy === null ? 'Not applicable' : occupancy + '%', accountText(locale, 'listingCoverage').replace('{reserved}', data.reserved).replace('{eligible}', data.eligible)],
+      ['Rent released', money(data.released_centavos), accountText(locale, 'lifetimeRent')],
+    ] : [['Total funded', money(data.funded_centavos), accountText(locale, 'lifetimeFunding')]]),
+    ['Outstanding obligations', money(data.outstanding_centavos), 'Mutually accepted secure contracts only'],
+    ['Overdue obligations', money(data.overdue_centavos), 'Unfunded obligations before today'],
+    ['Rental funds held', money(data.rental_held_centavos), 'Awaiting eligible release or refund'],
+    ['Security deposits held', money(data.deposit_held_centavos), 'Separate from rent'],
+    ['Refunded funds', money(data.refunded_centavos), accountText(locale, 'lifetimeRefunds')],
+    ['Deposit deductions', money(data.deducted_centavos), accountText(locale, 'lifetimeDeductions')],
+    ['Handover pending', data.handover_pending, 'Confirmed secure rentals without approved handover'],
+    ['Return pending', data.return_pending, 'Approved handover, rental end reached, no return response'],
+    ['Disputes / release holds', data.disputes, 'Open cases or active holds'],
+  ]
+  return (
+    <details className="dashboard-detail">
+      <summary>{accountText(locale, 'paymentDetails')}</summary>
+      <dl className="dashboard-balance">
+        {metrics.map(([label, value, context]) => (
+          <div key={label}>
+            <dt>{tr(label)}</dt>
+            <dd>{tr(value)}</dd>
+            {context && <dd className="dashboard-balance__context">{tr(context)}</dd>}
+          </div>
+        ))}
+      </dl>
+    </details>
+  )
+}
+
+export default function UserDashboardPage() {
+  const { user } = useAuth()
+  return user && <Dashboard key={user.id} userId={user.id} />
+}
+
+function Dashboard({ userId }) {
+  const { locale } = useLocale()
+  const t = key => accountText(locale, key)
+  const tr = value => translateKnown(locale, value)
+  const [role, setRole] = useState('renter')
+  const [filter, setFilter] = useState('recent')
+  const [page, setPage] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const [state, setState] = useState(null)
+  const active = useRef(null)
+  const activityHeading = useRef(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    active.current = controller
+    const timer = setTimeout(() => controller.abort(), 15000)
+    const load = async () => {
+      try {
+        const { data, error } = await supabase.rpc('secure_user_dashboard', {
+          p_role: role, p_filter: filter, p_page: page,
+        }).abortSignal(controller.signal)
+        if (error) throw error
+        const value = dashboardData(data, role)
+        if (active.current === controller) setState({ role, filter, page, revision, value })
+      } catch {
+        if (active.current === controller) setState({ role, filter, page, revision, error: true })
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+    load()
+    return () => {
+      if (active.current === controller) active.current = null
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [role, filter, page, revision])
+
+  const current = state?.role === role && state.filter === filter && state.page === page && state.revision === revision ? state : null
+  const data = current?.value
+  const owner = role === 'owner'
+  const changePage = next => {
+    activityHeading.current?.focus()
+    setState(null)
+    setPage(next)
+  }
+  const chooseFilter = event => {
+    setState(null)
+    setFilter(event.target.value)
+    setPage(0)
+  }
+  const refresh = () => setRevision(count => count + 1)
+  const chooseRole = next => {
+    if (next === role) return
+    setState(null)
+    setRole(next)
+    setFilter('recent')
+    setPage(0)
+  }
+
+  return (
+    <section lang={locale} className="container page user-dashboard">
+      <PageHeading title={tr('Dashboard')} actions={
+        <button type="button" className="btn btn-ghost" onClick={refresh}>
+          <Icon name="refresh" size={17} /> {tr('Refresh dashboard')}
+        </button>
+      }>{t('dashboardIntro')}</PageHeading>
+
+      <div className="dashboard-rail">
+        <div className="dashboard-role" role="group" aria-label={tr('Rental role')}>
+          <button type="button" aria-pressed={!owner} onClick={() => chooseRole('renter')}>{t('asRenter')}</button>
+          <button type="button" aria-pressed={owner} onClick={() => chooseRole('owner')}>{t('asOwner')}</button>
+        </div>
+        <nav className="dashboard-shortcuts" aria-label={tr('Dashboard actions')}>
+          <Link to={owner ? '/bookings?tab=incoming' : '/bookings'}>{owner ? tr('Review applications') : tr('My applications and rentals')}</Link>
+          <Link to="/payments">{tr('Financial center')}</Link>
+          {owner && <><Link to="/my-listings">{tr('Manage listings and availability')}</Link><Link to="/dashboard/analytics">{tr('Business analytics')}</Link></>}
+          <Link to="/verification">{t('verification')}</Link>
+        </nav>
+      </div>
+
+      {data && (
+        <section className="dashboard-section" aria-labelledby="dashboard-overview">
+          <div className="dashboard-section__head">
+            <h2 id="dashboard-overview">{t('overview')}</h2>
+            <p>{tr('As of')} {formatDate(data.as_of)}</p>
+          </div>
+          {!data.balanced && <p className="form-error" role="alert">{tr('Financial records require reconciliation; financial totals and schedule are withheld.')}</p>}
+          <dl className="dashboard-overview">
+            {[
+              ['Applications pending', data.pending, owner ? 'Awaiting your decision' : 'Awaiting owner decision'],
+              ['Active rentals', data.active, 'Confirmed booking dates include today'],
+              ['Upcoming rentals', data.upcoming, 'Confirmed future dates'],
+              ['Due in next 7 days', money(data.due_soon_centavos), 'Includes today and day 7'],
+            ].map(([label, value, explanation]) => (
+              <div key={label}>
+                <dt>{tr(label)}</dt>
+                <dd>{tr(value)}</dd>
+                <dd className="dashboard-balance__context">{tr(explanation)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      <div className="dashboard-lanes">
+        <section className="dashboard-section dashboard-lane" aria-labelledby="dashboard-payments">
+          <div className="dashboard-section__head">
+            <h2 id="dashboard-payments">{t(owner ? 'rentToReceive' : 'paymentWork')}</h2>
+          </div>
+          {!current ? <p role="status">{tr('Loading dashboard…')}</p>
+            : current.error ? <LoadError onRetry={refresh}>{tr('Dashboard could not be checked.')}</LoadError>
+            : !data.balanced ? <p>{tr('Schedule withheld pending reconciliation.')}</p>
+            : !data.due.length ? <p>{tr('No outstanding agreed obligations.')}</p>
+            : <ul className="dashboard-recent">
+              {data.due.map(obligation => (
+                <li key={obligation.id}>
+                  <div>
+                    <strong>{obligation.title || tr('Rental listing')}</strong>
+                    <p>{obligation.kind === 'deposit' ? tr('Deposit') : tr('Rental payment')} · {formatDate(obligation.due_date)} · {tr(obligation.due_date < data.as_of ? 'Overdue' : obligation.due_date === data.as_of ? 'Due today' : 'Upcoming')}</p>
+                  </div>
+                  <div className="dashboard-payment-action">
+                    <strong>{money(obligation.amount_centavos)}</strong>
+                    <Link to={'/rentals/' + obligation.booking_id}>{tr('View payment record')}</Link>
+                  </div>
+                </li>
+              ))}
+            </ul>}
+          {data?.due.length > 0 && <p className="detail__meta">{tr('Up to eight earliest obligations; all totals include the full role scope.')}</p>}
+        </section>
+        <RecentNotifications userId={userId} refreshKey={revision} />
+      </div>
+
+      <section className="dashboard-section dashboard-lane" aria-labelledby="dashboard-activity">
+        <div className="dashboard-section__head">
+          <h2 id="dashboard-activity" tabIndex={-1} ref={activityHeading}>{tr('Rental activity')}</h2>
+          <div className="field dashboard-filter">
+            <label htmlFor="dashboard-filter">{tr('Activity filter')}</label>
+            <select id="dashboard-filter" value={filter} onChange={chooseFilter}>
+              {filters.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}
+            </select>
+          </div>
+        </div>
+        {data && <>
+          {data.recent.length === 0 ? <p>{t('noActivity')}</p> : (
+            <ul className="dashboard-recent">
+              {data.recent.map(booking => {
+                const hasRecord = ['accepted', 'completed', 'cancelled'].includes(booking.status)
+                const handover = booking.handover_status
+                  ? t('handover_' + booking.handover_status) || booking.handover_status
+                  : tr('Not submitted')
+                const returned = booking.return_response === 'dispute' ? t('returnDisputed')
+                  : tr(booking.return_response === 'accept' ? 'Accepted' : booking.return_submitted ? 'Awaiting response' : 'Not submitted')
+                return (
+                  <li key={booking.id}>
+                    <div>
+                      <strong>{booking.title || tr('Rental listing')}</strong>
+                      <p>{formatRange(booking.start_date, booking.end_date)} · {tr(STATUS_LABELS[booking.status] || booking.status)}</p>
+                      {booking.secure_payment_required && hasRecord && <p>
+                        {tr('Contract')}: {booking.contract_accepted ? tr('Accepted') : tr('Not mutually accepted')} · {tr('Handover')}: {handover} · {tr('Return')}: {returned}
+                        {booking.disputed ? ' · ' + tr('Open dispute') : booking.frozen ? ' · ' + tr('Release hold') : ''}
+                        {booking.settlement_outcome && <> · {tr('Settled')}: {tr(STATUS_LABELS[booking.settlement_outcome] || booking.settlement_outcome)}</>}
+                      </p>}
+                      {!booking.secure_payment_required && <p>{tr('Legacy rental')}</p>}
+                    </div>
+                    <Link className="btn btn-ghost" to={hasRecord ? '/rentals/' + booking.id : '/bookings' + (owner ? '?tab=incoming' : '') + '#booking-' + booking.id}>
+                      {tr(booking.secure_payment_required && hasRecord ? 'Contract, payments & receipts' : 'View record')}
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <div className="dashboard-tools">
+            <button type="button" className="btn btn-ghost" disabled={page === 0} onClick={() => changePage(page - 1)}>{tr('Previous')}</button>
+            <span>{tr('Page')} {page + 1}</span>
+            <button type="button" className="btn btn-ghost" disabled={!data.has_more || page === 10000} onClick={() => changePage(page + 1)}>{tr('Next')}</button>
+          </div>
+        </>}
+      </section>
+
+      {data && <>
+        <BalanceDetails data={data} owner={owner} />
+        <InformationPanel title={tr('Payment information')}>
+          <p>{tr('All payments, deposits, releases, refunds and settlements on eRental are simulated for academic and testing purposes. No real money is collected, transferred or refunded. No live payment gateway is connected.')}</p>
+          <p>{t('metricScope')}</p>
+          {data.legacy > 0 && <p>{data.legacy} {tr('legacy booking(s) included in activity, not secure financial totals.')}</p>}
+          {data.unscheduled > 0 && <p>{data.unscheduled} {tr('confirmed secure rental(s) need a mutually accepted contract; unagreed amounts are not included in the payment schedule.')}</p>}
+        </InformationPanel>
+      </>}
+    </section>
+  )
 }

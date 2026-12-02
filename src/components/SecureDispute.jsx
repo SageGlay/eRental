@@ -4,6 +4,9 @@ import {supabase} from '../lib/supabaseClient.js'
 import {CASE_CATEGORIES,DISPUTE_BUCKET,caseNote} from '../lib/secureDispute.js'
 import {validateHandoverPhoto,handoverPath} from '../lib/secureHandover.js'
 import PrivateHandoverPhoto from './PrivateHandoverPhoto.jsx'
+import RentalDisclosure from './RentalDisclosure.jsx'
+import {useLocale} from '../context/LocaleContext.jsx'
+import {rentalText} from '../lib/rentalRecordCopy.js'
 export function DisputeHistory({row}){
  const statements=row.secure_dispute_statements||[],proposals=row.secure_dispute_proposals||[]
  return <div><p><strong>{CASE_CATEGORIES[row.category]||row.category}</strong> · {row.status}</p>
@@ -13,6 +16,8 @@ export function DisputeHistory({row}){
 }
 export default function SecureDispute({booking,closed,onProgress}){
  const {user}=useAuth()
+ const {locale}=useLocale()
+ const tr=message=>rentalText(locale,message)
  const [rows,setRows]=useState(null),[error,setError]=useState(''),[note,setNote]=useState(''),[category,setCategory]=useState('other'),[file,setFile]=useState(null),[busy,setBusy]=useState(false)
  const active=useRef(null),write=useRef(null),draft=useRef(null)
  const load=useCallback(async()=>{
@@ -54,14 +59,30 @@ export default function SecureDispute({booking,closed,onProgress}){
   }catch(e){if(write.current===c){setError('Statement not confirmed. '+(e.message||'Refresh before retrying.'));await load()}}
   finally{clearTimeout(timer);clearTimeout(storageTimer);if(write.current===c){write.current=null;setBusy(false)}}
  }
- return <section className="availability-calendar" aria-label="Transaction disputes"><h2>Transaction disputes</h2><p>Opening a case freezes remaining rental releases and new checkout attempts. Previous releases are not reversed. Any new evidence after a proposed decision requires renewed review.</p>
-  {error&&<p role="alert" className="form-error">{error}</p>}<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>{setError('');load()}}>Refresh disputes</button>
-  {rows&&rows.map(row=><article key={row.id}><DisputeHistory row={row}/></article>)}
-  {proposal&&!closed&&!proposal.secure_termination_consents?.some(x=>x.participant_id===user?.id)&&<div><p>By consenting, you agree to close this simulated rental, preserve prior releases and refund all remaining held funds (including deposit). This does not establish return of the item or waive external rights. You can submit an appeal before approval.</p><button type="button" className="btn btn-ghost" disabled={busy} onClick={consent}>Consent to this negotiated closure</button></div>}
-  {rows&&!closed&&booking.status==='accepted'&&<form onSubmit={submit}><fieldset disabled={busy}><legend>{current?current.status==='proposed'||current.status==='appealed'?'Appeal or submit additional evidence':'Add supporting evidence':'Open a dispute'}</legend>
-   {!current&&<div className="field"><label htmlFor="dispute-category">Problem</label><select id="dispute-category" value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(CASE_CATEGORIES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>}
-   <div className="field"><label htmlFor="dispute-note">Statement (required)</label><textarea id="dispute-note" value={note} onChange={e=>setNote(e.target.value)} maxLength={2000} required/></div>
-   {current&&<div className="field"><label htmlFor="dispute-photo">Optional private JPEG, up to 5 MB</label><input key={file?'selected':'empty'} id="dispute-photo" type="file" accept="image/jpeg" onChange={e=>setFile(e.target.files?.[0]||null)}/>{file&&<p>{file.name}</p>}</div>}
-   <button className="btn btn-primary" type="submit">{busy?'Recording…':current?'Submit statement':'Open case and freeze releases'}</button></fieldset></form>}
+ const resolved=rows?.filter(row=>row.status==='resolved')||[]
+ const form=rows&&!closed&&booking.status==='accepted'&&(
+  <form onSubmit={submit}>
+   <fieldset disabled={busy}>
+    {current&&<legend>{tr(current.status==='proposed'||current.status==='appealed'?'Appeal or submit additional evidence':'Add supporting evidence')}</legend>}
+    {!current&&<div className="field"><label htmlFor="dispute-category">{tr('Problem')}</label><select id="dispute-category" value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(CASE_CATEGORIES).map(([k,v])=><option key={k} value={k}>{tr(v)}</option>)}</select></div>}
+    <div className="field"><label htmlFor="dispute-note">{tr('Statement (required)')}</label><textarea id="dispute-note" value={note} onChange={e=>setNote(e.target.value)} maxLength={2000} required/></div>
+    {current&&<div className="field"><label htmlFor="dispute-photo">{tr('Optional private JPEG, up to 5 MB')}</label><input key={file?'selected':'empty'} id="dispute-photo" type="file" accept="image/jpeg" onChange={e=>setFile(e.target.files?.[0]||null)}/>{file&&<p>{file.name}</p>}</div>}
+    <button className="btn btn-primary" type="submit">{tr(busy?'Recording…':current?'Submit statement':'Open case and freeze releases')}</button>
+   </fieldset>
+  </form>
+ )
+ return <section className="rental-section" aria-labelledby="rental-disputes-heading">
+  <header className="rental-section__heading">
+   <h2 id="rental-disputes-heading">{tr('Transaction disputes')}</h2>
+   <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>{setError('');load()}}>{tr('Refresh disputes')}</button>
+  </header>
+  {error&&<p role="alert" className="form-error">{tr(error)}</p>}
+  {!rows&&!error&&<p role="status">{tr('Checking disputes…')}</p>}
+  <p>{tr('Opening a case freezes remaining releases and new checkout attempts. Previous releases remain recorded. New evidence after a proposed decision requires another review.')}</p>
+  {current&&<p className="rental-workspace__warning" role="status">{tr('Dispute under review')}</p>}
+  {rows?.filter(row=>row.status!=='resolved').map(row=><article className="rental-agreement-version" key={row.id}><DisputeHistory row={row}/></article>)}
+  {proposal&&!closed&&!proposal.secure_termination_consents?.some(x=>x.participant_id===user?.id)&&<div className="secure-agreement__review"><p>{tr('By consenting, you agree to close this simulated rental, preserve prior releases and refund all remaining held funds (including deposit). This does not establish return of the item or waive external rights. You can submit an appeal before approval.')}</p><button type="button" className="btn btn-ghost" disabled={busy} onClick={consent}>{tr('Consent to this negotiated closure')}</button></div>}
+  {current?form:form&&<RentalDisclosure label={tr('Open a dispute')}>{form}</RentalDisclosure>}
+  {resolved.length>0&&<RentalDisclosure label={`${tr('Past disputes')} (${resolved.length})`}><div className="rental-workspace__history">{resolved.map(row=><article className="rental-agreement-version" key={row.id}><DisputeHistory row={row}/></article>)}</div></RentalDisclosure>}
  </section>
 }

@@ -27,4 +27,5 @@
   line-height: 16px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--nav-bg);
 }

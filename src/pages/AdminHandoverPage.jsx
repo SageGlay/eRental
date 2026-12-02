@@ -1,4 +1,9 @@
+import { useToast } from '../context/ToastContext.jsx'
 import {useCallback,useEffect,useRef,useState} from 'react'
+import {useLocale} from '../context/LocaleContext.jsx'
+import {adminText} from '../lib/adminLocalization.js'
+import Icon from '../components/Icon.jsx'
+import {AdminFinancialNote,AdminQueuePagination,AdminQueuePlaceholder} from '../components/AdminQueueParts.jsx'
 import {useAuth} from '../context/AuthContext.jsx'
 import {supabase} from '../lib/supabaseClient.js'
 import {CONDITIONS} from '../lib/rentalAgreement.js'
@@ -14,8 +19,11 @@ export default function AdminHandoverPage(){
  return user&&<Queue key={user.id}/>
 }
 function Queue(){
+ const toast = useToast()
+ const {locale}=useLocale(), tr=label=>adminText(locale,label)
+ const heading=useRef(null)
  const [page,setPage]=useState(0),[state,setState]=useState(null)
- const [decision,setDecision]=useState(null),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[feedback,setFeedback]=useState('')
+ const [decision,setDecision]=useState(null),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const active=useRef(null),write=useRef(null)
  const load=useCallback(async()=>{
   active.current?.abort();const c=new AbortController();active.current=c;setState(null)
@@ -32,29 +40,125 @@ function Queue(){
  async function confirm(){
   if(!decision||write.current)return
   let note;try{note=reviewReason(reason)}catch(e){setError(e.message);return}
-  const c=new AbortController();write.current=c;setBusy(true);setError('');setFeedback('');const timer=setTimeout(()=>c.abort(),15000)
+  const c=new AbortController();write.current=c;setBusy(true);setError('');const timer=setTimeout(()=>c.abort(),15000)
   try{
    const {h,kind,o}=decision
    const {error}=await supabase.rpc(kind==='release'?'release_secure_installment':'review_secure_handover',kind==='release'?{p_booking:h.booking_id,p_obligation:o.id,p_evidence:h.id,p_reason:note}:{p_booking:h.booking_id,p_evidence:h.id,p_decision:kind,p_reason:note}).abortSignal(c.signal)
    if(error)throw error
-   if(write.current===c){setDecision(null);setFeedback('Sandbox decision recorded. No real money transferred.');await load()}
+   if(write.current===c){setDecision(null);toast(tr('Decision recorded.'));await load();heading.current?.focus()}
   }catch{if(write.current===c){setDecision(null);setError('Decision not confirmed. Check the refreshed queue before retrying.');await load()}}
   finally{clearTimeout(timer);if(write.current===c){write.current=null;setBusy(false)}}
  }
- return <section className="container page moderation-workspace"><AdminNavigation/><div className="moderation-workspace__body">
-  <PageHeading title="Handover verification"><p>Review both-party evidence and record simulated rental releases. Deposit releases are not available.</p></PageHeading>
-  <button className="btn btn-ghost" type="button" disabled={!state||busy} onClick={load}>Refresh queue</button>
-  {feedback&&<p role="status" className="form-success">{feedback}</p>}{error&&!decision&&<p role="alert" className="form-error">{error}</p>}
-  {!state?<p role="status">Loading evidence…</p>:state.failed?<p role="alert">Evidence queue unavailable. Check your access and refresh.</p>:<>
-   <p role="status">Page {page+1}</p>{!state.rows.length?<p>No submissions on this page.</p>:<ul className="moderation-queue">{state.rows.map(h=><li key={h.id} className="moderation-card"><div className="moderation-card__content">
-   <h3>{h.title||'Rental listing'}</h3><p>{formatDate(h.start_date)} – {formatDate(h.end_date)}</p><p>Condition: {CONDITIONS[h.condition]||h.condition}</p><p>{h.notes}</p>
-   <p>Renter acknowledgment: {new Date(h.renter_ack_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})}</p><p>Owner confirmation: {new Date(h.owner_confirmed_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})}</p><PrivateHandoverPhoto path={h.photo_path}/>
-   <p>{h.review_status==='approved'?'Approved handover':'Awaiting review'}</p>
-   {h.frozen&&<p role="status">Release frozen: {h.hold_reason}</p>}
-   {h.review_status==='pending'&&<><p>Initial rental amount: {h.due_releases.find(o=>o.installment_no===1)?formatPrice(h.due_releases.find(o=>o.installment_no===1).amount_centavos/100):'Requires reconciliation'}. Deposit stays held.</p><button type="button" className="btn btn-primary" disabled={busy||h.frozen||!h.due_releases.some(o=>o.installment_no===1)} onClick={()=>choose(h,'approved')}>Approve and record initial release</button><button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>choose(h,'rejected')}>Reject evidence</button></>}
-   {h.review_status==='approved'&&!h.frozen&&h.due_releases.length>0&&<><p>Next eligible funded installment: {formatPrice(h.due_releases[0].amount_centavos/100)} · Due {formatDate(h.due_releases[0].due_date)}</p><button type="button" className="btn btn-primary" disabled={busy} onClick={()=>choose(h,'release',h.due_releases[0])}>Record installment release</button></>}</div></li>)}</ul>}
-   <button type="button" className="btn btn-ghost" disabled={!page} onClick={()=>setPage(n=>n-1)}>Previous page</button><button type="button" className="btn btn-ghost" disabled={state.rows.length<25||page===10000} onClick={()=>setPage(n=>n+1)}>Next page</button>
-  </>}
-  {decision&&<Dialog title="Confirm administrative decision" busy={busy} onClose={()=>setDecision(null)}><p>{decision.kind==='approved'?'Approve evidence and record the initial rental release in the sandbox. The deposit remains held.':decision.kind==='rejected'?'Reject this evidence version without releasing funds. Both participants must acknowledge any new submission.':'Record the selected due installment release in the sandbox: '+formatPrice(decision.o.amount_centavos/100)}</p><div className="field"><label htmlFor="handover-review-reason">Decision reason (required)</label><textarea id="handover-review-reason" maxLength={1000} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></div>{error&&<p role="alert" className="form-error">{error}</p>}<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>Record decision</button></Dialog>}
- </div></section>
+  return (
+    <section lang={locale} className="container page moderation-workspace">
+      <AdminNavigation />
+      <div className="moderation-workspace__body">
+        <PageHeading title={tr('Handover verification')} titleRef={heading} actions={
+          <button className="btn btn-small" type="button" disabled={!state || busy} onClick={load}>{tr('Refresh queue')}</button>
+        }>
+          <p>{tr('Review condition evidence and eligible rental releases. Deposits remain held.')}</p>
+        </PageHeading>
+        {error && !decision && <p role="alert" className="form-error">{tr(error)}</p>}
+        <AdminQueuePlaceholder
+          loading={!state && 'Loading evidence…'}
+          error={state?.failed && 'Evidence queue unavailable. Check your access and refresh.'}
+          empty={state?.rows?.length === 0 && 'No submissions on this page'}
+          reload={load}
+        />
+
+        {state?.rows?.length > 0 && (
+          <ul className="moderation-queue">
+            {state.rows.map(item => {
+              const initial = item.due_releases.find(row => row.installment_no === 1)
+              const next = item.due_releases[0]
+              const approved = item.review_status === 'approved'
+              return (
+                <li key={item.id} className="moderation-card">
+                  <div className="moderation-card__content">
+                    <div className="admin-record-head">
+                      <h2>{item.title || tr('Rental listing')}</h2>
+                      <span className={'admin-record-status admin-record-status--' + (approved ? 'confirmed' : 'pending')}>
+                        {tr(approved ? 'Approved handover' : 'Awaiting review')}
+                      </span>
+                    </div>
+                    <p className="admin-record-meta">{formatDate(item.start_date)} – {formatDate(item.end_date)}</p>
+                    <dl className="admin-record-facts">
+                      <div><dt>{tr('Condition')}</dt><dd>{tr(CONDITIONS[item.condition] || item.condition)}</dd></div>
+                      <div><dt>{tr('Renter acknowledgment')}</dt><dd>{new Date(item.renter_ack_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}</dd></div>
+                      <div><dt>{tr('Owner confirmation')}</dt><dd>{new Date(item.owner_confirmed_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}</dd></div>
+                    </dl>
+                    <details className="admin-record-details">
+                      <summary>{tr('Handover evidence')}<Icon name="chevronDown" size={16} /></summary>
+                      {item.notes && <p className="prewrap">{item.notes}</p>}
+                      <PrivateHandoverPhoto path={item.photo_path} />
+                    </details>
+
+                    {item.frozen && <p className="form-error" role="status">{tr('Release on hold')} · {item.hold_reason}</p>}
+                    {item.review_status === 'pending' && (
+                      <>
+                        <p className="admin-record-meta">
+                          {tr('Initial rental release')} · {initial ? formatPrice(initial.amount_centavos / 100) : tr('Requires reconciliation')}
+                        </p>
+                        <div className="admin-record-actions">
+                          <button
+                            type="button" className="btn btn-primary btn-small"
+                            disabled={busy || item.frozen || !initial} onClick={() => choose(item, 'approved')}
+                          >{tr('Approve and record initial release')}</button>
+                          <button type="button" className="btn btn-small" disabled={busy} onClick={() => choose(item, 'rejected')}>
+                            {tr('Reject evidence')}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    {approved && !item.frozen && next && (
+                      <>
+                        <p className="admin-record-meta">
+                          {tr('Next eligible funded installment')} · {formatPrice(next.amount_centavos / 100)} · {tr('Due')} {formatDate(next.due_date)}
+                        </p>
+                        <div className="admin-record-actions">
+                          <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={() => choose(item, 'release', next)}>
+                            {tr('Record installment release')}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {state?.rows && (
+          <AdminQueuePagination
+            page={page} canNext={state.rows.length >= 25 && page < 10000} busy={busy}
+            onPageChange={setPage} titleRef={heading}
+          />
+        )}
+        <AdminFinancialNote />
+      </div>
+
+      {decision && (
+        <Dialog title={tr('Confirm administrative decision')} busy={busy} onClose={() => setDecision(null)}>
+          <p><strong>{decision.h.title || tr('Rental listing')}</strong></p>
+          <p>
+            {tr(decision.kind === 'approved'
+              ? 'Approve evidence and record the initial rental release in the sandbox. The deposit remains held.'
+              : decision.kind === 'rejected'
+                ? 'Reject this evidence version without releasing funds. Both participants must acknowledge any new submission.'
+                : 'Record the selected due installment release in the sandbox')}
+            {decision.kind === 'release' && <> · {formatPrice(decision.o.amount_centavos / 100)}</>}
+          </p>
+          <div className="field">
+            <label htmlFor="handover-review-reason">{tr('Decision reason (required)')}</label>
+            <textarea id="handover-review-reason" maxLength={1000} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} />
+          </div>
+          {error && <p role="alert" className="form-error">{tr(error)}</p>}
+          <div className="dialog-actions">
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setDecision(null)}>{tr('Cancel')}</button>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>{tr('Record decision')}</button>
+          </div>
+        </Dialog>
+      )}
+    </section>
+  )
 }

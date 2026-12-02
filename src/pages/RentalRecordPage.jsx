@@ -1,16 +1,19 @@
 import { useLocale } from '../context/LocaleContext.jsx'
-import { translateKnown } from '../lib/localization.js'
+import { rentalText } from '../lib/rentalRecordCopy.js'
+import { formatRange, STATUS_LABELS } from '../lib/bookings.js'
+import Icon from '../components/Icon.jsx'
+import RentalDisclosure from '../components/RentalDisclosure.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
-import { formatRange } from '../lib/bookings.js'
 import { formatRate, formatPrice } from '../lib/format.js'
 import { CONDITIONS, rentalProgress, validateAgreementPdf } from '../lib/rentalAgreement.js'
 import PageHeading from '../components/PageHeading.jsx'
 import LoadError from '../components/LoadError.jsx'
 import Dialog from '../components/Dialog.jsx'
 import SecureRentalContract from '../components/SecureRentalContract.jsx'
+import { RentalProgressSummary } from '../components/RentalProgressGuide.jsx'
 import ReportMarketplaceUser from '../components/ReportMarketplaceUser.jsx'
 
 const BUCKET='rental-agreements'
@@ -28,7 +31,7 @@ export default function RentalRecordPage() {
 }
 function RentalRecord({id}) {
  const {locale}=useLocale()
- const tr=value=>translateKnown(locale,value)
+ const tr = (message) => rentalText(locale, message)
  const {user}=useAuth()
  const [state,setState]=useState({loading:true,error:'',booking:null,agreements:[],handovers:[]})
  const [terms,setTerms]=useState('')
@@ -111,36 +114,53 @@ function RentalRecord({id}) {
    if(!notes.trim()){setError('Enter condition notes.');return}
    run(async()=>{await rpc('record_rental_handover',{p_booking:id,p_stage:stage,p_condition:condition,p_notes:notes.trim()});setNotes('')},'Condition record saved.')
  }
+ function renderAgreement(a) {
+   const isCurrent = a.id === current.id
+   return (
+    <article key={a.id} className="rental-agreement-version">
+     <h3>{tr('Version')} {a.version} · {tr(isCurrent ? 'Current' : 'Previous version')}</h3>
+     <p className="prewrap">{a.terms}</p>
+     <p>{tr('Owner')}: {a.owner_accepted_at ? tr('Accepted') + ' ' + stamp(a.owner_accepted_at) : tr('Awaiting acceptance')}</p>
+     <p>{tr('Renter')}: {a.renter_accepted_at ? tr('Accepted') + ' ' + stamp(a.renter_accepted_at) : tr('Awaiting acceptance')}</p>
+     <div className="rental-workspace__actions">
+      {a.document_path && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => openPdf(a)}>{tr('Open private PDF')}</button>}
+      {download?.id === a.id && (
+       <>
+        <a className="btn btn-ghost" href={download.url} target="_blank" rel="noopener noreferrer">{tr('View downloaded PDF')}</a>
+        <button type="button" className="btn btn-ghost" onClick={() => setDownload(null)}>{tr('Close PDF')}</button>
+       </>
+      )}
+      {isCurrent && b.status === 'accepted' && !(owner ? a.owner_accepted_at : a.renter_accepted_at) && (
+       <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setConfirm(a.id)}>{tr('Accept this version')}</button>
+      )}
+     </div>
+    </article>
+   )
+ }
  if(state.loading)return <section lang={locale} className="container page"><p role="status">{tr("Loading rental record…")}</p></section>
  if(state.error)return <section lang={locale} className="container page"><LoadError onRetry={load}>{tr(state.error)}</LoadError><Link to="/bookings">{tr("Back to bookings")}</Link></section>
- if(b.secure_payment_required)return <section lang={locale} className="container page">
-   <Link to={owner?'/bookings?tab=incoming':'/bookings'}>{tr("Back to bookings")}</Link>
-   <PageHeading title={tr("Secure rental record")}/>
+ const heading = <RentalRecordHeading booking={b} owner={owner} tr={tr} />
+ if(b.secure_payment_required)return <section lang={locale} className="container page rental-record">
+   {heading}
    <SecureRentalContract key={b.id+'-'+user.id} booking={b} owner={owner}/>
-   <ReportMarketplaceUser key={b.id+'-account-report'} subjectId={owner?b.renter_id:b.owner_id} label="Report rental participant"/>
  </section>
- return <section lang={locale} className="container page">
-   <Link to={owner?'/bookings?tab=incoming':'/bookings'}>{tr("Back to bookings")}</Link>
-   <PageHeading title={tr("Rental record")}/>
-   <ReportMarketplaceUser key={b.id+'-account-report'} subjectId={owner?b.renter_id:b.owner_id} label="Report rental participant"/>
-   <p><strong>{b.listings?.title||tr("Rental")}</strong> · {formatRange(b.start_date,b.end_date)}</p>
-   <p>{formatRate(b.price,['hour','day','week','month','year'].includes(b.price_period)?tr(b.price_period):b.price_period)} · {tr('Deposit')}: {formatPrice(b.deposit??0)} · {b.status}</p>
+ return <section lang={locale} className="container page rental-record rental-workspace">
+   {heading}
+   <LegacyRentalProgress booking={b} agreement={current} progress={progress} owner={owner} tr={tr} />
+   <p className="rental-record__rate">{formatRate(b.price,['hour','day','week','month','year'].includes(b.price_period)?tr(b.price_period):b.price_period)} · {tr('Security deposit')}: {formatPrice(b.deposit??0)}</p>
    {feedback&&<p role="status" className="form-success">{tr(feedback)}</p>}
    {error&&<p role="alert" className="form-error">{tr(error)}</p>}
    <button type="button" className="btn btn-ghost" onClick={load} disabled={busy}>{tr("Refresh rental record")}</button>
-   <section className="availability-calendar">
+   <section className="rental-section">
     <h2>{tr("Rental agreement")}</h2>
-    <p className="detail__meta">{tr("Acceptance records electronic acknowledgment in this academic prototype, not a certified digital signature.")}</p>
+    <p className="detail__meta">{tr("Accepting records your electronic acknowledgment. A certified digital signature is not issued.")}</p>
     {!current&&<p>{tr("No agreement has been published.")}</p>}
-    {state.agreements.map(a=><article key={a.id} className="availability-calendar">
-     <h3>{tr('Version')} {a.version} — {a.id===current.id?tr('Current'):tr('Superseded')}</h3>
-     <p className="prewrap">{a.terms}</p>
-     <p>{tr('Owner')}: {a.owner_accepted_at?tr('Accepted')+' '+stamp(a.owner_accepted_at):tr("Awaiting acceptance")}</p>
-     <p>{tr('Renter')}: {a.renter_accepted_at?tr('Accepted')+' '+stamp(a.renter_accepted_at):tr("Awaiting acceptance")}</p>
-     {a.document_path&&<button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>openPdf(a)}>{tr("Open private PDF")}</button>}
-     {download?.id===a.id&&<><a className="btn btn-ghost" href={download.url} target="_blank" rel="noopener noreferrer">{tr("View downloaded PDF")}</a><button type="button" className="btn btn-ghost" onClick={()=>setDownload(null)}>{tr("Close PDF")}</button></>}
-     {a.id===current.id&&b.status==='accepted'&&!(owner?a.owner_accepted_at:a.renter_accepted_at)&&<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setConfirm(a.id)}>{tr("Accept this version")}</button>}
-    </article>)}
+    {current && renderAgreement(current)}
+    {state.agreements.length > 1 && (
+     <RentalDisclosure label={tr('Prior agreement versions')}>
+      <div className="rental-workspace__history">{state.agreements.slice(1).map(renderAgreement)}</div>
+     </RentalDisclosure>
+    )}
     {owner&&b.status==='accepted'&&!progress.checkedIn&&<form onSubmit={e=>{e.preventDefault();publish()}}>
       <h3>{current?tr("Publish revised version"):tr("Publish agreement")}</h3>
       <fieldset disabled={busy}><legend className="sr-only">{tr("Agreement details")}</legend>
@@ -150,7 +170,7 @@ function RentalRecord({id}) {
       <p className="detail__meta">{tr("Each version requires fresh acceptance from both participants. Previous versions remain available. Do not upload sensitive documents unrelated to the rental.")}</p>
     </form>}
    </section>
-   <section className="availability-calendar">
+   <section className="rental-section">
     <h2>{tr("Rental handover and return")}</h2>
     {state.handovers.length===0&&<p>{tr("No condition records yet.")}</p>}
     {state.handovers.map(h=><article key={h.id}><h3>{h.stage==='check_in'?tr("Check-in"):tr("Check-out")} · {tr(CONDITIONS[h.condition])}</h3><p>{stamp(h.recorded_at)}</p><p className="prewrap">{h.notes}</p></article>)}
@@ -169,4 +189,49 @@ function RentalRecord({id}) {
     <button type="button" className="btn btn-primary" disabled={busy} onClick={()=>run(()=>rpc('accept_rental_agreement',{p_booking:id,p_version_id:confirm}),tr("Acceptance recorded."))}>{tr("Confirm acceptance")}</button>
    </Dialog>}
  </section>
+}
+
+function LegacyRentalProgress({ booking, agreement, progress, owner, tr }) {
+ let step
+ if (booking.status === 'completed') {
+  step = ['Booking', 'Rental completed', 'Review the recorded rental terms and condition below.', 'check']
+ } else if (booking.status !== 'accepted') {
+  step = ['Booking', STATUS_LABELS[booking.status] || 'Status unavailable', 'Check the recorded booking status and review any available records below.']
+ } else if (!agreement) {
+  step = ['Agreement', 'Agreement preparation', owner ? 'You can publish rental terms below.' : 'Check with the owner for rental terms.']
+ } else if (!progress.mutual) {
+  const accepted = owner ? agreement.owner_accepted_at : agreement.renter_accepted_at
+  step = ['Agreement', 'Agreement acknowledgment', accepted ? 'Your acknowledgment is recorded. The other participant still needs to accept.' : 'Review and accept the current agreement below.']
+ } else if (progress.canComplete) {
+  step = ['Return', 'Return recorded', owner ? 'Once the rental ends, you can mark it completed in Bookings.' : 'The owner can mark the rental completed in Bookings after it ends.']
+ } else if (progress.checkedIn) {
+  step = ['Active rental', 'Handover recorded', owner ? 'Record check-out below once the item is returned.' : 'Arrange the return with the owner. The owner records check-out.']
+ } else {
+  step = ['Handover', 'Ready for check-in', owner ? 'Record check-in below when you hand over the item.' : 'The owner records check-in when they hand over the item.']
+ }
+ const [stage, title, detail, icon] = step
+ return <RentalProgressSummary stage={tr(stage)} title={tr(title)} detail={tr(detail)} icon={icon} />
+}
+
+function RentalRecordHeading({ booking, owner, tr }) {
+ const tone = { accepted: 'success', completed: 'success', pending: 'pending', rejected: 'danger' }[booking.status] || 'neutral'
+ return (
+  <div className="rental-record__overview">
+   <Link className="rental-record__back" to={owner ? '/bookings?tab=incoming' : '/bookings'}>
+    <Icon name="arrowLeft" size={16} />
+    {tr('Back to bookings')}
+   </Link>
+   <PageHeading
+    eyebrow={tr('Rental record')}
+    title={booking.listings?.title || tr('Rental record')}
+    actions={<ReportMarketplaceUser key={booking.id + '-account-report'} subjectId={owner ? booking.renter_id : booking.owner_id} label={tr('Report rental participant')} />}
+   >
+    <div className="rental-record__facts">
+     <span className={`rental-status rental-status--${tone}`}>{tr(STATUS_LABELS[booking.status] || 'Status unavailable')}</span>
+     <span><Icon name="calendar" size={17} />{formatRange(booking.start_date, booking.end_date)}</span>
+     <span><Icon name="user" size={17} />{tr(owner ? 'Owner view' : 'Renter view')}</span>
+    </div>
+   </PageHeading>
+  </div>
+ )
 }

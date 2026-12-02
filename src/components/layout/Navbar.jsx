@@ -6,20 +6,39 @@ import { useUnreadCount } from '../../hooks/useUnreadCount.js'
 import Brand from '../Brand.jsx'
 import Icon from '../Icon.jsx'
 import ThemeControl from '../ThemeControl.jsx'
+import LanguageControl from '../LanguageControl.jsx'
 import NotificationBell from '../NotificationBell.jsx'
+import { accountText } from '../../lib/accountLocale.js'
+import '../../styles/account-navigation.css'
 
 const discover = ['/', 'discover', 'home']
 const browse = ['/listings', 'browse', 'search']
 const listings = ['/my-listings', 'myListings', 'grid']
 const bookings = ['/bookings', 'bookings', 'calendar']
 const messages = ['/messages', 'messages', 'message']
+const accountLinks = [
+  ['/profile', 'profile', 'user'],
+  ['/verification', 'verification', 'shield'],
+  ['/profile#account-settings', 'accountSettings', 'sliders'],
+  ['/review-disputes', 'reviewDisputes', 'star'],
+  ['/my-user-reports', 'accountReports', 'shield'],
+]
+const activityLinks = [
+  ['/dashboard', 'dashboard', 'grid'],
+  bookings,
+  ['/payments', 'payments', 'wallet'],
+  ['/saved', 'saved', 'bookmark'],
+  ['/viewings', 'viewings', 'calendar'],
+]
 
 function TaskLinks({ items, unread = 0 }) {
   const { t } = useLocale()
+  const { pathname, hash } = useLocation()
+  const inSettings = pathname === '/profile' && hash === '#account-settings'
   return items.map(([to, label, icon]) => to.includes('#') ? (
-    <Link key={to} to={to}><Icon name={icon} size={18} />{t(label)}</Link>
+    <Link key={to} to={to} aria-current={pathname + hash === to ? 'location' : undefined}><Icon name={icon} size={18} />{t(label)}</Link>
   ) : (
-    <NavLink key={to} end={to === '/'} to={to}>
+    <NavLink key={to} end={to === '/'} to={to} aria-current={to === '/profile' && inSettings ? false : undefined}>
       <Icon name={icon} size={18} />
       <span>{t(label)}</span>
       {to === '/messages' && unread > 0 && (
@@ -29,7 +48,7 @@ function TaskLinks({ items, unread = 0 }) {
   ))
 }
 function AccountActions({ mobile = false }) {
-  const { t } = useLocale()
+  const { locale, t } = useLocale()
   const { user, profile, loading, signOut } = useAuth()
   if (loading)
     return (
@@ -49,50 +68,29 @@ function AccountActions({ mobile = false }) {
         </Link>
       </>
     )
-  const items = (
-    <>
-      <Link to="/payments">
-        <Icon name="wallet" />
-        {t('payments')}
-      </Link>
-      <Link to="/dashboard">
-        <Icon name="grid" />
-        {t('dashboard')}
-      </Link>
-      <Link to="/profile">
-        <Icon name="user" />
-        {t('profile')}
-      </Link>
-      <Link to="/saved">
-        <Icon name="bookmark" />
-        {t('saved')}
-      </Link>
-      <Link to="/viewings">
-        <Icon name="calendar" />
-        {t('viewings')}
-      </Link>
-      <Link to="/review-disputes">
-        <Icon name="star" />
-        {t('reviewDisputes')}
-      </Link>
-      <Link to="/my-user-reports">
-        <Icon name="shield" />
-        {t('accountReports')}
-      </Link>
-      <Link to="/verification">
-        <Icon name="shield" />
-        {t('verification')}
-      </Link>
-      <Link to="/profile#account-settings">
-        <Icon name="sliders" />
-        {t('accountSettings')}
-      </Link>
+  const items = <>
+    <div className="account-menu__groups">
+      {[[accountText(locale, 'accountGroup'), accountLinks], [accountText(locale, 'activityGroup'), activityLinks]].map(([group, items]) => (
+        <div className="account-menu__group" key={group} role="group" aria-label={group}>
+          <p className="account-menu__label" aria-hidden="true">{group}</p>
+          <TaskLinks items={items} />
+        </div>
+      ))}
+    </div>
+    <div className="account-menu__preferences" role="group" aria-label={accountText(locale, 'preferencesGroup')}>
+      <p className="account-menu__label" aria-hidden="true">{accountText(locale, 'preferencesGroup')}</p>
+      <div className="account-preferences">
+        <ThemeControl settings inMenu />
+        <LanguageControl labelVisible />
+      </div>
+    </div>
+    <div className="account-menu__session" role="group" aria-label={accountText(locale, 'sessionGroup')}>
       <button type="button" onClick={signOut}>
         <Icon name="logOut" />
         {t('logout')}
       </button>
-    </>
-  )
+    </div>
+  </>
   return (
     <>
       <Link to="/list" className="btn btn-primary">
@@ -101,7 +99,7 @@ function AccountActions({ mobile = false }) {
       </Link>
       {mobile ? (
         <div className="mobile-account">
-          <p className="field__hint">{profile?.display_name ?? t('account')}</p>
+          <p className="account-menu__identity">{profile?.display_name ?? t('account')}</p>
           {items}
         </div>
       ) : (
@@ -111,7 +109,7 @@ function AccountActions({ mobile = false }) {
             <Icon name="chevronDown" size={14} />
           </summary>
           <div className="account-menu__panel">
-            <p>{profile?.display_name ?? t('account')}</p>
+            <p className="account-menu__identity">{profile?.display_name ?? t('account')}</p>
             {items}
           </div>
         </details>
@@ -182,13 +180,12 @@ export default function Navbar() {
       // The top-layer modal owns Escape and pointer interactions until it closes.
       if (document.querySelector('dialog[open]')) return
       if (e.type === 'keydown' && e.key !== 'Escape') return
-      if (e.type === 'pointerdown' && header.current?.contains(e.target)) return
       const expanded = header.current?.querySelector('details[open]')
-      if (expanded) {
+      if (expanded && (e.type === 'keydown' || !expanded.contains(e.target))) {
         expanded.open = false
         if (e.type === 'keydown') expanded.querySelector('summary').focus()
       }
-      if (open) {
+      if (open && (e.type === 'keydown' || !header.current?.contains(e.target))) {
         setOpen(false)
         if (e.type === 'keydown') toggle.current?.focus()
       }
@@ -207,8 +204,9 @@ export default function Navbar() {
           <Link lang={locale} to="/" aria-label={t('homeLabel')} className="brand-link">
             <Brand />
           </Link>
-          <Link lang={locale} to="/listings#q" className="nav-search">
-            <Icon name="search" size={18} />{t('searchRentals')}
+          <Link lang={locale} to="/listings#q" className="nav-search" aria-label={t('searchRentals')} title={t('searchRentals')}>
+            <Icon name="search" size={18} />
+            <span>{t('searchRentals')}</span>
           </Link>
           <nav lang={locale} className="navbar__links" aria-label={t('mainNav')}>
             <TaskLinks items={taskLinks} unread={unread} />

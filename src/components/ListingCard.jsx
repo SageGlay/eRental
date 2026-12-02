@@ -26,15 +26,17 @@ export default function ListingCard({ listing }) {
               <span>{coverUrl ? t('photoUnavailable') : t('noPhoto')}</span>
             </span>
           )}
-          <p className="listing-card__price"><strong>{formatPrice(listing.price)}</strong> / {t(listing.price_period) || listing.price_period}</p>
         </div>
         <div className="listing-card__body">
-          <p className="listing-card__category">{listing.categories?.name}</p>
+          {listing.categories?.name && <p className="listing-card__category">{listing.categories.name}</p>}
           <h3>{listing.title}</h3>
+          <p className="listing-card__price"><strong>{formatPrice(listing.price)}</strong> / {t(listing.price_period) || listing.price_period}</p>
           <p className="listing-card__location"><Icon name="mapPin" size={15} />{listing.location_text}</p>
-          <VerifiedBadge profile={listing.profiles} />
-          {listing.status === 'unavailable' && <span className="rental-card__status">{t('currentlyUnavailable')}</span>}
-          {listing.status === 'available' && <span className="rental-card__status rental-card__status--open">{t('openRequests')}</span>}
+          <div className="rental-card__meta">
+            {listing.status === 'available' && <span className="rental-card__status rental-card__status--open">{t('openRequests')}</span>}
+            {listing.status === 'unavailable' && <span className="rental-card__status">{t('currentlyUnavailable')}</span>}
+            <VerifiedBadge profile={listing.profiles} />
+          </div>
         </div>
       </Link>
       <BookmarkButton listing={listing} compact />

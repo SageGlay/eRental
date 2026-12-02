@@ -1,32 +1,82 @@
 import { useLocale } from '../context/LocaleContext.jsx'
-import { translateKnown } from '../lib/localization.js'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
+import { adminText } from '../lib/adminLocalization.js'
 import Icon from './Icon.jsx'
+import '../styles/admin-workspace.css'
+
+const groups = [
+  {
+    name: 'Marketplace management',
+    links: [['/admin/workspace', 'Management workspace', 'grid']],
+  },
+  {
+    name: 'Safety and moderation',
+    links: [
+      ['/admin', 'Listing reports', 'box'],
+      ['/admin/verification', 'Account verification', 'user'],
+      ['/admin/conversation-reports', 'Conversation reports', 'message'],
+      ['/admin/review-disputes', 'Review disputes', 'star'],
+    ],
+  },
+  {
+    name: 'Rental operations',
+    links: [
+      ['/admin/handovers', 'Handover verification', 'key'],
+      ['/admin/settlements', 'Return and refund review', 'check'],
+      ['/admin/transactions/disputes', 'Transaction disputes', 'shield'],
+    ],
+  },
+]
+
+function NavigationGroups({ locale, onActivate }) {
+  return (
+    <div className="admin-section-nav__links">
+      {groups.map(({ name, links }) => (
+        <section key={name} className="admin-section-nav__group">
+          <p className="admin-section-nav__group-name">{adminText(locale, name)}</p>
+          <ul aria-label={adminText(locale, name)}>
+            {links.map(([to, label, icon]) => (
+              <li key={to}>
+                <NavLink end to={to} onClick={onActivate}>
+                  <Icon name={icon} size={18} />
+                  <span>{adminText(locale, label)}</span>
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
 
 export default function AdminNavigation() {
- const {locale}=useLocale()
- const tr=value=>translateKnown(locale,value)
+  const { locale } = useLocale()
+  const { pathname } = useLocation()
+  const current = groups.flatMap(({ links }) => links).find(([path]) => path === pathname)
+  const title = adminText(locale, 'Administration')
+  const activeSection = current ? adminText(locale, current[1]) : title
   return (
-    <nav lang={locale} className="admin-section-nav" aria-label={tr("Administration")}>
-      <p className="admin-section-nav__title">
-        <Icon name="shield" />{tr("Administration")}</p>
-      <div className="admin-section-nav__links">
-        <NavLink to="/admin/workspace">
-          <Icon name="grid" size={18} />{tr("Management workspace")}</NavLink>
-        <NavLink to="/admin" end>
-          <Icon name="grid" size={18} />{tr("Listing reports")}</NavLink>
-        <NavLink to="/admin/verification">
-          <Icon name="user" size={18} />{tr("Account verification")}</NavLink>
-        <NavLink to="/admin/conversation-reports">
-          <Icon name="message" size={18} />{tr("Conversation reports")}</NavLink>
-        <NavLink to="/admin/transactions/disputes">
-          <Icon name="shield" size={18} />{tr("Transaction disputes")}</NavLink>
-        <NavLink to="/admin/settlements">
-          <Icon name="check" size={18} />{tr("Return and refund review")}</NavLink>
-        <NavLink to="/admin/handovers">
-          <Icon name="check" size={18} />{tr("Handover verification")}</NavLink>
-        <NavLink to="/admin/review-disputes">
-          <Icon name="star" size={18} />{tr("Review disputes")}</NavLink>
+    <nav lang={locale} className="admin-section-nav" aria-label={title}>
+      <details className="admin-section-nav__disclosure">
+        <summary>
+          <Icon name="shield" size={18} />
+          <span>
+            <small>{title}</small>
+            <strong>{activeSection}</strong>
+          </span>
+          <Icon name="chevronDown" size={16} className="admin-section-nav__chevron" />
+        </summary>
+        <NavigationGroups locale={locale} onActivate={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          const disclosure = event.currentTarget.closest('details')
+          disclosure.open = false
+          if (event.currentTarget.getAttribute('aria-current') === 'page') disclosure.querySelector('summary').focus()
+        }} />
+      </details>
+      <div className="admin-section-nav__desktop">
+        <p className="admin-section-nav__title"><Icon name="shield" size={18} />{title}</p>
+        <NavigationGroups locale={locale} />
       </div>
     </nav>
   )

@@ -30,6 +30,7 @@ import EmptyState from '../components/EmptyState.jsx'
 import LoadError from '../components/LoadError.jsx'
 import Dialog from '../components/Dialog.jsx'
 import PageHeading from '../components/PageHeading.jsx'
+import InformationPanel from '../components/InformationPanel.jsx'
 import Icon from '../components/Icon.jsx'
 import '../styles/bookings.css'
 
@@ -744,11 +745,6 @@ export default function BookingsPage() {
               </button>
             ))}
           </div>
-          <div className="bookings-simulation">
-            <Icon name="shield" size={20} />
-            <p>
-              <strong>{tr("Simulated payments only.")}</strong>{' '}{tr("No real money is charged.")}</p>
-          </div>
         </div>
         <div
           id="booking-panel"
@@ -764,6 +760,9 @@ export default function BookingsPage() {
           />
         </div>
       </div>
+      <InformationPanel title={tr("Payment information")}>
+        <p>{tr("Simulated payments only.")} {tr("No real money is charged.")}</p>
+      </InformationPanel>
     </section>
   )
 }

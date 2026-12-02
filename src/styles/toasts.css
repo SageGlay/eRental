@@ -1,0 +1,56 @@
+.confirmation-toasts {
+  position: fixed;
+  z-index: 70;
+  inset-inline-end: max(var(--s4), env(safe-area-inset-right));
+  inset-block-end: max(var(--s4), env(safe-area-inset-bottom));
+  display: grid;
+  gap: var(--s2);
+  width: min(23rem, calc(100vw - 2 * var(--s4)));
+  pointer-events: none;
+}
+
+body:has(.mobile-shortcuts) .confirmation-toasts {
+  inset-block-end: calc(var(--dock-h) + var(--s3) + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1200px) {
+  body:has(.mobile-shortcuts) .confirmation-toasts {
+    inset-block-end: max(var(--s4), env(safe-area-inset-bottom));
+  }
+}
+
+.confirmation-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-inline: var(--s3) var(--s1);
+  color: var(--success-text);
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+  pointer-events: auto;
+  animation: confirmation-appear var(--motion-fast) ease-out;
+}
+
+.confirmation-toast__message {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding-block: var(--s2);
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.confirmation-toast__close.btn {
+  min-width: var(--control-size);
+  flex-shrink: 0;
+  padding-inline: var(--s2);
+  color: inherit;
+}
+
+@keyframes confirmation-appear {
+  from { opacity: 0; transform: translateY(4px); }
+}

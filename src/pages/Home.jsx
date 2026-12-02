@@ -65,7 +65,7 @@ export default function Home() {
         )}
       </section>
 
-      {!auth.loading&&<PromotedRentals key={auth.user?.id||'guest'}/>}
+      {!auth.loading && <PromotedRentals key={auth.user?.id || 'guest'} />}
       {auth.loading
         ? <p role="status">{t('loadingListings')}</p>
         : <DiscoveryInventory key={auth.user?.id || 'guest'} userId={auth.user?.id || null} />}
@@ -76,7 +76,6 @@ export default function Home() {
           <ol className="home-steps">
             {rentingSteps.map(([title, description]) => <li key={title}><h3>{t(title)}</h3><p>{t(description)}</p></li>)}
           </ol>
-          <p className="home-guide__note">{t('simulatedPayments')}</p>
         </section>
         <div className="home-guide__side">
           <section>
