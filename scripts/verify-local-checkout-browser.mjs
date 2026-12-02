@@ -13,7 +13,7 @@ export async function verifyBrowserCheckout({booking,email,password,publicKey}){
   server=await createServer({server:{host:'localhost',port:5173,strictPort:true,open:false}})
   await server.listen()
   stage='Chromium launch'
-  browser=await chromium.launch({headless:true})
+  browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined})
   context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',acceptDownloads:true})
   // Never permit this synthetic browser session to contact a hosted project.
   await context.route('**/*',route=>{
