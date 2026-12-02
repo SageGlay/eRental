@@ -63,6 +63,9 @@ test('bookmark controls stay separate from listing navigation and reflect the pe
   await save.evaluate(button => { button.click(); button.click() })
   await expect(page).toHaveURL(/\/$/)
   await expect(card.getByRole('button', { name: 'Remove from saved: Camera for rent' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('status').filter({ hasText: 'Listing saved.' })).toBeVisible()
+  await page.getByRole('button', { name: 'Dismiss message' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Listing saved.' })).toHaveCount(0)
   expect(state.writes).toEqual(['POST'])
   await card.getByRole('link').click()
   await expect(page.getByRole('button', { name: 'Remove from saved: Camera for rent' })).toBeVisible()
@@ -72,6 +75,7 @@ test('bookmark controls stay separate from listing navigation and reflect the pe
   await expect(page.getByText('Tibanga, Iligan City')).toBeVisible()
   await page.getByRole('button', { name: 'Remove from saved: Camera for rent' }).click()
   await expect(page.getByRole('heading', { name: 'No saved listings yet' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Listing removed from saved.' })).toBeVisible()
   expect(state.writes).toEqual(['POST', 'DELETE'])
 })
 

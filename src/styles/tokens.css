@@ -48,6 +48,7 @@
   --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem;
   --s5: 1.5rem; --s6: 2rem; --s7: 3rem; --s8: 4.5rem;
   --r-sm: 8px; --r-md: 12px; --r-lg: 20px;
+  --control-size: 44px; --motion-fast: 180ms;
   --container: 1320px; --nav-h: 68px; --dock-h: 60px; --photo-size: 6rem;
   color-scheme: light;
 }

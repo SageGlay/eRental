@@ -26,3 +26,9 @@ All role and feature checks, revision validation, financial calculations and aut
 This branch follows the approved order of audit/shared design, Notifications, Finance, rental, marketplace, account, administration, cross-application consistency and regression. Page changes follow their existing components and semantics. Each increment needs focused tests and actual rendered evidence where available. The full baseline runs separately at the starting revision, enabling comparison with release results.
 
 Final checks will cover locked installation, unit and PostgreSQL tests, Chromium, production build, chunk reporting, narrow and wide layouts, both themes, keyboard and focus, localization, and security and financial regressions. Native sandbox checkout rehearsal requires its documented local service configuration. Results and limitations are recorded here once executed.
+
+### Increment 1 · Shared controls and feedback
+
+The initial checkout installed cleanly. Unit and PostgreSQL baselines passed 123 and 61 cases. The baseline production build and report ran successfully. The broad Chromium baseline logged 188 passes and two output-file errors when fixture capture and regression workers wrote to the same artifact directory. Running the affected layout suite in its own artifact directory passed all five cases. There was no corresponding application layout failure in the isolated run.
+
+Shared changes set a compact heading measure, control height and motion duration while retaining navy and orange. The native dialog close label follows the active locale. Confirmed bookmark changes use the shared, dismissible toast, while uncertain changes retain their error and refresh path. Toasts pause expiry on focus or hover, clear on account change and respect reduced motion. The Chrome subset for account and saved listings passed 13 cases after the change. [Draft PR #19](https://github.com/SageGlay/eRental/pull/19)

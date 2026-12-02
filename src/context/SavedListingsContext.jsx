@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './AuthContext.jsx'
+import { useLocale } from './LocaleContext.jsx'
+import { useToast } from './ToastContext.jsx'
 import { supabase } from '../lib/supabaseClient.js'
 import { visibleRental } from '../lib/discovery.js'
 import '../styles/saved-listings.css'
@@ -32,6 +34,8 @@ async function readBookmarks(userId, signal) {
 
 export function SavedListingsProvider({ children }) {
   const { user } = useAuth()
+  const { locale } = useLocale()
+  const toast = useToast()
   const userId = user?.id
   const identity = useRef(userId)
   identity.current = userId
@@ -85,12 +89,6 @@ export function SavedListingsProvider({ children }) {
     }
   }, [userId, refresh])
 
-  useEffect(() => {
-    if (!notice || notice.error) return
-    const timer = setTimeout(() => setNotice(null), 5000)
-    return () => clearTimeout(timer)
-  }, [notice])
-
   const current = userId && snapshot?.userId === userId ? snapshot : null
   const rows = current?.rows ?? emptyRows
   const savedIds = useMemo(() => new Set(rows.map(row => row.listing_id)), [rows])
@@ -111,10 +109,16 @@ export function SavedListingsProvider({ children }) {
       const { error } = await query.abortSignal(controller.signal)
       if (error && !(shouldSave && error.code === '23505')) throw error
       if (identity.current !== userId) return
-      setNotice({ userId, text: shouldSave ? 'Listing saved.' : 'Listing removed from saved.' })
+      if (locale === 'fil') toast(shouldSave ? 'Na-save ang listing.' : 'Inalis sa mga na-save na listing.')
+      else toast(shouldSave ? 'Listing saved.' : 'Listing removed from saved.')
     } catch {
       if (identity.current !== userId) return
-      setNotice({ userId, error: true, text: 'We couldn’t confirm that change. Check the refreshed saved state before trying again.' })
+      setNotice({
+        userId,
+        text: locale === 'fil'
+          ? 'Hindi nakumpirma ang pagbabago. Tingnan muna ang kasalukuyang listahan bago subukang muli.'
+          : 'We couldn’t confirm that change. Check the refreshed saved state before trying again.',
+      })
     } finally {
       clearTimeout(timer)
       if (identity.current === userId && writes.current.get(listing.id) === controller) {
@@ -133,9 +137,9 @@ export function SavedListingsProvider({ children }) {
     <SavedListingsContext.Provider value={value}>
       {children}
       {notice && notice.userId === userId && (
-        <div className={`saved-feedback ${notice.error ? 'form-error' : 'form-success'}`}>
-          <span role={notice.error ? 'alert' : 'status'}>{notice.text}</span>
-          {notice.error && <button type="button" className="btn btn-ghost" onClick={() => setNotice(null)}>Dismiss</button>}
+        <div className="saved-feedback form-error">
+          <span role="alert">{notice.text}</span>
+          <button type="button" className="btn btn-ghost" onClick={() => setNotice(null)}>{locale === 'fil' ? 'Isara' : 'Dismiss'}</button>
         </div>
       )}
     </SavedListingsContext.Provider>
