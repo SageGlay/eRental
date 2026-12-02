@@ -1,11 +1,95 @@
-.rental-progress{display:grid;gap:1rem;padding:1rem;margin-block:1rem;border:1px solid currentColor;border-radius:12px}
-.rental-progress__heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
-.rental-progress__heading h3,.rental-progress__heading p,.rental-progress__next p{margin:0}
-.rental-progress__heading p,.rental-progress__role{font-size:.875rem}
-.rental-progress__steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;list-style:none;margin:0;padding:0}
-.rental-progress__steps li{display:flex;align-items:center;gap:.4rem;min-width:0;padding:.5rem;font-size:.875rem;overflow-wrap:anywhere}
-.rental-progress__steps li span{display:grid;place-items:center;flex:none;width:1.65rem;height:1.65rem;border:1px solid currentColor;border-radius:50%}
-.rental-progress__steps li[aria-current="step"]{border:2px solid currentColor;border-radius:8px;font-weight:700}
-.rental-progress__next{display:grid;gap:.35rem;border-inline-start:3px solid currentColor;padding-inline-start:.75rem}
-@media(max-width:760px){.rental-progress__steps{grid-template-columns:1fr 1fr}.rental-progress__steps li{padding:.35rem}}
-@media(max-width:360px){.rental-progress__steps{grid-template-columns:1fr}}
+.rental-progress {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s5);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--primary);
+  border-radius: var(--r-md);
+  background: var(--surface-elevated);
+}
+
+.rental-progress__main {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+}
+
+.rental-progress__main h2 {
+  margin: 0;
+  font-size: clamp(1.25rem, 2vw, 1.65rem);
+}
+
+.rental-progress__main p {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--muted);
+}
+
+.rental-progress__flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r-sm);
+  background: var(--info-bg);
+  color: var(--info-text);
+  font-size: .83rem;
+  font-weight: 650;
+}
+
+.rental-progress__flag--review {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.rental-progress__steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rental-progress__steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s2);
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  font-size: .84rem;
+  overflow-wrap: anywhere;
+}
+
+.rental-progress__steps li > div {
+  display: grid;
+  min-width: 0;
+}
+
+.rental-progress__steps li[data-state='current'] {
+  background: var(--info-bg);
+  color: var(--info-text);
+}
+
+.rental-progress__steps li[data-state='past'] {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.rental-progress__marker {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-block-start: .12rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+@media (max-width: 560px) {
+  .rental-progress { padding: var(--s4); }
+  .rental-progress__steps { grid-template-columns: 1fr; gap: var(--s1); }
+}
