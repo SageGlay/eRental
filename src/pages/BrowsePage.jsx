@@ -53,12 +53,15 @@ function FilterForm({ initial, categories, onApply, onClear }) {
   return (
     <form lang={locale} className="filters browse-filters" role="search" noValidate onSubmit={handleSubmit} ref={formRef}>
       <div className="browse-filters__heading"><Icon name="sliders" /><h2>{t('filtersSort')}</h2></div>
-      <div className="field browse-filters__query">
-        <label htmlFor="q">{t('search')}</label>
-        <div className="browse-query-control">
-          <input id="q" ref={queryRef} type="search" placeholder={t('searchExample')} value={f.q} onChange={set('q')} {...compositionEvents} />
-          {f.q && <button type="button" className="browse-query-control__clear" aria-label={t('clearSearch')} onClick={() => { setF({ ...f, q: '' }); setError(null); onApply({ ...f, q: '' }, 'query') }}><Icon name="x" size={16} /></button>}
+      <div className="browse-filters__keywords">
+        <div className="field browse-filters__query">
+          <label htmlFor="q">{t('search')}</label>
+          <div className="browse-query-control">
+            <input id="q" ref={queryRef} type="search" placeholder={t('searchExample')} value={f.q} onChange={set('q')} {...compositionEvents} />
+            {f.q && <button type="button" className="browse-query-control__clear" aria-label={t('clearSearch')} onClick={() => { setF({ ...f, q: '' }); setError(null); onApply({ ...f, q: '' }, 'query') }}><Icon name="x" size={16} /></button>}
+          </div>
         </div>
+        <button type="submit" className="btn btn-primary browse-filters__search">{t('search')}</button>
       </div>
       <button type="button" className="btn browse-filters__toggle" aria-expanded={expanded} aria-controls="browse-filter-options" onClick={() => setExpanded((value) => !value)}>
         <Icon name="sliders" size={18} />{t('filtersSort')}{filterCount > 0 && <span className="browse-filter-count">{filterCount}</span>}<Icon name="chevronDown" className={expanded ? 'is-expanded' : ''} size={18} />
@@ -98,11 +101,11 @@ function FilterForm({ initial, categories, onApply, onClear }) {
             {SORTS.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
           </select>
         </div>
-      </div>
-      {error && <p id="filter-error" className="form-error" role="alert">{translateKnown(locale, error.message)}</p>}
-      <div className="filters__actions">
-        <button type="submit" className="btn btn-primary"><Icon name="search" size={18} />{t('search')}</button>
-        <button type="button" className="btn btn-ghost" onClick={onClear}>{t('clearFilters')}</button>
+        {error && <p id="filter-error" className="form-error" role="alert">{translateKnown(locale, error.message)}</p>}
+        <div className="filters__actions">
+          <button type="submit" className="btn browse-filters__apply">{t('workspace099')}</button>
+          <button type="button" className="btn btn-ghost" onClick={onClear}>{t('clearFilters')}</button>
+        </div>
       </div>
     </form>
   )
@@ -123,6 +126,10 @@ export default function BrowsePage() {
   function restoreFilterFocus(intent) {
     if (intent.kind === 'query') {
       document.getElementById('q')?.focus()
+      return
+    }
+    if (intent.kind === 'results') {
+      resultsHeading.current?.focus()
       return
     }
     const remaining = chipList.current?.querySelectorAll('button')
@@ -175,7 +182,7 @@ export default function BrowsePage() {
   function apply(f, focus) {
     const next = {}
     for (const [key, value] of Object.entries(f)) if (String(value).trim() !== '') next[key] = String(value).trim()
-    updateFilters(next, focus === 'query' ? { kind: 'query' } : null)
+    updateFilters(next, { kind: focus === 'query' ? 'query' : 'results' })
   }
 
   function clearFilters() {

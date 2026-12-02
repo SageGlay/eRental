@@ -26,7 +26,7 @@ const FIELDS =
   'id, owner_id, title, description, price, price_period, deposit, location_text, terms, details, status, removed_by_admin, created_at, categories(name, slug), listing_photos(storage_path, sort_order), profiles!listings_owner_id_fkey(display_name, account_type, business_name, created_at, verified_kind, verified_at)'
 
 function RentalPhoto({ path, alt, thumbnail = false }) {
-  const { locale, t } = useLocale()
+  const { t } = useLocale()
   const [failed, setFailed] = useState(false)
   return failed ? (
     <span
@@ -64,10 +64,21 @@ function RentalDetails({ id, user, trackViews }) {
     recordView(user?.id || null, id).catch(() => {})
   }, [id, listing, user?.id, trackViews])
   const [active, setActive] = useState(0)
+  const thumbnailStrip = useRef(null)
 
   useEffect(() => {
     setActive(0)
   }, [id])
+
+  useEffect(() => {
+    const strip = thumbnailStrip.current
+    const selected = strip?.querySelector('[aria-current="true"]')
+    if (!selected) return
+    const stripBounds = strip.getBoundingClientRect()
+    const selectedBounds = selected.getBoundingClientRect()
+    if (selectedBounds.right > stripBounds.right) strip.scrollLeft += selectedBounds.right - stripBounds.right
+    else if (selectedBounds.left < stripBounds.left) strip.scrollLeft -= stripBounds.left - selectedBounds.left
+  }, [active, id])
 
   if (loading)
     return (
@@ -143,15 +154,16 @@ function RentalDetails({ id, user, trackViews }) {
             <span>{t('listed')} {formatDate(listing.created_at)}</span>
           </div>
         </div>
-        {visibleRental(listing) && <BookmarkButton listing={listing} />}
-        {user?.id === listing.owner_id && (
-          <Link
-            className="btn btn-ghost listing-detail__edit"
-            to={`/listings/${listing.id}/edit`}
-          >
-            {t('editThisListing')}
-            <Icon name="arrowRight" size={16} />
-          </Link>
+        {(visibleRental(listing) || user?.id === listing.owner_id) && (
+          <div className="listing-detail__actions">
+            {visibleRental(listing) && <BookmarkButton listing={listing} />}
+            {user?.id === listing.owner_id && (
+              <Link className="btn btn-ghost listing-detail__edit" to={`/listings/${listing.id}/edit`}>
+                {t('editThisListing')}
+                <Icon name="arrowRight" size={16} />
+              </Link>
+            )}
+          </div>
         )}
       </header>
 
@@ -177,8 +189,9 @@ function RentalDetails({ id, user, trackViews }) {
               </span>
             )}
             {photos.length > 0 && (
-              <span className="rental-gallery__count">
-                {activeIndex + 1} / {photos.length}
+              <span className="rental-gallery__count" role="status">
+                <span className="sr-only">{t('photo')}{' '}</span>{activeIndex + 1}
+                <span aria-hidden="true"> / </span><span className="sr-only">{' '}{t('of')}{' '}</span>{photos.length}
               </span>
             )}
           </div>
@@ -193,7 +206,7 @@ function RentalDetails({ id, user, trackViews }) {
               >
                 <Icon name="arrowLeft" size={18} />
               </button>
-              <ul className="gallery__thumbs">
+              <ul className="gallery__thumbs" ref={thumbnailStrip}>
                 {photos.map((p, i) => (
                   <li key={p.storage_path}>
                     <button
@@ -228,14 +241,14 @@ function RentalDetails({ id, user, trackViews }) {
           tabIndex={-1}
         >
           <div className="rental-request__rate">
-            <h2 className="rental-request__heading"><Icon name="calendar" size={18} />{t('rentalRate')}</h2>
+            <h2 className="rental-request__heading">{t('rentalRate')}</h2>
             <p className="detail__price">
               {formatRate(listing.price, ['hour', 'day', 'week', 'month', 'year'].includes(listing.price_period) ? t(listing.price_period) : listing.price_period)}
             </p>
             {listing.deposit != null && (
-              <p className="detail__meta">
-                {t('deposit')}: {formatPrice(listing.deposit)}
-              </p>
+              <dl className="rental-request__deposit">
+                <dt>{t('deposit')}</dt><dd>{formatPrice(listing.deposit)}</dd>
+              </dl>
             )}
           </div>
           <RequestForm
