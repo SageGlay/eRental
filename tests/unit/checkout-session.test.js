@@ -25,6 +25,15 @@ test('success requires a reconciled amount and funding receipt linked to the sel
   assert.equal(checkoutResult(state, { ...session, attemptId: 'other' }).stage, 'uncertain')
   assert.equal(checkoutResult(ledger('succeeded', { sandbox_reference: 'other' }), session).recovery, 'reconciliation')
   assert.equal(checkoutResult({ ...state, receipts: [] }, session).stage, 'uncertain')
+
+  const row = state.obligations[0]
+  row.secure_rental_releases = { amount_centavos: 110000 }
+  assert.equal(checkoutResult(state, session).result.status, 'released')
+  row.secure_rental_releases = null
+  row.secure_terminal_allocations = { refund_centavos: 110000, deduction_centavos: 0 }
+  assert.equal(checkoutResult(state, session).result.status, 'refunded')
+  row.secure_terminal_allocations = { refund_centavos: 100000, deduction_centavos: 10000 }
+  assert.equal(checkoutResult(state, session).result.status, 'settled')
 })
 
 test('only an exact recorded failure, without funding, produces a confirmed failure', () => {
