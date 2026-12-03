@@ -1,0 +1,29 @@
+.listing-availability-blocks { display: grid; gap: var(--s4); min-width: 0; }
+.listing-availability-blocks__header {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+  gap: var(--s3);
+}
+.listing-availability-blocks__header h2,
+.listing-availability-blocks h3 { margin-block: 0; }
+.listing-availability-blocks__header p { margin-block: var(--s1) 0; }
+.listing-availability-blocks__header .btn { flex-shrink: 0; }
+.listing-availability-blocks__list { list-style: none; padding: 0; margin: 0; }
+.listing-availability-blocks__list li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--s2); padding: var(--s3); border-block-end: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.listing-availability-blocks__list li p { margin-block: var(--s1) 0; }
+.listing-availability-blocks__form fieldset {
+  display: grid; gap: var(--s3); margin: 0; padding: 0; border: 0; min-width: 0;
+}
+.listing-availability-blocks__dates {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3);
+}
+.listing-availability-blocks__dates input { min-width: 0; width: 100%; }
+.listing-availability-blocks__actions {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); margin-block-start: var(--s4);
+}
+@media (max-width: 420px) {
+  .listing-availability-blocks__dates { grid-template-columns: minmax(0, 1fr); }
+}

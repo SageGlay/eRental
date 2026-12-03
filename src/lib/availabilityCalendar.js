@@ -12,8 +12,14 @@ export function calendarDays(month, today, ranges, listingAvailable) {
   const cells = Array(first.getUTCDay()).fill(null)
   for (let day = 1; day <= count; day++) {
     const date = `${month}-${String(day).padStart(2, '0')}`
-    const reserved = ranges.some(range => range.start_date <= date && date <= range.end_date)
-    const status = date < today ? 'Past' : reserved ? 'Reserved' : !listingAvailable ? 'Unavailable' : 'No confirmed booking'
+    const relevant = ranges.filter(range => range.start_date <= date && date <= range.end_date)
+    let status = listingAvailable ? 'No confirmed booking' : 'Unavailable'
+    if (date < today) status = 'Past'
+    else if (relevant.some(range => range.kind === 'return_pending')) status = 'Return pending'
+    else if (relevant.some(range => range.kind === 'occupied')) status = 'Active occupancy'
+    else if (relevant.some(range => !range.kind || range.kind === 'reserved')) status = 'Reserved'
+    else if (relevant.some(range => range.kind === 'blocked')) status = 'Owner block'
+    else if (relevant.some(range => range.kind === 'pending')) status = 'Pending application'
     cells.push({ date, day, status })
   }
   while (cells.length % 7) cells.push(null)
