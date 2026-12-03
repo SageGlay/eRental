@@ -5,6 +5,7 @@ import {secureContractSummary,fundingRows} from '../lib/secureContract.js'
 import Dialog from './Dialog.jsx'
 import CheckoutDialog from './CheckoutDialog.jsx'
 import InformationPanel from './InformationPanel.jsx'
+import LeaseTerms from './LeaseTerms.jsx'
 import Icon from './Icon.jsx'
 import RentalDisclosure from './RentalDisclosure.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
@@ -23,6 +24,8 @@ import ReceiptPreview from './ReceiptPreview.jsx'
 import {checkoutState} from '../lib/secureCheckout.js'
 import {checkoutAllowed,checkoutResult} from '../lib/checkoutSession.js'
 import {completeSandboxCheckout} from '../lib/selfServiceCheckout.js'
+import {calendarLease,leaseText} from '../lib/leasePresentation.js'
+import {formatRange} from '../lib/bookings.js'
 import {photoUrl,sortedPhotos} from '../lib/photos.js'
 const selfService=__ERENTAL_SELF_SERVICE_SANDBOX__
 import '../styles/availability-calendar.css'
@@ -178,12 +181,17 @@ export default function SecureRentalContract({booking,owner}){
  function publish(e){
   e.preventDefault();setError('')
   const note=terms.trim()
-  if(!note||note.length>4000||!Number.isInteger(count)||count<1||count>12){setError('Enter terms and a valid installment count.');return}
-  if(attempt.current&&(attempt.current.terms!==note||attempt.current.count!==count)){setError('An earlier publication is unresolved. Refresh the page before preparing different terms.');return}
-  if(!attempt.current)attempt.current={kind:'publish',id:crypto.randomUUID(),count,terms:note}
+  const installments = applicationLease?.schedule.length ?? count
+  if (booking.lease_snapshot != null && !applicationLease) { setError('Lease terms unavailable'); return }
+  if(!note||note.length>4000||!Number.isInteger(installments)||installments<1||installments>12){setError('Enter terms and a valid installment count.');return}
+  if(attempt.current&&(attempt.current.terms!==note||attempt.current.count!==installments)){setError('An earlier publication is unresolved. Refresh the page before preparing different terms.');return}
+  if(!attempt.current)attempt.current={kind:'publish',id:crypto.randomUUID(),count:installments,terms:note}
   setDecision(attempt.current)
  }
  const a=state?.agreement,s=state?.summary,c=a?.secure_contract
+ const applicationLease=calendarLease(booking.lease_snapshot)
+ const contractLease=calendarLease(c?.lease_billing)
+ const leaseLabel=message=>leaseText(locale,message)
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
  const actionLabel = decision?.kind === 'checkout' ? 'Proceed to checkout'
   : decision?.kind === 'publish' ? 'Publish agreement'
@@ -210,7 +218,7 @@ export default function SecureRentalContract({booking,owner}){
     lifecycle={{ handover: handoverProgress, returns: returnProgress, disputes: disputeProgress }}
    />
    <div className="rental-workspace__feedback" ref={feedback}>
-    {error && <p role="alert" tabIndex={-1} className="form-error">{tr(error)}</p>}
+    {error && <p role="alert" tabIndex={-1} className="form-error">{leaseLabel(tr(error))}</p>}
     {notice && <p role="status" tabIndex={-1} className="form-success">{tr(notice)}</p>}
     <button type="button" className="btn btn-ghost" disabled={busy || !state} onClick={() => { setError(''); load() }}>
      <Icon name="refresh" size={16} />
@@ -228,19 +236,19 @@ export default function SecureRentalContract({booking,owner}){
       <article className="secure-agreement rental-section" aria-labelledby="secure-agreement-heading">
        <header className="secure-agreement__header">
         <div>
-         <h2 id="secure-agreement-heading">{tr('Digital agreement')}</h2>
+         <h2 id="secure-agreement-heading">{contractLease ? leaseLabel('Digital lease agreement') : tr('Digital agreement')}</h2>
          <p>{tr('Version')} {a.version}</p>
         </div>
         <span className={`rental-status rental-status--${s.mutual ? 'success' : 'pending'}`}>
          {tr(s.mutual ? 'Accepted by both parties' : 'Awaiting acceptance')}
         </span>
        </header>
-       <dl className="secure-agreement__amounts secure-agreement__amounts--overview">
+       {contractLease ? <LeaseTerms lease={contractLease} showProperty /> : <dl className="secure-agreement__amounts secure-agreement__amounts--overview">
         <RentalMetric label={tr('Rental amount')} value={money(s.rent)} />
         <RentalMetric label={tr('Security deposit')} value={money(s.deposit)} />
         <RentalMetric label={tr('Total agreement amount')} value={money(s.rent + s.deposit)} />
         <RentalMetric label={tr('Initial payment required')} value={money(s.initialDue)} />
-       </dl>
+       </dl>}
        <section aria-labelledby="secure-agreement-terms">
         <h3 id="secure-agreement-terms">{tr('Rental terms and responsibilities')}</h3>
         <p className="prewrap">{a.terms}</p>
@@ -254,13 +262,13 @@ export default function SecureRentalContract({booking,owner}){
         <h3>{tr('Participant acceptance')}</h3>
         <div className="secure-agreement__participants">
          {[
-          ['Owner', a.owner_accepted_at, owner],
-          ['Renter', a.renter_accepted_at, !owner],
-         ].map(([label, value, own]) => {
+          ['Owner', a.owner_accepted_at, owner, booking.owner?.display_name],
+          [contractLease ? 'Tenant' : 'Renter', a.renter_accepted_at, !owner, booking.tenant?.display_name],
+         ].map(([label, value, own, name]) => {
           const accepted = agreementAcceptance(value)
           return (
            <div key={label} className="secure-agreement__ack">
-            <strong>{tr(label)}{own ? ` · ${tr('You')}` : ''}</strong>
+             <strong>{leaseLabel(tr(label))}{contractLease && name ? ` · ${name}` : ''}{own ? ` · ${tr('You')}` : ''}</strong>
             <span className={`rental-status rental-status--${accepted.timestamp ? 'success' : 'pending'}`}>{tr(accepted.label)}</span>
             {accepted.timestamp && <time dateTime={value}>{accepted.timestamp}</time>}
            </div>
@@ -288,6 +296,7 @@ export default function SecureRentalContract({booking,owner}){
        {scheduleIntroduction && <p className="detail__meta">{tr(scheduleIntroduction)}</p>}
        <ol className="secure-agreement__schedule">
         {orderedAgreementSchedule(state.obligations).map(o => {
+         const billingPeriod = o.kind === 'rental' ? contractLease?.schedule[o.installment_no - 1] : null
          const status = checkoutState(o, Boolean(fundingRows(o.secure_funding_events).length))
          const released = Boolean(fundingRows(o.secure_rental_releases)?.length)
          const timing = paymentTiming(o.due_date, status === 'held', today)
@@ -308,6 +317,8 @@ export default function SecureRentalContract({booking,owner}){
            <div className="secure-agreement__schedule-row">
             <div>
              <strong>{o.kind === 'deposit' ? tr('Security deposit') : `${tr('Rental installment')} ${o.installment_no}`}</strong>
+             {billingPeriod && <p>{formatRange(billingPeriod.start_date, billingPeriod.end_date)}</p>}
+             {billingPeriod && o.installment_no <= contractLease.advance_months && <p>{leaseLabel('Advance rent')}</p>}
              <p>{tr('Due')} <time dateTime={o.due_date}>{formatDate(o.due_date)}</time></p>
             </div>
             <div className="secure-agreement__schedule-amount">
@@ -378,25 +389,25 @@ export default function SecureRentalContract({booking,owner}){
      </>
     ) : (
      <section className="rental-section">
-      <h2>{tr('Digital agreement')}</h2>
+      <h2>{applicationLease ? leaseLabel('Digital lease agreement') : tr('Digital agreement')}</h2>
       <p>{tr('No agreement has been published.')}</p>
       {owner && booking.status === 'accepted' && !state.settlement && !state.cancelling && !state.disputed && (
        <form onSubmit={publish}>
         <fieldset disabled={busy}>
          <legend>{tr('Prepare digital agreement')}</legend>
-         <div className="field">
+         {applicationLease ? <LeaseTerms lease={applicationLease} schedule showProperty /> : <div className="field">
           <label htmlFor="secure-count">{tr('Payment plan')}</label>
           <select id="secure-count" value={count} onChange={e => setCount(Number(e.target.value))}>
            {Array.from({ length: 12 }, (_, index) => index + 1).map(n => (
             <option key={n} value={n}>{n === 1 ? tr('Full payment') : `${n} ${tr('installments')}`}</option>
            ))}
           </select>
-         </div>
+         </div>}
          <div className="field">
           <label htmlFor="secure-terms">{tr('Rental terms and responsibilities')}</label>
           <textarea id="secure-terms" value={terms} required maxLength={4000} onChange={e => setTerms(e.target.value)} />
          </div>
-         <p>{tr('Fixed booking prices and the required deposit are included automatically. The first installment and full deposit must be paid before handover. Published terms cannot be edited.')}</p>
+         <p>{applicationLease ? leaseLabel('Owner and tenant both accept this fixed payment schedule.') : tr('Fixed booking prices and the required deposit are included automatically. The first installment and full deposit must be paid before handover. Published terms cannot be edited.')}</p>
          <p className="detail__meta">{terms.length.toLocaleString('en-PH')} / 4,000</p>
          <button type="submit" className="btn btn-primary">{tr('Review agreement before publishing')}</button>
         </fieldset>
@@ -454,7 +465,7 @@ export default function SecureRentalContract({booking,owner}){
        <p>{tr('The payment schedule is calculated from the stored booking rate and dates. Both parties must accept the published terms.')}</p>
        <div className="secure-agreement__review">
         <strong>{tr('Payment plan')}</strong>
-        <p>{decision.count === 1 ? tr('Full payment') : `${decision.count} ${tr('installments')}`}</p>
+        {applicationLease ? <LeaseTerms lease={applicationLease} /> : <p>{decision.count === 1 ? tr('Full payment') : `${decision.count} ${tr('installments')}`}</p>}
         <p className="prewrap">{decision.terms}</p>
         <p className="detail__meta">{tr('Review the server-confirmed payment schedule before accepting.')}</p>
        </div>
@@ -465,12 +476,12 @@ export default function SecureRentalContract({booking,owner}){
        <p>{tr('I have reviewed the rental terms, amount, payment schedule and required deposit. This records my electronic acknowledgment, not a certified digital signature.')}</p>
        <div className="secure-agreement__review">
         <strong>{tr('Agreement version')} {a.version}</strong>
-        <dl className="secure-agreement__amounts">
+        {contractLease ? <LeaseTerms lease={contractLease} /> : <dl className="secure-agreement__amounts">
          <RentalMetric label={tr('Rental amount')} value={money(s.rent)} />
          <RentalMetric label={tr('Security deposit')} value={money(s.deposit)} />
          <RentalMetric label={tr('Total agreement amount')} value={money(s.rent + s.deposit)} />
          <RentalMetric label={tr('Initial payment required')} value={money(s.initialDue)} />
-        </dl>
+        </dl>}
        </div>
       </>
      )}
