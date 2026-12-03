@@ -1,0 +1,44 @@
+.lease-listing__terms, .lease-estimate dl {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+}
+.lease-listing__terms > div, .lease-estimate dl > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+}
+.lease-listing__terms dt, .lease-estimate dt { color: var(--muted); }
+.lease-listing__terms dd, .lease-estimate dd { margin: 0; font-weight: 650; }
+.lease-estimate-controls { margin-bottom: var(--s4); }
+.lease-estimate {
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.lease-estimate h3 { margin: 0 0 var(--s3); font-size: 1.0625rem; }
+.lease-estimate__initial {
+  padding-top: var(--s2);
+  border-top: 1px solid var(--border);
+}
+.lease-estimate .detail__meta { margin: var(--s3) 0 0; }
+.lease-estimate summary {
+  padding-block: var(--s2);
+  min-height: 44px;
+  align-content: center;
+  color: var(--primary);
+  cursor: pointer;
+}
+.lease-estimate__schedule { list-style: none; padding: 0; margin: 0; }
+.lease-estimate__schedule li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  padding-block: var(--s2);
+  border-top: 1px solid var(--border);
+}
+.lease-estimate__schedule small { display: block; color: var(--muted); }

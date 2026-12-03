@@ -4,6 +4,8 @@ import { Link, useParams } from 'react-router-dom'
 import { formatDate, formatPrice, formatRate } from '../lib/format.js'
 import { photoUrl, sortedPhotos } from '../lib/photos.js'
 import { fieldsFor } from '../data/categoryFields.js'
+import { isFixedTerm, isPropertyCategory } from '../lib/listingLease.js'
+import { propertyCopy } from '../lib/propertyCopy.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import ReportListing from '../components/ReportListing.jsx'
 import ReportMarketplaceUser from '../components/ReportMarketplaceUser.jsx'
@@ -55,6 +57,7 @@ export default function ListingDetail() {
 
 function RentalDetails({ id, user, trackViews }) {
   const { locale, t } = useLocale()
+  const copy = message => propertyCopy(locale, message)
   const { listing, loading, error, retry } = useListingRecord(id, FIELDS)
   const lastView = useRef(null)
   useEffect(() => {
@@ -120,8 +123,20 @@ function RentalDetails({ id, user, trackViews }) {
     owner?.account_type === 'business' && owner.business_name
       ? owner.business_name
       : owner?.display_name || t('listingOwner')
-  const specs = fieldsFor(listing.categories?.slug).filter(
-    (f) => listing.details?.[f.key],
+  const fixedTerm = isFixedTerm(listing)
+  const property = isPropertyCategory(listing.categories?.slug)
+  const specs = fieldsFor(listing.categories?.slug).flatMap(field => {
+    const value = listing.details?.[field.key]
+    return ['string', 'number', 'boolean'].includes(typeof value) && String(value).trim() ? [{ ...field, value }] : []
+  })
+  const offersViewing = listing.status === 'available' && !listing.removed_by_admin
+    && user?.id !== listing.owner_id && listing.viewing_preference !== 'off'
+  const encouragesViewing = offersViewing && listing.viewing_preference === 'encouraged'
+  const viewing = offersViewing && (
+    <div className="rental-request__viewing">
+      {encouragesViewing && <p className="detail__meta">{copy('The owner encourages a viewing before you apply.')}</p>}
+      <RequestViewingButton key={listing.id} listingId={listing.id} ownerId={listing.owner_id} />
+    </div>
   )
   const activeIndex = Math.min(active, Math.max(0, photos.length - 1))
 
@@ -151,6 +166,7 @@ function RentalDetails({ id, user, trackViews }) {
             </span>
             {listing.status === 'available' && <span className="rental-card__status rental-card__status--open">{t('openRequests')}</span>}
             {listing.status === 'unavailable' && <span className="rental-card__status">{t('currentlyUnavailable')}</span>}
+            {fixedTerm && <span className="rental-card__status">{copy('Fixed-term lease')}</span>}
             <span>{t('listed')} {formatDate(listing.created_at)}</span>
           </div>
         </div>
@@ -241,25 +257,29 @@ function RentalDetails({ id, user, trackViews }) {
           tabIndex={-1}
         >
           <div className="rental-request__rate">
-            <h2 className="rental-request__heading">{t('rentalRate')}</h2>
+            <h2 className="rental-request__heading">{fixedTerm ? copy('Monthly rent') : t('rentalRate')}</h2>
             <p className="detail__price">
               {formatRate(listing.price, ['hour', 'day', 'week', 'month', 'year'].includes(listing.price_period) ? t(listing.price_period) : listing.price_period)}
             </p>
-            {listing.deposit != null && (
+            {!fixedTerm && listing.deposit != null && (
               <dl className="rental-request__deposit">
                 <dt>{t('deposit')}</dt><dd>{formatPrice(listing.deposit)}</dd>
               </dl>
             )}
+            {fixedTerm && (
+              <dl className="lease-listing__terms" aria-label={copy('Lease terms')}>
+                <div><dt>{copy('Lease duration')}</dt><dd>{listing.lease_min_months}–{listing.lease_max_months} {copy('months')}</dd></div>
+                <div><dt>{copy('Advance rent')}</dt><dd>{listing.lease_advance_months} {copy(listing.lease_advance_months === 1 ? 'month' : 'months')}</dd></div>
+                <div><dt>{copy('Security deposit')}</dt><dd>{formatPrice(listing.deposit ?? 0)}</dd></div>
+              </dl>
+            )}
           </div>
+          {encouragesViewing && viewing}
           <RequestForm
             key={`request-${listing.id}-${user?.id ?? 'guest'}`}
             listing={listing}
           />
-          {listing.status === 'available' && !listing.removed_by_admin && user?.id !== listing.owner_id && (
-            <div className="rental-request__viewing">
-              <RequestViewingButton key={listing.id} listingId={listing.id} ownerId={listing.owner_id} />
-            </div>
-          )}
+          {!encouragesViewing && viewing}
         </aside>
 
         <div className="listing-detail__content">
@@ -269,12 +289,12 @@ function RentalDetails({ id, user, trackViews }) {
           </section>
           {specs.length > 0 && (
             <section className="listing-detail__section">
-              <h2>{t('details')}</h2>
+              <h2>{property ? copy('Owner-provided specifications') : t('details')}</h2>
               <dl className="specs">
                 {specs.map((f) => (
                   <div key={f.key}>
-                    <dt>{f.label}</dt>
-                    <dd>{listing.details[f.key]}</dd>
+                    <dt>{copy(f.label)}</dt>
+                    <dd>{f.options?.includes(f.value) ? copy(f.value) : typeof f.value === 'boolean' ? copy(f.value ? 'Yes' : 'No') : f.value}</dd>
                   </div>
                 ))}
               </dl>

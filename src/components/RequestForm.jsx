@@ -9,10 +9,45 @@ import { useListingAvailability } from '../hooks/useListingAvailability.js'
 import AvailabilityCalendar from './AvailabilityCalendar.jsx'
 import { useRentalScreening, ScreeningOwnerEditor, ScreeningQuestions } from './RentalScreening.jsx'
 import { buildApplicationAnswers } from '../lib/rentalScreening.js'
+import { formatDate, formatPrice } from '../lib/format.js'
+import { isFixedTerm, isLeaseDay, isLeaseQuote, leaseDateBounds } from '../lib/listingLease.js'
+import { manilaToday } from '../lib/secureDashboard.js'
+import { propertyCopy } from '../lib/propertyCopy.js'
+import '../styles/property-listing.css'
+
+function LeaseEstimate({ quote, copy }) {
+  return (
+    <section className="lease-estimate" aria-label={copy('Lease payment estimate')}>
+      <h3>{copy('Lease payment estimate')}</h3>
+      <dl>
+        <div><dt>{copy('Total contractual rent')}</dt><dd>{formatPrice(quote.rental_centavos / 100)}</dd></div>
+        <div><dt>{copy('Security deposit')}</dt><dd>{formatPrice(quote.deposit_centavos / 100)}</dd></div>
+        <div className="lease-estimate__initial"><dt>{copy('Initial payment')}</dt><dd>{formatPrice(quote.initial_centavos / 100)}</dd></div>
+      </dl>
+      <p className="detail__meta">{copy('Estimated rent follows the monthly billing dates. Advance rent is included in the total.')}</p>
+      <details>
+        <summary>{copy('Monthly payment schedule')}</summary>
+        <ol className="lease-estimate__schedule">
+          {quote.schedule.map(period => (
+            <li key={period.due_date}>
+              <div><time dateTime={period.due_date}>{formatDate(period.due_date)}</time>
+                <small>{formatRange(period.start_date, period.end_date)}{period.prorated && ` · ${copy('Prorated period')}`}</small>
+              </div>
+              <strong>{formatPrice(period.amount_centavos / 100)}</strong>
+            </li>
+          ))}
+        </ol>
+      </details>
+    </section>
+  )
+}
 
 export default function RequestForm({ listing }) {
   const { locale, t } = useLocale()
+  const copy = message => propertyCopy(locale, message)
   const { user } = useAuth()
+  const fixedTerm = isFixedTerm(listing)
+  const currentDay = fixedTerm ? manilaToday() : today()
   const availability = useListingAvailability(listing.id, Boolean(!listing.removed_by_admin && (listing.status === 'available' || (user?.id === listing.owner_id && listing.status === 'unavailable'))))
   const [form, setForm] = useState({ start: '', end: '', message: '' })
   const [error, setError] = useState('')
@@ -21,14 +56,17 @@ export default function RequestForm({ listing }) {
   const submitting = useRef(false)
   const screening = useRentalScreening(listing.id, user?.id)
   const [answers, setAnswers] = useState({})
+  const [estimate, setEstimate] = useState({ loading: false })
+  const quoteRequest = useRef(null)
   useEffect(() => { setAnswers({}) }, [screening.mask, screening.terms])
+  useEffect(() => () => { quoteRequest.current?.abort(); quoteRequest.current = null }, [])
 
   if (!user) return <>
     <p className="notice"><Link to="/login">{t('login')}</Link>{' '}{t('loginRequest')}</p>
     {listing.status === 'available' && !listing.removed_by_admin && (
       availability.loading ? <p role="status">{t('checkingBookedDates')}</p> :
       availability.error ? <div><p className="form-error" role="alert">{t('availabilityFailed')}</p><button type="button" className="btn btn-ghost" onClick={availability.refresh}>{t('tryAgain')}</button></div> :
-      <AvailabilityCalendar ranges={availability.ranges} listingAvailable refresh={availability.refresh} />
+      <AvailabilityCalendar ranges={availability.ranges} listingAvailable refresh={availability.refresh} publicRangeLabels asOf={currentDay} />
     )}
   </>
   if (user.id === listing.owner_id) return (
@@ -38,22 +76,65 @@ export default function RequestForm({ listing }) {
       {!listing.removed_by_admin && ['available', 'unavailable'].includes(listing.status) && (
         availability.loading ? <p role="status">{t('checkingBookedDates')}</p> :
           availability.error ? <div><p className="form-error" role="alert"><span lang="en">{availability.error}</span></p><button type="button" className="btn btn-ghost" onClick={availability.refresh}>{t('tryAgain')}</button></div> :
-            <AvailabilityCalendar ranges={availability.ranges} listingAvailable={listing.status === 'available'} refresh={availability.refresh} />
+            <AvailabilityCalendar ranges={availability.ranges} listingAvailable={listing.status === 'available'} refresh={availability.refresh} publicRangeLabels asOf={currentDay} />
       )}
     </>
   )
   if (listing.status !== 'available') return <p className="notice">{t('unavailableRequest')}</p>
   if (sent) return <p className="form-success" role="status">{t('requestSent')}{' '}<Link to="/bookings">{t('bookings')}</Link>.</p>
 
-  const set = (field) => (e) => setForm({ ...form, [field]: e.target.value })
+  const bounds = fixedTerm ? leaseDateBounds(form.start, listing.lease_min_months, listing.lease_max_months) : {}
+  const quote = isLeaseQuote(estimate.data, listing.id, form.start, form.end) ? estimate.data : null
+
+  const set = (field) => (e) => {
+    setForm({ ...form, [field]: e.target.value })
+    if (field !== 'message') {
+      quoteRequest.current?.abort()
+      quoteRequest.current = null
+      setEstimate({ loading: false })
+      setError('')
+    }
+  }
+
+  function dateProblem() {
+    if (!isLeaseDay(form.start) || !isLeaseDay(form.end)) return 'Please choose a start and end date.'
+    if (form.start < currentDay) return 'The start date can’t be in the past.'
+    if (form.end < form.start) return 'The end date can’t be before the start date.'
+    if (fixedTerm && bounds.min && bounds.max && (form.end < bounds.min || form.end > bounds.max)) return 'Choose dates within the listing’s lease term.'
+    return ''
+  }
+
+  async function checkEstimate() {
+    if (estimate.loading) return
+    const problem = dateProblem()
+    setError('')
+    if (problem) return setEstimate({ error: problem, loading: false })
+    quoteRequest.current?.abort()
+    const controller = new AbortController()
+    quoteRequest.current = controller
+    const timeout = setTimeout(() => controller.abort(), 15000)
+    setEstimate({ loading: true })
+    try {
+      const { data, error } = await supabase.rpc('fixed_term_lease_quote', {
+        p_listing: listing.id, p_start: form.start, p_end: form.end,
+      }).abortSignal(controller.signal)
+      if (controller.signal.aborted) throw Error('Quote interrupted')
+      if (error || !isLeaseQuote(data, listing.id, form.start, form.end)) throw Error('Quote unavailable')
+      if (quoteRequest.current === controller) setEstimate({ data, loading: false })
+    } catch {
+      if (quoteRequest.current === controller) setEstimate({ error: 'We couldn’t check the lease estimate. Try again.', loading: false })
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault()
     if (submitting.current || availability.loading || availability.error || screening.loading || screening.error || screening.mask == null) return
     setError('')
-    if (!form.start || !form.end) return setError('Please choose a start and end date.')
-    if (form.start < today()) return setError('The start date can’t be in the past.')
-    if (form.end < form.start) return setError('The end date can’t be before the start date.')
+    const problem = dateProblem()
+    if (problem) return setError(problem)
+    if (fixedTerm && !quote) return setError('Check the estimate for these dates before applying.')
     if (form.message.trim().length > 1000) return setError('Messages can be up to 1,000 characters.')
     let applicationAnswers
     try { applicationAnswers = buildApplicationAnswers(screening.mask, answers, screening.terms) } catch (err) { return setError(err.message) }
@@ -64,11 +145,20 @@ export default function RequestForm({ listing }) {
       // Database constraints remain the final authority for concurrent requests.
       const booked = await availability.refresh()
       if (!booked) return
-      if (booked.some((b) => form.start <= b.end_date && form.end >= b.start_date)) return setError('Those dates overlap with an existing booking.')
-      const { error: insertError } = await supabase.from('bookings').insert({
-        listing_id: listing.id, renter_id: user.id, start_date: form.start, end_date: form.end, message: form.message.trim() || null, application_answers: applicationAnswers,
-      })
-      if (insertError) return setError(friendlyBookingError(insertError))
+      if (booked.some((b) => form.start <= b.end_date && form.end >= b.start_date)) return setError('This rental is unavailable for the selected dates.')
+      const message = form.message.trim() || null
+      const result = fixedTerm
+        ? await supabase.rpc('request_fixed_term_lease', {
+          p_listing: listing.id, p_start: form.start, p_end: form.end, p_quote: quote, p_message: message, p_answers: applicationAnswers,
+        })
+        : await supabase.from('bookings').insert({
+          listing_id: listing.id, renter_id: user.id, start_date: form.start, end_date: form.end, message, application_answers: applicationAnswers,
+        })
+      if (result.error) {
+        if (fixedTerm) setEstimate({ loading: false })
+        return setError(friendlyBookingError(result.error))
+      }
+      if (fixedTerm && typeof result.data !== 'string') throw Error('Application confirmation unavailable')
       setSent(true)
     } catch {
       setError('We couldn’t confirm your request was sent. Check Bookings before trying again.')
@@ -80,7 +170,7 @@ export default function RequestForm({ listing }) {
 
   return (
     <form lang={locale} className="request-form" onSubmit={handleSubmit} noValidate aria-busy={busy || availability.loading}>
-      <h2>{screening.mask ? t('applyRent') : t('requestRent')}</h2>
+      <h2>{fixedTerm ? copy('Apply for lease') : screening.mask ? t('applyRent') : t('requestRent')}</h2>
       {screening.loading && <p role="status">{t('checkingRequirements')}</p>}
       {screening.error && <div><p className="form-error" role="alert">{translateKnown(locale, screening.error)}</p><button type="button" className="btn btn-ghost" onClick={screening.refresh}>{t('tryAgain')}</button></div>}
       {availability.loading && <p role="status">{t('checkingBookedDates')}</p>}
@@ -90,10 +180,10 @@ export default function RequestForm({ listing }) {
           <button type="button" className="btn btn-ghost" onClick={availability.refresh}>{t('tryAgain')}</button>
         </div>
       )}
-      {!availability.loading && !availability.error && <AvailabilityCalendar ranges={availability.ranges} listingAvailable refresh={availability.refresh} busy={busy} />}
+      {!availability.loading && !availability.error && <AvailabilityCalendar ranges={availability.ranges} listingAvailable refresh={availability.refresh} busy={busy} publicRangeLabels asOf={currentDay} />}
       {availability.ranges.length > 0 && (
         <>
-          <p className="detail__meta">{t('alreadyBooked')}</p>
+          <p className="detail__meta">{copy('Unavailable dates')}</p>
           <ul className="booked-list">{availability.ranges.map((b) => <li key={b.start_date + b.end_date}>{formatRange(b.start_date, b.end_date)}</li>)}</ul>
         </>
       )}
@@ -101,22 +191,31 @@ export default function RequestForm({ listing }) {
         <legend className="sr-only">{t('rentalDatesMessage')}</legend>
         <div className="field-row field-row--even">
           <div className="field">
-            <label htmlFor="start">{t('dateFrom')}</label>
-            <input id="start" type="date" min={today()} value={form.start} onChange={set('start')} />
+            <label htmlFor="start">{fixedTerm ? copy('Lease start') : t('dateFrom')}</label>
+            <input id="start" type="date" min={currentDay} value={form.start} onChange={set('start')} />
           </div>
           <div className="field">
-            <label htmlFor="end">{t('dateUntil')}</label>
-            <input id="end" type="date" min={form.start || today()} value={form.end} onChange={set('end')} />
+            <label htmlFor="end">{fixedTerm ? copy('Last day of the lease') : t('dateUntil')}</label>
+            <input id="end" type="date" min={bounds.min ?? (form.start || currentDay)} max={bounds.max} value={form.end} onChange={set('end')} />
           </div>
         </div>
+        {fixedTerm && (
+          <div className="lease-estimate-controls">
+            {quote && <LeaseEstimate quote={quote} copy={copy} />}
+            {estimate.loading && <p role="status">{copy('Calculating estimate…')}</p>}
+            {estimate.error && <p className="form-error" role="alert">{copy(estimate.error)}</p>}
+            {!quote && <button type="button" className="btn btn-ghost" onClick={checkEstimate} disabled={estimate.loading}>{copy('Calculate estimate')}</button>}
+          </div>
+        )}
         <ScreeningQuestions mask={screening.mask} draft={answers} onChange={setAnswers} terms={screening.terms} />
         <div className="field">
           <label htmlFor="message">{t('ownerMessageOptional')}</label>
-          <textarea className="resize-none" id="message" maxLength={1000} value={form.message} onChange={set('message')} />
+          <textarea className="resize-none" id="message" maxLength={1000} value={form.message} onChange={set('message')} aria-describedby={fixedTerm ? 'lease-use-hint' : undefined} />
+          {fixedTerm && <p className="field__hint" id="lease-use-hint">{copy('Tell the owner how you plan to use the property.')}</p>}
         </div>
       </fieldset>
-      {error && <p className="form-error" role="alert">{translateKnown(locale, error)}</p>}
-      <button type="submit" className="btn btn-primary btn-block" disabled={busy || availability.loading || Boolean(availability.error) || screening.loading || Boolean(screening.error) || screening.mask == null}>{busy ? t('sending') : screening.mask ? t('submitApplication') : t('sendRequest')}</button>
+      {error && <p className="form-error" role="alert">{copy(error)}</p>}
+      <button type="submit" className="btn btn-primary btn-block" disabled={busy || availability.loading || Boolean(availability.error) || screening.loading || Boolean(screening.error) || screening.mask == null || (fixedTerm && !quote)}>{busy ? t('sending') : fixedTerm || screening.mask ? t('submitApplication') : t('sendRequest')}</button>
       <p className="detail__meta">{t('requestNotice')}</p>
     </form>
   )

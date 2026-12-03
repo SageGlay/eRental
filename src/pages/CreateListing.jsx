@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
+import { useLocale } from '../context/LocaleContext.jsx'
 import { useCategories } from '../hooks/useCategories.js'
 import { fieldsFor } from '../data/categoryFields.js'
 import {
@@ -13,6 +14,8 @@ import {
 } from '../lib/photos.js'
 import { formatPrice, formatRate } from '../lib/format.js'
 import { saveListingRecord, savePhotoChanges } from '../lib/listingSave.js'
+import { LEASE_LISTING_FIELDS, isPropertyCategory, leasePriceInCentavos } from '../lib/listingLease.js'
+import { propertyCopy } from '../lib/propertyCopy.js'
 import LoadError from '../components/LoadError.jsx'
 import {CatalogFields} from '../components/MarketplaceCatalogFields.jsx'
 import Icon from '../components/Icon.jsx'
@@ -30,11 +33,18 @@ const EMPTY = {
   deposit: '',
   location: '',
   terms: '',
+  arrangement: 'standard',
+  leaseMinimum: '1',
+  leaseMaximum: '12',
+  leaseAdvance: '1',
+  viewing: 'optional',
 }
 
 // Used for both creating a listing and (when `listing` is passed) editing one.
-export default function CreateListing({ listing: existing = null }) {
+export default function CreateListing({ listing: existing = null, leaseSetupAvailable = false }) {
   const { user } = useAuth()
+  const { locale } = useLocale()
+  const tr = message => propertyCopy(locale, message)
   const navigate = useNavigate()
   const { search } = useLocation()
   const {
@@ -55,6 +65,11 @@ export default function CreateListing({ listing: existing = null }) {
           deposit: existing.deposit == null ? '' : String(existing.deposit),
           location: existing.location_text,
           terms: existing.terms ?? '',
+          arrangement: existing.rental_arrangement ?? 'standard',
+          leaseMinimum: String(existing.lease_min_months ?? 1),
+          leaseMaximum: String(existing.lease_max_months ?? 12),
+          leaseAdvance: String(existing.lease_advance_months ?? 1),
+          viewing: existing.viewing_preference ?? 'optional',
         }
       : EMPTY,
   )
@@ -74,6 +89,20 @@ export default function CreateListing({ listing: existing = null }) {
   const [savedId, setSavedId] = useState(null)
   const [attemptedSave, setAttemptedSave] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [leaseSchemaReady, setLeaseSchemaReady] = useState(leaseSetupAvailable)
+  useEffect(() => {
+    if (existing || !supabase) return
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 15000)
+    async function checkLeaseSetup() {
+      try {
+        const { error } = await supabase.from('listings').select(LEASE_LISTING_FIELDS).limit(0).abortSignal(controller.signal)
+        if (!error && !controller.signal.aborted) setLeaseSchemaReady(true)
+      } finally { clearTimeout(timeout) }
+    }
+    checkLeaseSetup().catch(() => {})
+    return () => { clearTimeout(timeout); controller.abort() }
+  }, [existing])
   const draftId = useRef(existing?.id ?? crypto.randomUUID())
   const saved = useRef(Boolean(existing))
   const submitting = useRef(false)
@@ -85,6 +114,10 @@ export default function CreateListing({ listing: existing = null }) {
 
   const category = categories.find((c) => String(c.id) === form.categoryId)
   const extraFields = fieldsFor(category?.slug)
+  const detailsHeading = tr(isPropertyCategory(category?.slug) ? 'Property information' : 'Category details')
+  const fixedTerm = form.arrangement === 'fixed_term'
+  const effectivePeriod = fixedTerm ? 'month' : form.period
+  const advanceLimit = category?.slug === 'residential-properties' ? 1 : 2
   const previews = useMemo(
     () => files.map((task) => URL.createObjectURL(task.file)),
     [files],
@@ -119,7 +152,7 @@ export default function CreateListing({ listing: existing = null }) {
     if (invalidField !== field) return null
     return (
       <p id="listing-error" className="form-error" role="alert">
-        {error}
+        {tr(error)}
       </p>
     )
   }
@@ -182,14 +215,18 @@ export default function CreateListing({ listing: existing = null }) {
   const chapters = [
     [
       'listing-basics',
-      'Rental details',
+      tr('Basic information'),
       basicsReady ? 'Complete' : 'Category and description',
     ],
+    ...(extraFields.length ? [['listing-property', detailsHeading]] : []),
+    ...(leaseSchemaReady ? [['listing-arrangement', tr('Rental arrangement')]] : []),
     [
       'listing-price',
-      'Price & handover',
+      tr('Pricing and deposit'),
       handoverReady ? 'Complete' : 'Rate, location and terms',
     ],
+    ['listing-availability', tr('Availability and viewings')],
+    ['listing-conditions', tr('Rental conditions')],
     [
       'listing-photos',
       'Photos',
@@ -244,6 +281,20 @@ export default function CreateListing({ listing: existing = null }) {
     if (!rateReady) return ['price', 'Enter a rental price of 0 or more.']
     if (!depositReady)
       return ['deposit', 'Deposit must be a number of 0 or more.']
+    if (fixedTerm) {
+      const min = Number(form.leaseMinimum)
+      const max = Number(form.leaseMaximum)
+      const advance = Number(form.leaseAdvance)
+      if (!Number.isInteger(min) || min < 1 || min > 12) return ['leaseMinimum', 'Choose 1 to 12 months.']
+      if (!Number.isInteger(max) || max < 1 || max > 12) return ['leaseMaximum', 'Choose 1 to 12 months.']
+      if (max < min) return ['leaseMaximum', 'Enter a maximum at least as long as the minimum.']
+      if (!Number.isInteger(advance) || advance < 1 || advance > Math.min(min, advanceLimit)) return ['leaseAdvance', 'Enter the allowed advance count within the minimum term.']
+      const monthly = leasePriceInCentavos(form.price)
+      const deposit = form.deposit ? leasePriceInCentavos(form.deposit) : 0
+      if (!monthly) return ['price', 'Enter a positive monthly rent with up to two decimal places.']
+      if (deposit === null) return ['deposit', 'Enter a security deposit with up to two decimal places.']
+      if (category?.slug === 'residential-properties' && deposit > monthly * 2) return ['deposit', 'For residential leases, enter a deposit of up to two months’ rent.']
+    }
     if (form.location.trim().length < 2 || form.location.trim().length > 160)
       return [
         'location',
@@ -274,11 +325,20 @@ export default function CreateListing({ listing: existing = null }) {
       title: form.title.trim(),
       description: form.description.trim(),
       price: Number(form.price),
-      price_period: form.period,
+      price_period: effectivePeriod,
       deposit: form.deposit === '' ? null : Number(form.deposit),
       location_text: form.location.trim(),
       terms: form.terms.trim() || null,
       details: cleanDetails,
+      ...(fixedTerm ? {
+        rental_arrangement: 'fixed_term',
+        lease_min_months: Number(form.leaseMinimum),
+        lease_max_months: Number(form.leaseMaximum),
+        lease_advance_months: Number(form.leaseAdvance),
+      } : existing?.rental_arrangement === 'fixed_term' ? {
+        rental_arrangement: 'standard', lease_min_months: 1, lease_max_months: 12, lease_advance_months: 1,
+      } : {}),
+      ...(leaseSchemaReady && form.viewing !== (existing?.viewing_preference ?? 'optional') ? { viewing_preference: form.viewing } : {}),
     }
     try {
       const { data: listing, error: saveError } = await saveListingRecord(
@@ -346,7 +406,7 @@ export default function CreateListing({ listing: existing = null }) {
   }
 
   return (
-    <section className="container page owner-editor">
+    <section lang={locale} className="container page owner-editor">
       <UnsavedChangesGuard dirty={hasChanges} />
       <Link className="owner-editor__back" to="/my-listings">
         <Icon name="arrowLeft" size={16} /> My listings
@@ -361,15 +421,12 @@ export default function CreateListing({ listing: existing = null }) {
       <div className="owner-editor__layout">
         <nav className="owner-editor__index" aria-label="Listing sections">
           <ol>
-            {chapters.map(([id, label, progress], i) => (
+            {chapters.map(([id, label, progress]) => (
               <li key={id}>
                 <Link to={{ search, hash: `#${id}` }}>
-                  <span className="owner-editor__step" aria-hidden="true">
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
                   <span>
                     <strong>{label}</strong>
-                    <small>{progress}</small>
+                    {progress && <small>{tr(progress)}</small>}
                   </span>
                   {progress === 'Complete' && <Icon name="check" size={16} />}
                 </Link>
@@ -394,7 +451,7 @@ export default function CreateListing({ listing: existing = null }) {
                 aria-labelledby="listing-basics"
               >
                 <h2 id="listing-basics" tabIndex={-1}>
-                  Rental details
+                  {tr('Basic information')}
                 </h2>
                 <div className="field">
                   <label htmlFor="category">Category</label>
@@ -406,7 +463,6 @@ export default function CreateListing({ listing: existing = null }) {
                     {...fieldError('category')}
                     onChange={(e) => {
                       setForm({ ...form, categoryId: e.target.value })
-                      setDetails(d=>Object.fromEntries(Object.entries(d).filter(([k])=>['catalogBarangay','catalogLandmark','catalogAmenities'].includes(k))))
                       if (invalidField === 'category') {
                         setInvalidField('')
                         setError('')
@@ -457,13 +513,16 @@ export default function CreateListing({ listing: existing = null }) {
                     expect.
                   </span>
                 </div>
-                {extraFields.length > 0 && (
+              </section>
+
+              {extraFields.length > 0 && (
+                <section className="owner-editor__section" aria-labelledby="listing-property">
+                  <h2 id="listing-property" tabIndex={-1}>{detailsHeading}</h2>
                   <div className="owner-editor__specifics">
-                    <h3>{category.name} details</h3>
                     {extraFields.map((field) => (
                       <div className="field" key={field.key}>
                         <label htmlFor={`d-${field.key}`}>
-                          {field.label} (optional)
+                          {tr(field.label)} ({tr('Optional').toLowerCase()})
                         </label>
                         {field.options ? (
                           <select
@@ -476,10 +535,10 @@ export default function CreateListing({ listing: existing = null }) {
                               })
                             }
                           >
-                            <option value="">Not specified</option>
+                            <option value="">{tr('Not specified')}</option>
                             {field.options.map((option) => (
                               <option key={option} value={option}>
-                                {option}
+                                {tr(option)}
                               </option>
                             ))}
                           </select>
@@ -488,6 +547,7 @@ export default function CreateListing({ listing: existing = null }) {
                             id={`d-${field.key}`}
                             type={field.type === 'number' ? 'number' : 'text'}
                             min={field.type === 'number' ? '0' : undefined}
+                            step={field.step}
                             value={details[field.key] ?? ''}
                             onChange={(e) =>
                               setDetails({
@@ -500,25 +560,64 @@ export default function CreateListing({ listing: existing = null }) {
                       </div>
                     ))}
                   </div>
+                </section>
+              )}
+
+              {leaseSchemaReady && (
+                <section className="owner-editor__section" aria-labelledby="listing-arrangement">
+                  <h2 id="listing-arrangement" tabIndex={-1}>{tr('Rental arrangement')}</h2>
+                  <div className="field">
+                    <label htmlFor="arrangement">{tr('Rental arrangement')}</label>
+                    <select id="arrangement" value={form.arrangement} onChange={set('arrangement')}>
+                      <option value="standard">{tr('Standard rental')}</option>
+                      <option value="fixed_term">{tr('Fixed-term lease')}</option>
+                    </select>
+                  </div>
+                  {fixedTerm && (
+                    <>
+                      <p className="field__hint">{tr('Each listing covers one property or unit.')}</p>
+                      <fieldset className="property-lease-fields" aria-describedby="lease-advance-note">
+                        <legend>{tr('Duration and advance rent')}</legend>
+                        <div className="field-row field-row--even">
+                          <div className="field">
+                            <label htmlFor="leaseMinimum">{tr('Minimum months')}</label>
+                            <input id="leaseMinimum" type="number" inputMode="numeric" required min="1" max="12" value={form.leaseMinimum} onChange={set('leaseMinimum')} {...fieldError('leaseMinimum')} />
+                            {validationMessage('leaseMinimum')}
+                          </div>
+                          <div className="field">
+                            <label htmlFor="leaseMaximum">{tr('Maximum months')}</label>
+                            <input id="leaseMaximum" type="number" inputMode="numeric" required min="1" max="12" value={form.leaseMaximum} onChange={set('leaseMaximum')} {...fieldError('leaseMaximum')} />
+                            {validationMessage('leaseMaximum')}
+                          </div>
+                        </div>
+                        <div className="field">
+                          <label htmlFor="leaseAdvance">{tr('Advance rental periods')}</label>
+                          <input id="leaseAdvance" type="number" inputMode="numeric" required min="1" max={advanceLimit} value={form.leaseAdvance} onChange={set('leaseAdvance')} {...fieldError('leaseAdvance', 'lease-advance-note')} />
+                          {validationMessage('leaseAdvance')}
+                        </div>
+                        <p id="lease-advance-note" className="field__hint">{tr('An advance pays the first rental period or periods. The security deposit is separate.')}</p>
+                      </fieldset>
+                    </>
+                  )}
+                </section>
                 )}
-              </section>
 
               <section
                 className="owner-editor__section"
                 aria-labelledby="listing-price"
               >
                 <h2 id="listing-price" tabIndex={-1}>
-                  Price &amp; handover
+                  {tr('Pricing and deposit')}
                 </h2>
                 <div className="field-row">
                   <div className="field">
-                    <label htmlFor="price">Rental price (₱)</label>
+                    <label htmlFor="price">{tr(fixedTerm ? 'Monthly rent' : 'Rental price')} (₱)</label>
                     <input
                       id="price"
                       required
                       type="number"
                       min="0"
-                      step="any"
+                      step={fixedTerm ? '0.01' : 'any'}
                       inputMode="decimal"
                       placeholder="0.00"
                       value={form.price}
@@ -527,7 +626,7 @@ export default function CreateListing({ listing: existing = null }) {
                     />
                     {validationMessage('price')}
                   </div>
-                  <div className="field">
+                  {!fixedTerm && <div className="field">
                     <label htmlFor="period">Per</label>
                     <select
                       id="period"
@@ -542,15 +641,15 @@ export default function CreateListing({ listing: existing = null }) {
                         ),
                       )}
                     </select>
-                  </div>
+                  </div>}
                 </div>
                 <div className="field">
-                  <label htmlFor="deposit">Deposit (₱, optional)</label>
+                  <label htmlFor="deposit">{tr(fixedTerm ? 'Security deposit' : 'Deposit')} (₱, {tr('Optional').toLowerCase()})</label>
                   <input
                     id="deposit"
                     type="number"
                     min="0"
-                    step="any"
+                    step={fixedTerm ? '0.01' : 'any'}
                     inputMode="decimal"
                     placeholder="Leave empty if no deposit is needed"
                     value={form.deposit}
@@ -559,6 +658,10 @@ export default function CreateListing({ listing: existing = null }) {
                   />
                   {validationMessage('deposit')}
                 </div>
+              </section>
+
+              <section className="owner-editor__section" aria-labelledby="listing-availability">
+                <h2 id="listing-availability" tabIndex={-1}>{tr('Location, availability and viewings')}</h2>
                 <div className="field">
                   <label htmlFor="location">Where is it?</label>
                   <input
@@ -578,22 +681,16 @@ export default function CreateListing({ listing: existing = null }) {
                   </span>
                 </div>
                 <CatalogFields details={details} onChange={(key,value)=>setDetails(d=>({...d,[key]:value}))}/>
-                <div className="field">
-                  <label htmlFor="terms">
-                    Terms, rules and requirements (optional)
-                  </label>
-                  <textarea
-                    id="terms"
-                    className="resize-none"
-                    maxLength={3000}
-                    rows={4}
-                    placeholder="For example, pickup arrangements, care instructions or return requirements."
-                    value={form.terms}
-                    onChange={set('terms')}
-                    {...fieldError('terms')}
-                  />
-                  {validationMessage('terms')}
-                </div>
+                {leaseSchemaReady && (
+                  <div className="field">
+                    <label htmlFor="viewing">{tr('Viewing preference')}</label>
+                    <select id="viewing" value={form.viewing} onChange={set('viewing')}>
+                      <option value="optional">{tr('Optional viewings')}</option>
+                      <option value="encouraged">{tr('Encourage viewings')}</option>
+                      <option value="off">{tr('Viewings off')}</option>
+                    </select>
+                  </div>
+                )}
                 {!existing && (
                   <div className="field">
                     <label htmlFor="opening-status">
@@ -618,6 +715,24 @@ export default function CreateListing({ listing: existing = null }) {
                     </span>
                   </div>
                 )}
+              </section>
+
+              <section className="owner-editor__section" aria-labelledby="listing-conditions">
+                <h2 id="listing-conditions" tabIndex={-1}>{tr('Rental conditions')}</h2>
+                <div className="field">
+                  <label htmlFor="terms">Terms, rules and requirements (optional)</label>
+                  <textarea
+                    id="terms"
+                    className="resize-none"
+                    maxLength={3000}
+                    rows={4}
+                    placeholder="For example, pickup arrangements, care instructions or return requirements."
+                    value={form.terms}
+                    onChange={set('terms')}
+                    {...fieldError('terms')}
+                  />
+                  {validationMessage('terms')}
+                </div>
               </section>
 
               <section
@@ -770,10 +885,16 @@ export default function CreateListing({ listing: existing = null }) {
                     <dt>Rental rate</dt>
                     <dd>
                       {rateReady
-                        ? formatRate(form.price, form.period)
+                        ? formatRate(form.price, effectivePeriod)
                         : 'Rate pending'}
                     </dd>
                   </div>
+                  {fixedTerm && (
+                    <div>
+                      <dt>{tr('Rental arrangement')}</dt>
+                      <dd>{tr('Fixed-term lease')} · {form.leaseMinimum}–{form.leaseMaximum} {tr('months')}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Deposit</dt>
                     <dd>

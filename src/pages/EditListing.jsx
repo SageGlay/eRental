@@ -14,7 +14,7 @@ const FIELDS =
 export default function EditListing() {
   const { id } = useParams()
   const { user } = useAuth()
-  const { listing, loading, error, retry } = useListingRecord(id, FIELDS)
+  const { listing, leaseSetupAvailable, loading, error, retry } = useListingRecord(id, FIELDS)
   if (loading)
     return (
       <section className="container page" aria-busy="true">
@@ -64,5 +64,5 @@ export default function EditListing() {
       </section>
     )
   }
-  return <CreateListing key={listing.id} listing={listing} />
+  return <CreateListing key={listing.id} listing={listing} leaseSetupAvailable={leaseSetupAvailable} />
 }
