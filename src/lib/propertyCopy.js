@@ -63,7 +63,7 @@ const filipino = Object.freeze({
   'Tell the owner how you plan to use the property.': 'Sabihin sa may-ari kung paano mo gagamitin ang property.',
   'Unavailable dates': 'Mga petsang hindi available',
   'Check availability when you apply. Restrictions can change.': 'Suriin ang availability kapag mag-a-apply dahil maaaring magbago ang mga paghihigpit.',
-  'This rental is unavailable for the selected dates.': 'Hindi available ang listing sa mga napiling petsa.',
+  'Your dates overlap with an unavailable period.': 'May napili kang petsa na hindi available.',
   'Category and description': 'Kategorya at paglalarawan',
   'Rate, location and terms': 'Presyo, lokasyon at mga tuntunin',
   'Complete': 'Kumpleto',

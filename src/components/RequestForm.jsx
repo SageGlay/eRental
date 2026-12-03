@@ -145,7 +145,7 @@ export default function RequestForm({ listing }) {
       // Database constraints remain the final authority for concurrent requests.
       const booked = await availability.refresh()
       if (!booked) return
-      if (booked.some((b) => form.start <= b.end_date && form.end >= b.start_date)) return setError('This rental is unavailable for the selected dates.')
+      if (booked.some((b) => form.start <= b.end_date && form.end >= b.start_date)) return setError('Your dates overlap with an unavailable period.')
       const message = form.message.trim() || null
       const result = fixedTerm
         ? await supabase.rpc('request_fixed_term_lease', {
