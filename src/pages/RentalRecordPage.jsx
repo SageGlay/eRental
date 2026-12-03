@@ -53,7 +53,7 @@ function RentalRecord({id}) {
    const timer=setTimeout(()=>controller.abort(),15000)
    setState({loading:true,error:'',booking:null,agreements:[],handovers:[]})
    try{
-    const {data:booking,error}=await supabase.from('bookings').select('id,owner_id,renter_id,status,secure_payment_required,start_date,end_date,price,price_period,deposit,listings(title)').eq('id',id).abortSignal(controller.signal).maybeSingle()
+    const {data:booking,error}=await supabase.from('bookings').select('id,owner_id,renter_id,status,secure_payment_required,start_date,end_date,price,price_period,deposit,listings(title,listing_photos(storage_path,sort_order))').eq('id',id).abortSignal(controller.signal).maybeSingle()
     if(error||!booking||![booking.owner_id,booking.renter_id].includes(user.id)) throw Error('Unavailable')
     const [a,h]=await Promise.all([
      supabase.from('rental_agreements').select('*').eq('booking_id',id).order('version',{ascending:false}).abortSignal(controller.signal),
