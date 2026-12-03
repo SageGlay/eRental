@@ -192,3 +192,9 @@
   .finance-filter-fields .field { flex: 1 1 100%; }
   .finance-record__heading { flex-wrap: wrap; }
 }
+.finance-billing-period {
+  display: block;
+  margin-block-start: var(--s1);
+  color: var(--muted);
+  font-size: .875rem;
+}

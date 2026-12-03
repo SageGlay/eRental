@@ -8,10 +8,13 @@ export function financeRange(from,through){
 }
 export function financeData(d,request){
  if(!d||d.role!==request.p_role||d.view!==request.p_view||d.from!==request.p_from||d.through!==request.p_to||!validDay(d.as_of)||typeof d.balanced!=='boolean'||typeof d.overflow!=='boolean'||!Number.isSafeInteger(d.legacy)||d.legacy<0||!Array.isArray(d.rows)||d.rows.length>(request.p_export?1000:25)||!d.balanced&&(d.rows.length||d.overflow))throw Error('Financial records require reconciliation.')
+ if(request.p_listing&&(!uuid.test(request.p_listing)||d.listing_id!==request.p_listing||d.role!=='owner'))throw Error('Financial records require reconciliation.')
  financeRange(d.from,d.through)
  const ids=new Set()
  for(const r of d.rows){
   if(!uuid.test(r.booking_id)||typeof r.reference!=='string'||ids.has(r.reference)||!['rental','deposit'].includes(r.kind)||!Number.isInteger(r.installment_no)||(r.kind==='deposit'?r.installment_no!==0:r.installment_no<1||r.installment_no>12)||!Number.isSafeInteger(r.amount_centavos)||r.amount_centavos<=0||!validDay(r.day)||r.day<d.from||r.day>d.through||typeof r.restricted!=='boolean')throw Error('Invalid financial record.')
+  if(request.p_listing&&(r.period_start!=null||r.period_end!=null)&&
+   (r.kind!=='rental'||!validDay(r.period_start)||!validDay(r.period_end)||r.period_start>r.period_end||d.view==='schedule'&&r.day!==r.period_start))throw Error('Invalid billing period.')
   ids.add(r.reference)
   if(d.view==='schedule'){
    if(!uuid.test(r.reference)||r.event_type!=='obligation'||!scheduleStates.includes(r.state)||r.recorded_at!==null)throw Error('Invalid obligation.')

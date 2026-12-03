@@ -26,6 +26,7 @@ const SecureFinancePage = lazy(() => import('./pages/SecureFinancePage.jsx'))
 const OwnerAnalyticsPage = lazy(() => import('./pages/OwnerAnalyticsPage.jsx'))
 const RentalRecordPage = lazy(() => import('./pages/RentalRecordPage.jsx'))
 const EditListing = lazy(() => import('./pages/EditListing.jsx'))
+const ListingManagementPage = lazy(() => import('./pages/ListingManagementPage.jsx'))
 const MyListings = lazy(() => import('./pages/MyListings.jsx'))
 import NotFound from './pages/NotFound.jsx'
 const BrowsePage = lazy(() => import('./pages/BrowsePage.jsx'))
@@ -93,6 +94,7 @@ export default function App() {
         <Route path="privacy" element={<LegalPage kind="privacy" />} />
         <Route path="listings" element={<BrowsePage />} />
         <Route path="listings/:id" element={<ListingDetail />} />
+        <Route path="listings/:id/manage" element={<RequireAuth><ListingManagementPage /></RequireAuth>} />
         <Route
           path="listings/:id/edit"
           element={

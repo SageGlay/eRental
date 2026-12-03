@@ -29,6 +29,10 @@ const filipinoFinanceCopy = {
   'No real money is collected, transferred or refunded.': 'Walang totoong perang kinokolekta, inililipat o ibinabalik.',
   'CSV download ready.': 'Handa nang i-download ang CSV.',
   'Awaiting checkout confirmation': 'Naghihintay ng kumpirmasyon sa checkout',
+  'Listing payments': 'Mga bayad para sa listing',
+  'Funds held': 'Mga pondong hawak pa',
+  'Billing period': 'Panahon ng pagsingil',
+  'Upcoming payments': 'Mga paparating na bayad',
 }
 
 export function financeCopy(locale, message) {

@@ -1,0 +1,175 @@
+.managed-listing {
+  display: grid;
+  gap: var(--s5);
+  min-width: 0;
+}
+
+.managed-listing__back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--s2);
+  min-height: var(--control-size);
+}
+
+.managed-listing__header {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s5);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--s4);
+  background: var(--surface-elevated);
+}
+
+.managed-listing__cover {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 3 / 2;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.managed-listing__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.managed-listing__cover > span {
+  display: grid;
+  gap: var(--s2);
+  justify-items: center;
+  font-size: .875rem;
+}
+
+.managed-listing__header .page-heading { margin: 0; }
+.managed-listing__header .page-heading h1 { overflow-wrap: anywhere; }
+.managed-listing__header .page-heading__lead p { margin-block-end: var(--s3); }
+
+.managed-listing__status-list,
+.managed-listing__nav,
+.managed-listing__filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.managed-listing__status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.managed-listing__status[data-tone='good'] {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.managed-listing__status[data-tone='info'] {
+  background: var(--info-bg);
+  color: var(--info-text);
+}
+
+.managed-listing__nav {
+  padding: var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-elevated);
+}
+
+.managed-listing__nav a[aria-current='page'],
+.managed-listing__filters button[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.managed-listing__panel,
+.managed-listing .finance-page--embedded {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--s4);
+  background: var(--surface-elevated);
+}
+
+.managed-listing__panel h2,
+.managed-listing .finance-page--embedded > h2 { margin-block: 0 var(--s4); }
+
+.managed-listing__metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--s3);
+  margin-block: var(--s3) var(--s4);
+}
+
+.managed-listing__metrics > div {
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.managed-listing__metrics dt { color: var(--muted); font-size: .875rem; }
+.managed-listing__metrics dd { margin: 0; font-weight: 700; font-size: 1.2rem; overflow-wrap: anywhere; }
+.managed-listing__activity { margin-block-start: var(--s4); }
+.managed-listing__filters { margin-block: var(--s2) var(--s3); }
+
+.managed-listing__rentals {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-block-end: 1px solid var(--border);
+}
+
+.managed-listing__rentals > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  padding-block: var(--s3);
+  border-block-start: 1px solid var(--border);
+}
+
+.managed-listing__rentals p {
+  margin-block: var(--s1) 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.managed-listing__report-filter {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.managed-listing__report-filter .field { margin: 0; min-width: 0; }
+.managed-listing__report-filter input { max-width: 100%; }
+.managed-listing__settings > div + div { border-block-start: 1px solid var(--border); margin-block-start: var(--s4); padding-block-start: var(--s4); }
+
+@media (max-width: 42rem) {
+  .managed-listing { gap: var(--s4); }
+  .managed-listing__header { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+  .managed-listing__cover { width: min(100%, 20rem); }
+  .managed-listing__nav a { flex: 1 0 auto; padding-inline: var(--s2); gap: var(--s1); }
+  .managed-listing__rentals > li { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+  .managed-listing__rentals > li > a { justify-self: start; }
+  .managed-listing__report-filter .field { flex: 1 1 100%; }
+}
