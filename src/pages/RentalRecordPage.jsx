@@ -1,10 +1,12 @@
 import { useLocale } from '../context/LocaleContext.jsx'
 import { rentalText } from '../lib/rentalRecordCopy.js'
+import { calendarLease, leaseText } from '../lib/leasePresentation.js'
+import { startConversation } from '../lib/messages.js'
 import { formatRange, STATUS_LABELS } from '../lib/bookings.js'
 import Icon from '../components/Icon.jsx'
 import RentalDisclosure from '../components/RentalDisclosure.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { formatRate, formatPrice } from '../lib/format.js'
@@ -13,6 +15,7 @@ import PageHeading from '../components/PageHeading.jsx'
 import LoadError from '../components/LoadError.jsx'
 import Dialog from '../components/Dialog.jsx'
 import SecureRentalContract from '../components/SecureRentalContract.jsx'
+import LeaseRenewal from '../components/LeaseRenewal.jsx'
 import { RentalProgressSummary } from '../components/RentalProgressGuide.jsx'
 import ReportMarketplaceUser from '../components/ReportMarketplaceUser.jsx'
 
@@ -53,7 +56,7 @@ function RentalRecord({id}) {
    const timer=setTimeout(()=>controller.abort(),15000)
    setState({loading:true,error:'',booking:null,agreements:[],handovers:[]})
    try{
-    const {data:booking,error}=await supabase.from('bookings').select('id,owner_id,renter_id,status,secure_payment_required,start_date,end_date,price,price_period,deposit,listings(title,listing_photos(storage_path,sort_order))').eq('id',id).abortSignal(controller.signal).maybeSingle()
+    const {data:booking,error}=await supabase.from('bookings').select('id,listing_id,owner_id,renter_id,status,secure_payment_required,lease_snapshot,renewal_of,start_date,end_date,price,price_period,deposit,listings(title,listing_photos(storage_path,sort_order)),owner:profiles!bookings_owner_id_fkey(display_name),tenant:profiles!bookings_renter_id_fkey(display_name)').eq('id',id).abortSignal(controller.signal).maybeSingle()
     if(error||!booking||![booking.owner_id,booking.renter_id].includes(user.id)) throw Error('Unavailable')
     const [a,h]=await Promise.all([
      supabase.from('rental_agreements').select('*').eq('booking_id',id).order('version',{ascending:false}).abortSignal(controller.signal),
@@ -139,10 +142,13 @@ function RentalRecord({id}) {
  }
  if(state.loading)return <section lang={locale} className="container page"><p role="status">{tr("Loading rental record…")}</p></section>
  if(state.error)return <section lang={locale} className="container page"><LoadError onRetry={load}>{tr(state.error)}</LoadError><Link to="/bookings">{tr("Back to bookings")}</Link></section>
- const heading = <RentalRecordHeading booking={b} owner={owner} tr={tr} />
+ const lease = calendarLease(b.lease_snapshot)
+ const heading = <RentalRecordHeading booking={b} owner={owner} lease={lease} locale={locale} tr={tr} />
  if(b.secure_payment_required)return <section lang={locale} className="container page rental-record">
    {heading}
+   {lease && !owner && b.status === 'accepted' && b.listing_id && <LeaseMaintenance listingId={b.listing_id} renterId={user.id} />}
    <SecureRentalContract key={b.id+'-'+user.id} booking={b} owner={owner}/>
+   {lease && <LeaseRenewal booking={b} owner={owner} />}
  </section>
  return <section lang={locale} className="container page rental-record rental-workspace">
    {heading}
@@ -213,8 +219,47 @@ function LegacyRentalProgress({ booking, agreement, progress, owner, tr }) {
  return <RentalProgressSummary stage={tr(stage)} title={tr(title)} detail={tr(detail)} icon={icon} />
 }
 
-function RentalRecordHeading({ booking, owner, tr }) {
+function LeaseMaintenance({ listingId, renterId }) {
+ const {locale}=useLocale()
+ const tr = value => leaseText(locale, rentalText(locale, value))
+ const navigate=useNavigate()
+ const active=useRef(false)
+ const pending=useRef(false)
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState(null)
+ useEffect(()=>{
+  active.current=true
+  return ()=>{active.current=false}
+ },[])
+
+ async function open(){
+  if (pending.current) return
+  pending.current=true
+  setBusy(true)
+  setError(null)
+  try {
+   const result=await startConversation(listingId,renterId)
+   if (!active.current) return
+   if(result.id) navigate(`/messages/${result.id}`)
+   else setError(result.error)
+  } finally {
+   pending.current=false
+   if(active.current) setBusy(false)
+  }
+ }
+ return (
+  <div className="rental-workspace__actions">
+   <button type="button" className="btn btn-ghost" onClick={open} disabled={busy}>
+    <Icon name="message" size={17} />{tr(busy ? 'Opening conversation…' : 'Contact owner about maintenance')}
+   </button>
+   {error && <p className="form-error" role="alert">{tr(error)}</p>}
+  </div>
+ )
+}
+
+function RentalRecordHeading({ booking, owner, lease, locale, tr }) {
  const tone = { accepted: 'success', completed: 'success', pending: 'pending', rejected: 'danger' }[booking.status] || 'neutral'
+ const leaseLabel=message=>leaseText(locale,message)
  return (
   <div className="rental-record__overview">
    <Link className="rental-record__back" to={owner ? '/bookings?tab=incoming' : '/bookings'}>
@@ -222,14 +267,15 @@ function RentalRecordHeading({ booking, owner, tr }) {
     {tr('Back to bookings')}
    </Link>
    <PageHeading
-    eyebrow={tr('Rental record')}
-    title={booking.listings?.title || tr('Rental record')}
+    eyebrow={lease ? leaseLabel('Lease record') : tr('Rental record')}
+    title={lease?.listing_title || booking.listings?.title || tr('Rental record')}
     actions={<ReportMarketplaceUser key={booking.id + '-account-report'} subjectId={owner ? booking.renter_id : booking.owner_id} label={tr('Report rental participant')} />}
    >
     <div className="rental-record__facts">
      <span className={`rental-status rental-status--${tone}`}>{tr(STATUS_LABELS[booking.status] || 'Status unavailable')}</span>
      <span><Icon name="calendar" size={17} />{formatRange(booking.start_date, booking.end_date)}</span>
-     <span><Icon name="user" size={17} />{tr(owner ? 'Owner view' : 'Renter view')}</span>
+     <span><Icon name="user" size={17} />{lease && !owner && booking.status === 'accepted' ? leaseLabel('Tenant view') : tr(owner ? 'Owner view' : 'Renter view')}</span>
+     {booking.renewal_of && <Link to={`/rentals/${booking.renewal_of}`}>{leaseLabel('Original lease')}</Link>}
     </div>
    </PageHeading>
   </div>

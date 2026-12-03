@@ -14,8 +14,11 @@ export function rentalNextStep(booking, state, owner, selfService=false, lifecyc
   return {stage:'agreement',title:'Agreement acknowledgment',detail:accepted?'Your acknowledgment is recorded. The other participant still needs to accept.':'Review the exact agreement terms and acknowledge them below.'}
  }
  if (!state.summary.readyForHandoverReview) {
-  const pending=state.obligations.some(o=>(o.kind==='deposit'||o.installment_no===1)&&o.secure_checkout_attempts?.some(a=>a.status==='pending'))
-  return {stage:'funding',title:pending?'Initial checkout pending':'Initial funding needed',detail:pending?(selfService&&!owner?'Continue the existing checkout below, or refresh to check its outcome.':'Server confirmation is still required. Refresh the contract before initiating any further checkout.'):owner?'The renter needs to complete the required initial funding.':'Review the required deposit and first rental installment, then use the available checkout actions.'}
+  const pending=state.obligations.some(o=>initialObligation(o,state.summary.advanceMonths)&&o.secure_checkout_attempts?.some(a=>a.status==='pending'))
+  const fundingDetail=state.agreement.secure_contract?.lease_billing
+   ? 'Review the required advance periods and deposit, then use the available checkout actions.'
+   : 'Review the required deposit and first rental installment, then use the available checkout actions.'
+  return {stage:'funding',title:pending?'Initial checkout pending':'Initial funding needed',detail:pending?(selfService&&!owner?'Continue the existing checkout below, or refresh to check its outcome.':'Server confirmation is still required. Refresh the contract before initiating any further checkout.'):owner?'The renter needs to complete the required initial funding.':fundingDetail}
  }
  // The detailed panels own these reads. Do not claim progress while
  // either snapshot is loading, failed, or inconsistent with the other.
@@ -39,3 +42,4 @@ export function rentalNextStep(booking, state, owner, selfService=false, lifecyc
  if(row.renter_ack_at)return {stage:'handover',title:'Awaiting owner confirmation',detail:owner?'Confirm the handover using the code supplied by the renter.':'Provide the handover code to the owner only after receiving the item.'}
  return {stage:'handover',title:'Awaiting renter acknowledgment',detail:owner?'The renter must acknowledge actual receipt.':'Review the evidence and acknowledge receipt only after receiving the item.'}
 }
+import { initialObligation } from './secureContract.js'

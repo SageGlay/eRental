@@ -60,9 +60,14 @@ function FinanceTabs({ id, label, choices, value, onChange, disabled, tr }) {
   )
 }
 
-function FinanceSummary({ data, tr }) {
+function FinanceSummary({ data, scoped, tr }) {
   const totals = financePageTotals(data)
   if (!data.rows.length) return null
+  const metrics = metricLabels[data.view].map(([key, label]) => [label, totals?.[key]])
+  if (scoped && totals && data.view === 'schedule') {
+    metrics.push(['Funds held', data.rows.reduce((sum, row) => sum + (row.state === 'held' ? row.amount_centavos : 0), 0)])
+    metrics.push(['Upcoming payments', data.rows.reduce((sum, row) => sum + (row.state === 'upcoming' ? row.amount_centavos : 0), 0)])
+  }
   return (
     <section className="finance-summary" aria-labelledby="finance-summary-title">
       <div className="finance-section-heading">
@@ -71,16 +76,47 @@ function FinanceSummary({ data, tr }) {
       </div>
       {totals ? (
         <dl className="finance-metrics">
-          {metricLabels[data.view].map(([key, label]) => (
-            <div className="finance-metric" key={key}>
+          {metrics.map(([label, amount]) => (
+            <div className="finance-metric" key={label}>
               <dt>{tr(label)}</dt>
-              <dd>{formatPrice(totals[key] / 100)}</dd>
+              <dd>{formatPrice(amount / 100)}</dd>
             </div>
           ))}
         </dl>
       ) : <p className="detail__meta">{tr('Totals are unavailable for these records.')}</p>}
       {totals && data.view === 'schedule' && (
         <p className="detail__meta finance-summary__note">{tr('Outstanding includes payments awaiting confirmation and overdue payments.')}</p>
+      )}
+    </section>
+  )
+}
+
+const listingPaymentMetrics = [
+  ['contracted_centavos', 'Agreed rent'], ['outstanding_centavos', 'Outstanding payments'],
+  ['held_centavos', 'Funds held'], ['released_centavos', 'Released funds'],
+  ['upcoming_centavos', 'Upcoming payments'], ['overdue_centavos', 'Overdue payments'],
+  ['refunded_centavos', 'Refunds'], ['deposit_held_centavos', 'Deposits held'],
+]
+
+export function ListingPaymentSummary({ payment, compact = false }) {
+  const { locale } = useLocale()
+  const tr = label => financeCopy(locale, label)
+  const { data, failed, loading, retry } = payment
+  const Heading = compact ? 'h2' : 'h3'
+  const metrics = compact ? listingPaymentMetrics.slice(0, 4) : listingPaymentMetrics
+  return (
+    <section className={compact ? 'managed-listing__panel' : 'finance-summary'} aria-labelledby="listing-payment-totals">
+      <div className="finance-section-heading">
+        <Heading id="listing-payment-totals">{tr('Listing payment totals')}</Heading>
+        <p>{tr('Totals cover all dates for mutually accepted secure agreements. Amounts are simulated.')}</p>
+      </div>
+      {loading && <p role="status">{tr('Loading listing payment totals…')}</p>}
+      {failed && <LoadError onRetry={retry}>{tr('Could not load listing payment totals.')}</LoadError>}
+      {data && !data.balanced && <p role="alert" className="form-error">{tr('Payment totals are withheld pending reconciliation.')}</p>}
+      {data?.summary && (
+        <dl className="finance-metrics">
+          {metrics.map(([key, label]) => <div key={key} className="finance-metric"><dt>{tr(label)}</dt><dd>{formatPrice(data.summary[key] / 100)}</dd></div>)}
+        </dl>
       )}
     </section>
   )
@@ -113,6 +149,11 @@ function Records({ data, locale, tr, onReceipt }) {
   const title = row => row.title || tr('Rental listing')
   const obligation = row => row.kind === 'deposit' ? tr('Deposit') : tr('Installment') + ' ' + row.installment_no
   const type = row => history ? financeDisplayLabel(locale, row.event_type) + ' · ' + obligation(row) : obligation(row)
+  const billing = row => row.period_start && (
+    <span className="finance-billing-period"><span className="sr-only">{tr('Billing period')} </span>
+      <time dateTime={row.period_start}>{formatDate(row.period_start)}</time> – <time dateTime={row.period_end}>{formatDate(row.period_end)}</time>
+    </span>
+  )
 
   return (
     <>
@@ -135,7 +176,7 @@ function Records({ data, locale, tr, onReceipt }) {
                   <span className="finance-record-title">{title(row)}</span>
                   <span className="finance-reference">{row.reference}</span>
                 </th>
-                <td>{type(row)}</td>
+                <td>{type(row)}{billing(row)}</td>
                 <td><time dateTime={row.day}>{formatDate(row.day)}</time></td>
                 <td className="finance-amount">{formatPrice(row.amount_centavos / 100)}</td>
                 <td><RecordStatus row={row} locale={locale} tr={tr} /></td>
@@ -151,7 +192,7 @@ function Records({ data, locale, tr, onReceipt }) {
             <div className="finance-record__heading">
               <div>
                 <h3>{title(row)}</h3>
-                <p>{type(row)}</p>
+                <p>{type(row)}{billing(row)}</p>
               </div>
               <strong className="finance-amount">{formatPrice(row.amount_centavos / 100)}</strong>
             </div>
@@ -173,15 +214,21 @@ export default function SecureFinancePage() {
   return user && <Finance key={user.id} />
 }
 
-function Finance() {
+export function ListingFinance({ listingId, payment }) {
+  return <Finance key={listingId} listingId={listingId} payment={payment} />
+}
+
+function Finance({ listingId, payment }) {
   const { locale } = useLocale()
   const toast = useToast()
   const tr = value => financeCopy(locale, value)
   const today = manilaToday()
+  const initialThrough = listingId ? financePreset(today, 'upcoming').p_to : today
   const [from, setFrom] = useState(() => today.slice(0, 7) + '-01')
-  const [through, setThrough] = useState(today)
+  const [through, setThrough] = useState(initialThrough)
   const [request, setRequest] = useState(() => ({
-    p_role: 'renter', p_view: 'schedule', p_from: today.slice(0, 7) + '-01', p_to: today, p_page: 0, p_export: false,
+    p_role: listingId ? 'owner' : 'renter', p_view: 'schedule', p_from: today.slice(0, 7) + '-01', p_to: initialThrough, p_page: 0, p_export: false,
+    ...(listingId ? { p_listing: listingId } : {}),
   }))
   const [state, setState] = useState(null)
   const [error, setError] = useState('')
@@ -252,6 +299,7 @@ function Finance() {
   function refresh() {
     setError('')
     setRequest({ ...request })
+    payment?.retry()
   }
 
   function changePage(offset) {
@@ -279,7 +327,7 @@ function Finance() {
       const { data, error } = await supabase.rpc('secure_finance_records', scope).abortSignal(controller.signal)
       if (error) throw error
       if (exporting.current === controller) {
-        const filename = ['erental', scope.p_role, scope.p_view, scope.p_from, scope.p_to].join('-') + '.csv'
+        const filename = ['erental', listingId || scope.p_role, scope.p_view, scope.p_from, scope.p_to].join('-') + '.csv'
         downloadText(financialCsv(data, scope), filename, 'text/csv;charset=utf-8')
         toast(tr('CSV download ready.'))
       }
@@ -295,14 +343,14 @@ function Finance() {
   }
 
   return (
-    <section lang={locale} className="container page finance-page">
-      <PageHeading
+    <section lang={locale} className={listingId ? 'finance-page finance-page--embedded' : 'container page finance-page'}>
+      {listingId ? <><h2>{tr('Listing payments')}</h2><ListingPaymentSummary payment={payment} /></> : <><PageHeading
         title={tr('Financial center')}
         actions={<Link className="btn btn-ghost" to="/dashboard"><Icon name="arrowLeft" size={16} />{tr('Dashboard')}</Link>}
       >{tr('Review payment schedules and transaction history.')}</PageHeading>
 
-      <FinanceTabs id="finance-role" label="Role" choices={roles} value={request.p_role} onChange={value => selectScope('p_role', value)} disabled={busy} tr={tr} />
-      <div id="finance-role-panel" className="finance-workspace" role="tabpanel" aria-labelledby={'finance-role-' + request.p_role}>
+      <FinanceTabs id="finance-role" label="Role" choices={roles} value={request.p_role} onChange={value => selectScope('p_role', value)} disabled={busy} tr={tr} /></>}
+      <div id={listingId ? undefined : 'finance-role-panel'} className="finance-workspace" role={listingId ? undefined : 'tabpanel'} aria-labelledby={listingId ? undefined : 'finance-role-' + request.p_role}>
         <FinanceTabs id="finance-view" label="View" choices={views} value={request.p_view} onChange={value => selectScope('p_view', value)} disabled={busy} tr={tr} />
         <div id="finance-view-panel" className="finance-content" role="tabpanel" aria-labelledby={'finance-view-' + request.p_view}>
           <p className="finance-scope" aria-live="polite">
@@ -311,7 +359,7 @@ function Finance() {
             {data && <span>{tr('As of')} <time dateTime={data.as_of}>{formatDate(data.as_of)}</time></span>}
           </p>
 
-          {data?.balanced && <FinanceSummary data={data} tr={tr} />}
+          {data?.balanced && <FinanceSummary data={data} scoped={Boolean(listingId)} tr={tr} />}
 
           <form className="finance-filters" onSubmit={apply}>
             <fieldset disabled={busy}>

@@ -4,7 +4,7 @@ import {createServer} from 'vite'
 import {chromium,expect} from '@playwright/test'
 import assert from 'node:assert/strict'
 const origin='http://localhost:5173',api='http://127.0.0.1:54321'
-export async function verifyBrowserCheckout({booking,email,password,publicKey}){
+export async function verifyBrowserCheckout({booking,email,password,publicKey,leaseMode=false,depositAmount=100}){
  let server,browser,context,stage='local Vite server'
  const env={VITE_SUPABASE_URL:api,VITE_SUPABASE_ANON_KEY:publicKey,VITE_ERENTAL_SELF_SERVICE_SANDBOX:'true'}
  const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]))
@@ -30,8 +30,10 @@ export async function verifyBrowserCheckout({booking,email,password,publicKey}){
   await page.waitForURL(u=>u.pathname!=='/login')
   stage='rental record and agreement'
   await page.goto(origin+'/rentals/'+booking)
-  const contract=page.getByRole('article',{name:'Digital agreement'})
-  await expect(contract.getByRole('heading',{name:'Digital agreement'})).toBeVisible({timeout:30000})
+  const agreementTitle=leaseMode?'Digital lease agreement':'Digital agreement'
+  const payable=new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP',maximumFractionDigits:2,minimumFractionDigits:0}).format(depositAmount)
+  const contract=page.getByRole('article',{name:agreementTitle})
+  await expect(contract.getByRole('heading',{name:agreementTitle})).toBeVisible({timeout:30000})
   await expect(contract.getByText('Version 1',{exact:true})).toBeVisible()
   await expect(contract.getByText('Accepted by both parties',{exact:true})).toBeVisible()
   const schedule=page.getByRole('region',{name:'Payment schedule'})
@@ -51,9 +53,9 @@ export async function verifyBrowserCheckout({booking,email,password,publicKey}){
   stage='deposit retry and completion'
   await checkout.getByRole('button',{name:'Retry payment',exact:true}).click()
   await expect(checkout).toContainText('GCash')
-  await checkout.getByRole('button',{name:'Pay ₱100',exact:true}).click()
+  await checkout.getByRole('button',{name:'Pay '+payable,exact:true}).click()
   await expect(checkout.getByRole('heading',{name:'Payment successful',exact:true})).toBeVisible()
-  await expect(checkout).toContainText('₱100')
+  await expect(checkout).toContainText(payable)
   await expect(checkout).toContainText(/held/i)
   stage='receipt and download'
   await checkout.getByRole('button',{name:'View receipt',exact:true}).click()

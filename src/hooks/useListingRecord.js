@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient.js'
+import { isMissingLeaseColumn, LEASE_LISTING_FIELDS } from '../lib/listingLease.js'
 
 export function useListingRecord(id, fields) {
   const [revision, setRevision] = useState(0)
@@ -13,9 +14,15 @@ export function useListingRecord(id, fields) {
     setState({ id, listing: null, loading: true, error: null })
     ;(async () => {
       try {
-        const { data, error } = await supabase.from('listings').select(fields).eq('id', id).maybeSingle().abortSignal(controller.signal)
+        const request = select => supabase.from('listings').select(select).eq('id', id).maybeSingle().abortSignal(controller.signal)
+        const extended = await request(`${fields},${LEASE_LISTING_FIELDS}`)
+        // Preview builds can run before the additive migration. Finish loading
+        // the standard listing only when the server reports a missing column.
+        // Authorization or connection errors must still use the usual recovery.
+        const supported = !isMissingLeaseColumn(extended.error)
+        const { data, error } = supported ? extended : await request(fields)
         if (error) throw error
-        if (active) setState({ id, listing: data, loading: false, error: null })
+        if (active) setState({ id, listing: data, leaseSetupAvailable: supported, loading: false, error: null })
       } catch {
         if (active) setState({ id, listing: null, loading: false, error: 'We couldn’t load this listing. Check your connection and try again.' })
       } finally {

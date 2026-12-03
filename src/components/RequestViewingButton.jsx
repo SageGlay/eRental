@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
+import { useLocale } from '../context/LocaleContext.jsx'
 import { supabase } from '../lib/supabaseClient.js'
 import { isViewingId, viewingHref, viewingMutationError } from '../lib/viewings.js'
+import { propertyCopy } from '../lib/propertyCopy.js'
 import Icon from './Icon.jsx'
 import ViewingActionDialog from './ViewingActionDialog.jsx'
 import '../styles/viewings.css'
 
 export default function RequestViewingButton({ listingId, ownerId, returnTo, disabled = false }) {
   const { user } = useAuth()
+  const { locale } = useLocale()
+  const copy = message => propertyCopy(locale, message)
   const { pathname, search } = useLocation()
   const [open, setOpen] = useState(false)
   const [sent, setSent] = useState(null)
@@ -43,23 +47,23 @@ export default function RequestViewingButton({ listingId, ownerId, returnTo, dis
 
   if (sent) return (
     <p className="form-success" role="status">
-      Viewing request sent. <Link ref={tracked} to={viewingHref(sent)}>Track your viewing</Link>
+      {copy('Viewing request sent.')}{' '}<Link ref={tracked} to={viewingHref(sent)}>{copy('Track your viewing')}</Link>
     </p>
   )
   if (!user) return (
     <Link className="btn btn-ghost" to="/login" state={{ returnTo: returnTo || pathname + search }}>
-      Log in to request a viewing
+      {copy('Log in to request a viewing')}
     </Link>
   )
   return (
     <>
       <button className="btn btn-ghost" type="button" disabled={disabled} onClick={() => setOpen(true)}>
-        <Icon name="calendar" size={18} />Request a viewing
+        <Icon name="calendar" size={18} />{copy('Request a viewing')}
       </button>
-      {open && <ViewingActionDialog title="Request a viewing" actionLabel="Send viewing request"
-        subject="Arrange a 30-minute appointment"
-        summary="The owner will review the requested time. Viewings are separate from rental bookings."
-        noteLabel="Note for the owner (optional)" askTime
+      {open && <ViewingActionDialog title={copy('Request a viewing')} actionLabel={copy('Send viewing request')}
+        subject={copy('Arrange a 30-minute appointment')}
+        summary={copy('The owner will review the requested time. Viewings are separate from rental bookings.')}
+        noteLabel={copy('Note for the owner (optional)')} askTime
         onClose={() => setOpen(false)} apply={submit} />}
     </>
   )

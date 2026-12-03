@@ -30,7 +30,6 @@
 .owner-editor__index strong { display: block; font-size: .9375rem; }
 .owner-editor__index small { display: block; margin-top: var(--s1); color: var(--muted); font-size: .8125rem; }
 .owner-editor__index .icon { margin-left: auto; color: var(--success-text); }
-.owner-editor__step { flex: none; white-space: nowrap; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .owner-editor__section, .owner-editor__submit {
   min-width: 0;
   padding: var(--s5);
@@ -46,10 +45,14 @@
 .owner-editor__specifics {
   display: grid;
   gap: 0 var(--s4);
-  border-top: 1px solid var(--border);
-  padding-top: var(--s4);
 }
-.owner-editor__specifics h3 { grid-column: 1 / -1; }
+.property-lease-fields {
+  margin: var(--s4) 0 0;
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+.property-lease-fields legend { padding-inline: var(--s2); font-weight: 650; }
 .owner-editor__upload {
   justify-items: start;
   gap: var(--s2);
@@ -121,6 +124,5 @@
 }
 @media (max-width: 389px) {
   .owner-editor__section, .owner-editor__submit { padding: var(--s4); }
-  .owner-editor__step { align-self: start; }
   .owner-editor__index .icon { display: none; }
 }

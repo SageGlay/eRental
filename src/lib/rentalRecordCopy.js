@@ -152,6 +152,7 @@ const filipino = Object.freeze({
   'Server confirmation is still required. Refresh the contract before initiating any further checkout.': 'Hinihintay pa ang kumpirmasyon. I-refresh ang kasunduan bago magsimula ng isa pang checkout.',
   'The renter needs to complete the required initial funding.': 'Kailangang kumpletuhin ng umuupa ang unang bayad.',
   'Review the required deposit and first rental installment, then use the available checkout actions.': 'Suriin ang kailangang deposito at unang hulog, at gamitin ang mga opsyon sa checkout.',
+  'Review the required advance periods and deposit, then use the available checkout actions.': 'Suriin ang kailangang paunang bayad at deposito, at gamitin ang mga opsyon sa checkout.',
   'Handover and return status not confirmed': 'Hindi makumpirma ang status ng pag-abot at pagsasauli',
   'Initial funding is recorded, but the latest evidence is unavailable. Refresh the rental record. Funding alone does not establish receipt or return of an item.': 'Naitala ang unang bayad pero hindi makita ang pinakabagong katibayan. I-refresh ang talaan. Hindi patunay ng pagtanggap o pagsasauli ang bayad lamang.',
   'Release hold recorded': 'Naitala ang pag-hold sa release',

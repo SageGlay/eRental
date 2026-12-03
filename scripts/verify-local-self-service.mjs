@@ -12,7 +12,9 @@ const origin='http://127.0.0.1:54321',browserOrigin='http://localhost:5173'
 const endpoint=origin+'/functions/v1/sandbox-self-service'
 let stage='preflight',failed=false
 const clients=[]
-const browserMode=process.argv.length===3&&process.argv[2]==='--browser'
+const options=process.argv.slice(2)
+const browserMode=options.includes('--browser')
+const leaseMode=options.includes('--lease')
 function docker(args,input){
  const r=spawnSync('docker',args,{cwd:root,input,encoding:'utf8',timeout:30000})
  if(r.error||r.status!==0)throw Error('Local Docker/SQL check failed')
@@ -29,6 +31,18 @@ async function localFetch(input,init={}){
  return fetch(input,{...init,headers,redirect:'error',cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000)})
 }
 const client=key=>createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:localFetch}})
+const addDays=(day,count)=>new Date(Date.parse(day+'T00:00:00Z')+count*86400000).toISOString().slice(0,10)
+
+function anniversary(start, months){
+ const [year,month,day]=start.split('-').map(Number)
+ const target=new Date(Date.UTC(year,month-1+months,1))
+ const last=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth()+1,0)).getUTCDate()
+ target.setUTCDate(Math.min(day,last))
+ return target.toISOString().slice(0,10)
+}
+
+// A generated 2×2 solid color JPEG for private local evidence upload.
+const fixtureJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJgAWG//2Q==','base64')
 let publicKey
 async function call(token,attempt,outcome,expected,requestOrigin=browserOrigin,extra={},expectedError=null){
  const headers={'Content-Type':'application/json',apikey:publicKey,Origin:requestOrigin}
@@ -48,12 +62,13 @@ async function call(token,attempt,outcome,expected,requestOrigin=browserOrigin,e
  }
 }
 try{
- if(process.argv.length!==2&&!browserMode)throw Error('Usage: node scripts/verify-local-self-service.mjs [--browser]')
+ if(options.some(option=>!['--browser','--lease'].includes(option))||new Set(options).size!==options.length)throw Error('Usage: node scripts/verify-local-self-service.mjs [--browser] [--lease]')
  if(!/^project_id\s*=\s*"erental-rehearsal"\s*$/m.test(readFileSync(join(root,'supabase/config.toml'),'utf8'))||existsSync(join(root,'supabase/.temp/project-ref')))throw Error('Use only the dedicated unlinked rehearsal clone')
  if(process.env.DOCKER_HOST||process.env.DOCKER_CONTEXT||!/^(unix|npipe):\/\//.test(docker(['context','inspect','--format','{{.Endpoints.docker.Host}}'])))throw Error('Non-local Docker context refused')
  const ports=JSON.parse(docker(['inspect','--format','{{json .NetworkSettings.Ports}}','supabase_kong_erental-rehearsal']))
  if(!Object.values(ports).flat().some(p=>p?.HostPort==='54321'))throw Error('Unexpected local gateway')
  if(sql("SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version='20261201200623';")!=='1')throw Error('Required migration missing')
+ if(leaseMode&&sql("SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version='20261203075416';")!=='1')throw Error('Lease billing migration missing')
  const status=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,''))
  if(![origin,'http://localhost:54321'].includes(status.API_URL))throw Error('Unexpected local API URL')
  publicKey=status.PUBLISHABLE_KEY||status.ANON_KEY
@@ -81,7 +96,7 @@ try{
  stage='real Auth fixture'
  const run=randomUUID(),accounts=[]
  console.log('Synthetic fixture run: '+run)
- for(const role of ['owner','renter','other']){
+ for(const role of leaseMode&&browserMode?['owner','renter','other','reviewer']:['owner','renter','other']){
   const email='erental-checkout-'+role+'-'+run+'@example.com',password=randomUUID()+'aA1!'
   const user=ok(await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{full_name:'Checkout test '+role}}),'Create synthetic account').user
   assert.match(user.id,/^[0-9a-f-]{36}$/i)
@@ -89,21 +104,47 @@ try{
   const session=ok(await c.auth.signInWithPassword({email,password}),'Sign in').session
   accounts.push({id:user.id,c,token:session.access_token,email,password})
  }
- const [owner,renter,other]=accounts
+ const [owner,renter,other,reviewer]=accounts
  sql("UPDATE public.profiles SET verified_kind='identity',verified_at=now() WHERE id IN ('"+owner.id+"','"+renter.id+"');")
+ if(reviewer)sql("INSERT INTO public.admin_users(user_id) VALUES ('"+reviewer.id+"');")
  stage='actual listing, booking and agreement APIs'
- const category=ok(await owner.c.from('categories').select('id').eq('active',true).limit(1).single(),'Category')
+ let categories=owner.c.from('categories').select('id').eq('active',true)
+ if(leaseMode)categories=categories.eq('slug','residential-properties')
+ const category=ok(await categories.limit(1).single(),'Category')
  const listing=randomUUID(),agreement=randomUUID()
- ok(await owner.c.from('listings').insert({id:listing,owner_id:owner.id,category_id:category.id,title:'Checkout rehearsal '+run,description:'Synthetic local-only camera rental',price:200,price_period:'day',deposit:100,location_text:'Iligan City'}),'Listing')
- const today=sql('SELECT current_date;')
- const date=days=>new Date(Date.parse(today+'T00:00:00Z')+days*86400000).toISOString().slice(0,10)
- const booking=ok(await renter.c.from('bookings').insert({listing_id:listing,renter_id:renter.id,start_date:date(3),end_date:date(4),message:'Synthetic local test'}).select('id').single(),'Booking').id
+ const scenario=leaseMode
+  ? {price:5000,price_period:'month',deposit:5000,rental_arrangement:'fixed_term',lease_min_months:1,lease_max_months:12,lease_advance_months:1}
+  : {price:200,price_period:'day',deposit:100}
+ ok(await owner.c.from('listings').insert({id:listing,owner_id:owner.id,category_id:category.id,title:'Checkout rehearsal '+run,description:leaseMode?'Synthetic local-only lease listing':'Synthetic local-only camera rental',...scenario,location_text:'Iligan City'}),'Listing')
+ const today=sql("SELECT (now() AT TIME ZONE 'Asia/Manila')::date;")
+ const date=days=>addDays(today,days)
+ let booking,quote
+ if(leaseMode){
+  const start=today,end=addDays(anniversary(start,6),-1)
+  quote=ok(await renter.c.rpc('fixed_term_lease_quote',{p_listing:listing,p_start:start,p_end:end}),'Lease quote')
+  assert.deepEqual([quote.rental_centavos,quote.deposit_centavos,quote.total_centavos,quote.initial_centavos],[3000000,500000,3500000,1000000])
+  assert.equal(quote.schedule.length,6)
+  for(const [index,period] of quote.schedule.entries()){
+   const due=anniversary(start,index)
+   const through=addDays(anniversary(start,index+1),-1)
+   assert.deepEqual([period.start_date,period.end_date,period.due_date,period.amount_centavos,period.prorated],[due,through,due,500000,false])
+  }
+  booking=ok(await renter.c.rpc('request_fixed_term_lease',{p_listing:listing,p_start:start,p_end:end,p_quote:quote,p_message:'Synthetic local lease',p_answers:{}}),'Lease application')
+ }else{
+  booking=ok(await renter.c.from('bookings').insert({listing_id:listing,renter_id:renter.id,start_date:date(3),end_date:date(4),message:'Synthetic local test'}).select('id').single(),'Booking').id
+ }
  console.log('Synthetic rental ID: '+booking)
  ok(await owner.c.from('bookings').update({status:'accepted'}).eq('id',booking),'Accept booking')
- assert.equal(ok(await owner.c.rpc('publish_secure_contract',{p_booking:booking,p_contract:agreement,p_count:1,p_terms:'Synthetic rental; no real money.'}),'Publish agreement'),agreement)
+ assert.equal(ok(await owner.c.rpc('publish_secure_contract',{p_booking:booking,p_contract:agreement,p_count:quote?.schedule.length??1,p_terms:'Synthetic rental; no real money.'}),'Publish agreement'),agreement)
  for(const {c} of [owner,renter])ok(await c.rpc('accept_rental_agreement',{p_booking:booking,p_version_id:agreement}),'Accept agreement')
- const obligation=ok(await renter.c.from('secure_payment_obligations').select('id,amount_centavos').eq('booking_id',booking).eq('kind','rental').single(),'Rental obligation')
- assert.equal(Number(obligation.amount_centavos),40000)
+ const obligation=ok(await renter.c.from('secure_payment_obligations').select('id,amount_centavos').eq('booking_id',booking).eq('kind','rental').eq('installment_no',1).single(),'Rental obligation')
+ const initialRent=leaseMode ? 500000 : 40000
+ assert.equal(Number(obligation.amount_centavos),initialRent)
+ if(leaseMode){
+  const persisted=ok(await renter.c.from('rental_agreements').select('secure_contract').eq('booking_id',booking).single(),'Lease agreement')
+  assert.deepEqual(persisted.secure_contract.lease_billing,quote)
+  console.log('PASS six immutable calendar periods, exact ₱30,000 rent, and a separate ₱5,000 deposit')
+ }
  const begin=async()=>ok(await renter.c.rpc('begin_sandbox_checkout',{p_obligation:obligation.id,p_request:randomUUID()}),'Begin checkout')
  stage='authorization and failure/retry'
  const first=await begin()
@@ -121,9 +162,9 @@ try{
  await call(renter.token,next,'succeeded',200)
  await call(renter.token,next,'failed',409)
  const ledger=ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:booking}),'Ledger')
- assert.equal(ledger.balanced,true);assert.equal(Number(ledger.funded_centavos),40000);assert.equal(Number(ledger.held_centavos),40000);assert.equal(Number(ledger.released_centavos),0)
+ assert.equal(ledger.balanced,true);assert.equal(Number(ledger.funded_centavos),initialRent);assert.equal(Number(ledger.held_centavos),initialRent);assert.equal(Number(ledger.released_centavos),0)
  const events=ok(await renter.c.from('secure_funding_events').select('obligation_id,amount_centavos').eq('obligation_id',obligation.id),'Funding events')
- assert.equal(events.length,1);assert.equal(Number(events[0].amount_centavos),40000)
+ assert.equal(events.length,1);assert.equal(Number(events[0].amount_centavos),initialRent)
  console.log('PASS concurrent and repeated success, exact single funding record')
  stage='revoked session denial'
  ok(await renter.c.auth.signOut({scope:'local'}),'Sign out renter')
@@ -136,11 +177,82 @@ try{
  if(browserMode){
   stage='real browser checkout and receipt'
   const {verifyBrowserCheckout}=await import('./verify-local-checkout-browser.mjs')
-  await verifyBrowserCheckout({booking,email:renter.email,password:renter.password,publicKey})
+  await verifyBrowserCheckout({booking,email:renter.email,password:renter.password,publicKey,leaseMode,depositAmount:scenario.deposit})
   const login=ok(await renter.c.auth.signInWithPassword({email:renter.email,password:renter.password}),'Recheck browser ledger')
   assert.equal(login.user.id,renter.id)
   const final=ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:booking}),'Final browser ledger')
-  assert.equal(final.balanced,true);assert.equal(Number(final.funded_centavos),50000);assert.equal(Number(final.held_centavos),50000);assert.equal(Number(final.released_centavos),0)
+  const initialTotal=initialRent+scenario.deposit*100
+  assert.equal(final.balanced,true);assert.equal(Number(final.funded_centavos),initialTotal);assert.equal(Number(final.held_centavos),initialTotal);assert.equal(Number(final.released_centavos),0)
+  if(leaseMode){
+   const scope={p_role:'owner',p_from:quote.start_date,p_to:quote.end_date,p_view:'schedule',p_page:0,p_export:false,p_listing:listing}
+   const report=ok(await owner.c.rpc('secure_finance_records',scope),'Listing payments')
+   assert.equal(report.listing_id,listing)
+   assert.equal(report.balanced,true)
+   assert.equal(report.rows.length,7)
+   assert.equal(report.rows.filter(row=>row.state==='held').reduce((sum,row)=>sum+Number(row.amount_centavos),0),1000000)
+   assert.ok((await other.c.rpc('secure_finance_records',scope)).error,'An outsider cannot read this listing payment report')
+   console.log('PASS owner-scoped lease schedule and exact ₱10,000 held after browser payment')
+
+   stage='private evidence and independent lease handover'
+   const evidence=randomUUID()
+   const handover={p_booking:booking,p_evidence:evidence}
+   const photo=`${booking}/${evidence}.jpg`
+   ok(await owner.c.storage.from('secure-handover-photos').upload(photo,fixtureJpeg,{contentType:'image/jpeg'}),'Private handover upload')
+   const privatePhoto=await other.c.storage.from('secure-handover-photos').download(photo)
+   assert.ok(privatePhoto.error,'An outsider cannot download lease handover evidence')
+   assert.equal(ok(await owner.c.rpc('submit_secure_handover',{...handover,p_condition:'good',p_notes:'Synthetic local condition evidence'}),'Submit evidence'),evidence)
+   const handoverCode=ok(await renter.c.rpc('issue_secure_handover_code',handover),'Acknowledge handover')
+   ok(await owner.c.rpc('confirm_secure_handover',{...handover,p_code:handoverCode}),'Confirm physical handover')
+   ok(await reviewer.c.rpc('review_secure_handover',{...handover,p_decision:'approved',p_reason:'Synthetic local evidence review'}),'Independent handover review')
+   const handoverLedger=ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:booking}),'Handover ledger')
+   assert.deepEqual([handoverLedger.balanced,Number(handoverLedger.held_centavos),Number(handoverLedger.released_centavos)],[true,500000,500000])
+   for(const [party,role] of [[owner,'owner'],[renter,'renter']]){
+    const dashboard=ok(await party.c.rpc('secure_user_dashboard',{p_role:role,p_filter:'active'}),'Active lease dashboard')
+    assert.ok(dashboard.recent.some(record=>record.id===booking&&record.handover_status==='approved'))
+   }
+   const publicRanges=ok(await client(publicKey).rpc('listing_booked_ranges',{p_listing_id:listing}),'Public reserved ranges')
+   assert.deepEqual(publicRanges,[{start_date:quote.start_date,end_date:quote.end_date}])
+   console.log('PASS private evidence, both acknowledgments, independent review and exact first rent release')
+   console.log('PASS both participants see the active lease; public calendar exposes only reserved dates')
+
+   stage='subsequent lease installment and owner finance'
+   const second=ok(await renter.c.from('secure_payment_obligations').select('id,due_date').eq('booking_id',booking).eq('kind','rental').eq('installment_no',2).single(),'Second month')
+   assert.equal(second.due_date,quote.schedule[1].due_date)
+   const secondAttempt=ok(await renter.c.rpc('begin_sandbox_checkout',{p_obligation:second.id,p_request:randomUUID()}),'Next lease payment')
+   await call(login.session.access_token,secondAttempt,'succeeded',200)
+   const paidSchedule=ok(await owner.c.rpc('secure_finance_records',scope),'Updated schedule')
+   assert.equal(paidSchedule.rows.find(row=>row.reference===second.id).state,'held')
+   const beforeRenewal=ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:booking}),'Before renewal ledger')
+   assert.deepEqual([Number(beforeRenewal.funded_centavos),Number(beforeRenewal.held_centavos),Number(beforeRenewal.released_centavos)],[1500000,1000000,500000])
+   const summaryArgs={p_listing:listing,p_bookings:[booking]}
+   const paymentSummary=ok(await owner.c.rpc('listing_payment_summary',summaryArgs),'Owner listing payment summary')
+   assert.equal(paymentSummary.listing_id,listing)
+   assert.equal(paymentSummary.balanced,true)
+   assert.deepEqual(paymentSummary.summary,{contracted_centavos:3000000,outstanding_centavos:2000000,overdue_centavos:0,upcoming_centavos:2000000,held_centavos:1000000,released_centavos:500000,refunded_centavos:0,deposit_held_centavos:500000})
+   assert.deepEqual(paymentSummary.rentals,[{booking_id:booking,outstanding_centavos:2000000,next_due_date:quote.schedule[2].due_date,next_due_centavos:500000}])
+   assert.ok((await renter.c.rpc('listing_payment_summary',summaryArgs)).error,'A renter cannot read listing-wide finances')
+   console.log('PASS subsequent calendar installment funding, held status and owner visibility')
+
+   stage='linked renewal and unchanged predecessor'
+   const eligibility=ok(await renter.c.rpc('lease_renewal_details',{p_booking:booking}),'Renewal details')
+   assert.equal(eligibility.can_request,true)
+   assert.equal(eligibility.start_date,addDays(quote.end_date,1))
+   const renewalEnd=addDays(anniversary(eligibility.start_date,1),-1)
+   const renewalQuote=ok(await renter.c.rpc('fixed_term_lease_quote',{p_listing:listing,p_start:eligibility.start_date,p_end:renewalEnd}),'Renewal quote')
+   const renewalArgs={p_booking:booking,p_request:randomUUID(),p_end:renewalEnd,p_quote:renewalQuote,p_message:'Synthetic adjoining term',p_answers:{}}
+   const successor=ok(await renter.c.rpc('request_lease_renewal',renewalArgs),'Request renewal')
+   assert.equal(ok(await renter.c.rpc('request_lease_renewal',renewalArgs),'Replay renewal'),successor)
+   ok(await owner.c.from('bookings').update({status:'accepted'}).eq('id',successor),'Accept successor')
+   const successorAgreement=randomUUID()
+   assert.equal(ok(await owner.c.rpc('publish_secure_contract',{p_booking:successor,p_contract:successorAgreement,p_count:1,p_terms:'Separate synthetic renewal terms'}),'Publish successor agreement'),successorAgreement)
+   for(const {c} of [owner,renter])ok(await c.rpc('accept_rental_agreement',{p_booking:successor,p_version_id:successorAgreement}),'Accept successor agreement')
+   const successorFunds=ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:successor}),'Successor ledger')
+   assert.deepEqual([successorFunds.balanced,Number(successorFunds.funded_centavos),Number(successorFunds.released_centavos)],[true,0,0])
+   const source=ok(await renter.c.from('rental_agreements').select('secure_contract').eq('booking_id',booking).single(),'Original lease after renewal')
+   assert.deepEqual(source.secure_contract.lease_billing,quote)
+   assert.deepEqual(ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:booking}),'After renewal ledger'),beforeRenewal)
+   console.log('PASS authorized adjoining successor, separate mutual agreement and unchanged original ledger')
+  }
   console.log('PASS actual browser deposit checkout and reconciled initial funding')
  }
 }catch(e){failed=true;console.error('LOCAL EDGE SMOKE FAILED at '+stage+': '+e.message)}

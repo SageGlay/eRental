@@ -31,11 +31,13 @@ import LoadError from '../components/LoadError.jsx'
 import Dialog from '../components/Dialog.jsx'
 import PageHeading from '../components/PageHeading.jsx'
 import InformationPanel from '../components/InformationPanel.jsx'
+import LeaseTerms from '../components/LeaseTerms.jsx'
+import { calendarLease, leaseText } from '../lib/leasePresentation.js'
 import Icon from '../components/Icon.jsx'
 import '../styles/bookings.css'
 
 const SELECT =
-  'id, status, secure_payment_required, start_date, end_date, message, owner_response, price, price_period, deposit, application_requirement_mask, application_answers, application_terms, simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
+  'id, status, secure_payment_required, lease_snapshot, renewal_of, start_date, end_date, message, owner_response, price, price_period, deposit, application_requirement_mask, application_answers, application_terms, simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
 const STATUSES = Object.keys(STATUS_LABELS)
 const CONFIRMATION = {
   accepted: {
@@ -64,7 +66,7 @@ const CONFIRMATION = {
   },
 }
 
-function useBookings(column, userId) {
+function useBookings(column, userId, listingId) {
   const [state, setState] = useState({ rows: [], loading: true, error: null })
   const active = useRef(null)
   const load = useCallback(async () => {
@@ -73,10 +75,9 @@ function useBookings(column, userId) {
     active.current = controller
     const timeout = setTimeout(() => controller.abort(), 15_000)
     try {
-      const { data, error } = await supabase
-        .from('bookings')
-        .select(SELECT)
-        .eq(column, userId)
+      let query = supabase.from('bookings').select(SELECT).eq(column, userId)
+      if (listingId) query = query.eq('listing_id', listingId)
+      const { data, error } = await query
         .order('created_at', { ascending: false })
         .abortSignal(controller.signal)
       if (error) throw error
@@ -95,7 +96,7 @@ function useBookings(column, userId) {
     } finally {
       clearTimeout(timeout)
     }
-  }, [column, userId])
+  }, [column, userId, listingId])
   useEffect(() => {
     load()
     return () => {
@@ -164,7 +165,8 @@ function BookingCard({ b, role, onChange, onResult }) {
   const paid = payments.filter((p) => p.status === 'simulated_paid')
   const refunded = payments.filter((p) => p.status === 'simulated_refunded')
   const sum = (list) => list.reduce((total, p) => total + Number(p.amount), 0)
-  const estimate = estimateAmounts(b)
+  const lease = calendarLease(b.lease_snapshot)
+  const estimate = b.lease_snapshot == null ? estimateAmounts(b) : null
   const canPay = !b.secure_payment_required && !isOwner && b.status === 'accepted' && payments.length === 0
   const actions = []
   if (b.status === 'pending') {
@@ -299,6 +301,8 @@ function BookingCard({ b, role, onChange, onResult }) {
             <p className="booking-card__range">
               {formatRange(b.start_date, b.end_date)}
             </p>
+            {lease && <p className="detail__meta">{leaseText(locale, b.renewal_of ? 'Lease renewal application' : 'Fixed-term lease')}</p>}
+            {b.renewal_of && <Link to={`/rentals/${b.renewal_of}`}>{leaseText(locale, 'Original lease')}</Link>}
           </div>
           <span className={`status status--${b.status}`}>
             {tr(STATUS_LABELS[b.status])}
@@ -348,7 +352,9 @@ function BookingCard({ b, role, onChange, onResult }) {
             )}
           </div>
           <div className="booking-card__estimate">
-            <PriceBreakdown estimate={estimate} simulated={canPay} />
+            {lease ? <LeaseTerms lease={lease} /> : estimate
+              ? <PriceBreakdown estimate={estimate} simulated={canPay} />
+              : b.lease_snapshot != null && <p className="form-error">{leaseText(locale, 'Lease terms unavailable')}</p>}
           </div>
         </div>
         {b.secure_payment_required && <p className="detail__meta">{tr("Online-only secure rental. Open the rental record to manage the contract, simulated funding, verified handover and eligible return or settlement actions.")}</p>}
@@ -524,7 +530,7 @@ function Section({ title, rows, role, onChange, onResult }) {
   )
 }
 
-function Panel({ role, userId, status, onStatusChange }) {
+function Panel({ role, userId, listingId, status, onStatusChange }) {
  const {locale}=useLocale()
  const tr=value=>translateKnown(locale,value)
   const isOwner = role === 'owner'
@@ -533,6 +539,7 @@ function Panel({ role, userId, status, onStatusChange }) {
   const { rows, loading, error, reload } = useBookings(
     isOwner ? 'owner_id' : 'renter_id',
     userId,
+    listingId,
   )
   function showResult(message) {
     setNotice(message)
@@ -684,6 +691,8 @@ export default function BookingsPage() {
   const status = STATUSES.includes(params.get('status'))
     ? params.get('status')
     : ''
+  const requestedListing = params.get('listing')
+  const listingId = tab === 'incoming' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestedListing ?? '') ? requestedListing : null
   const tabsRef = useRef([])
   const vertical = useSyncExternalStore(observeRail, hasRail)
 
@@ -711,7 +720,9 @@ export default function BookingsPage() {
 
   return (
     <section lang={locale} className="container page bookings-page">
-      <PageHeading title={tr("Bookings")}>
+      <PageHeading title={tr("Bookings")} actions={listingId && (
+        <Link className="btn btn-ghost" to={`/listings/${listingId}/manage`}>{leaseText(locale, 'Back to listing management')}</Link>
+      )}>
         <p>{tr("Manage the rentals you request and the items you rent out.")}</p>
       </PageHeading>
       <div className="bookings-workspace">
@@ -752,9 +763,10 @@ export default function BookingsPage() {
           aria-labelledby={`booking-tab-${tab}`}
         >
           <Panel
-            key={`${user.id}/${tab}`}
+            key={`${user.id}/${tab}/${listingId ?? ''}`}
             role={tab === 'incoming' ? 'owner' : 'renter'}
             userId={user.id}
+            listingId={listingId}
             status={status}
             onStatusChange={changeStatus}
           />

@@ -2,16 +2,48 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const validDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s
 export const scheduleStates=['settled','released','held','closed_unfunded','pending_checkout','overdue','failed_checkout','due_today','upcoming']
 export const eventTypes=['funding','release','refund','deduction']
+const listingPaymentFields = [
+  'contracted_centavos', 'outstanding_centavos', 'overdue_centavos', 'held_centavos',
+  'released_centavos', 'refunded_centavos', 'deposit_held_centavos', 'upcoming_centavos',
+]
+const nonnegativeAmount = value => Number.isSafeInteger(value) && value >= 0
+
+export function listingPaymentData(data, listingId, bookingIds = []) {
+  const unavailable = () => new Error('Listing payment summary could not be verified.')
+  if (!data || !uuid.test(listingId) || data.listing_id !== listingId || typeof data.balanced !== 'boolean' || !Array.isArray(data.rentals)) throw unavailable()
+  if (!data.balanced) {
+    if (data.summary !== null || data.rentals.length !== 0) throw unavailable()
+    return data
+  }
+  const { summary } = data
+  if (!summary || !listingPaymentFields.every(key => nonnegativeAmount(summary[key])) ||
+      summary.deposit_held_centavos > summary.held_centavos ||
+      summary.upcoming_centavos + summary.overdue_centavos > summary.outstanding_centavos) throw unavailable()
+
+  const remaining = new Set(bookingIds)
+  for (const rental of data.rentals) {
+    if (!rental || !remaining.delete(rental.booking_id) || !nonnegativeAmount(rental.outstanding_centavos) ||
+        !nonnegativeAmount(rental.next_due_centavos) || rental.next_due_centavos > rental.outstanding_centavos) throw unavailable()
+    if (rental.outstanding_centavos === 0 ? rental.next_due_date !== null
+      : !validDay(rental.next_due_date) || rental.next_due_centavos === 0) throw unavailable()
+  }
+  if (remaining.size) throw unavailable()
+  return data
+}
+
 export function financeRange(from,through){
  if(!validDay(from)||!validDay(through)||from>through||(Date.parse(through)-Date.parse(from))/86400000>365)throw Error('Choose up to 366 inclusive days.')
  return {p_from:from,p_to:through}
 }
 export function financeData(d,request){
  if(!d||d.role!==request.p_role||d.view!==request.p_view||d.from!==request.p_from||d.through!==request.p_to||!validDay(d.as_of)||typeof d.balanced!=='boolean'||typeof d.overflow!=='boolean'||!Number.isSafeInteger(d.legacy)||d.legacy<0||!Array.isArray(d.rows)||d.rows.length>(request.p_export?1000:25)||!d.balanced&&(d.rows.length||d.overflow))throw Error('Financial records require reconciliation.')
+ if(request.p_listing&&(!uuid.test(request.p_listing)||d.listing_id!==request.p_listing||d.role!=='owner'))throw Error('Financial records require reconciliation.')
  financeRange(d.from,d.through)
  const ids=new Set()
  for(const r of d.rows){
   if(!uuid.test(r.booking_id)||typeof r.reference!=='string'||ids.has(r.reference)||!['rental','deposit'].includes(r.kind)||!Number.isInteger(r.installment_no)||(r.kind==='deposit'?r.installment_no!==0:r.installment_no<1||r.installment_no>12)||!Number.isSafeInteger(r.amount_centavos)||r.amount_centavos<=0||!validDay(r.day)||r.day<d.from||r.day>d.through||typeof r.restricted!=='boolean')throw Error('Invalid financial record.')
+  if(request.p_listing&&(r.period_start!=null||r.period_end!=null)&&
+   (r.kind!=='rental'||!validDay(r.period_start)||!validDay(r.period_end)||r.period_start>r.period_end||d.view==='schedule'&&r.day!==r.period_start))throw Error('Invalid billing period.')
   ids.add(r.reference)
   if(d.view==='schedule'){
    if(!uuid.test(r.reference)||r.event_type!=='obligation'||!scheduleStates.includes(r.state)||r.recorded_at!==null)throw Error('Invalid obligation.')

@@ -1,0 +1,34 @@
+.lease-terms { min-width: 0; }
+.lease-terms__metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--s2);
+  margin: var(--s3) 0;
+}
+.lease-terms__metrics > div {
+  min-width: 0;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.lease-terms dt { color: var(--muted); font-size: .875rem; }
+.lease-terms dd { margin: 0; font-weight: 680; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.lease-terms__schedule h3 { margin-bottom: var(--s1); font-size: 1rem; }
+.lease-terms__schedule ol { margin: var(--s3) 0; padding: 0; list-style: none; border-block-start: 1px solid var(--border); }
+.lease-terms__schedule li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  gap: var(--s1) var(--s3);
+  align-items: baseline;
+  padding: var(--s2) 0;
+  border-block-end: 1px solid var(--border);
+  font-size: .875rem;
+}
+.lease-terms__schedule li > strong:last-of-type { justify-self: end; font-variant-numeric: tabular-nums; }
+.lease-terms__schedule small { grid-column: 1 / -1; color: var(--muted); }
+@media (max-width: 620px) {
+  .lease-terms__schedule li { grid-template-columns: minmax(0, 1fr) auto; }
+  .lease-terms__schedule li > strong:last-of-type { grid-column: 2; grid-row: 1; }
+  .lease-terms__schedule li > span { grid-column: 1 / -1; }
+}
