@@ -1,14 +1,14 @@
-/* Keep the photo clear and group the bookable rate with the listing details. */
-.listing-card.rental-card { height: 100%; overflow: visible; border: 0; border-radius: 0; background: transparent; color: var(--text); box-shadow: none; }
-.listing-card.rental-card:hover { transform: none; box-shadow: none; }
+/* Use the shared listing card surface with restrained marketplace hover feedback. */
+.listing-card.rental-card { color: var(--text); transition: border-color var(--motion-fast) ease; }
+.listing-card.rental-card:hover { border-color: var(--input-border); transform: none; box-shadow: none; }
 .rental-card:hover h3 { text-decoration: underline; text-underline-offset: .2em; }
-.rental-card .listing-card__media { position: relative; display: grid; overflow: hidden; aspect-ratio: 3 / 2; border-radius: var(--r-md); background: var(--surface); }
+.rental-card .listing-card__media { position: relative; display: grid; overflow: hidden; aspect-ratio: 3 / 2; background: var(--surface); }
 .rental-card .listing-card__media img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 180ms ease; }
 .rental-card:hover .listing-card__media img { transform: scale(1.02); }
 .rental-card__placeholder { display: grid; justify-items: center; gap: var(--s2); color: var(--muted); font-size: .8125rem; }
 .rental-card .listing-card__price { margin: 0; color: var(--muted); font-size: .8125rem; font-weight: 550; font-variant-numeric: tabular-nums; }
 .rental-card .listing-card__price strong { color: var(--text); font-size: 1.125rem; font-weight: 760; }
-.rental-card .listing-card__body { display: grid; gap: var(--s1); justify-items: start; padding: var(--s3) 0 var(--s2); }
+.rental-card .listing-card__body { display: grid; gap: var(--s1); justify-items: start; padding: var(--s3); overflow-wrap: anywhere; }
 .rental-card .listing-card__category { margin: 0; color: var(--muted); font-size: .75rem; font-weight: 600; line-height: 1.4; }
 .rental-card .listing-card__body h3 { margin: 0; font-size: 1.125rem; line-height: 1.3; }
 .rental-card .listing-card__location { display: flex; align-items: baseline; gap: var(--s1); margin: 0; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
@@ -84,7 +84,7 @@
   .browse-results .listing-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .listing-card.rental-card:hover, .rental-card:hover .listing-card__media img { transform: none; }
+  .rental-card:hover .listing-card__media img { transform: none; }
 }
 
 .browse-place, .browse-chips button { display: inline-flex; align-items: center; gap: var(--s2); }

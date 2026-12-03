@@ -6,6 +6,8 @@ const agreementId = '90000000-0000-4000-8000-000000000002'
 const obligationId = '90000000-0000-4000-8000-000000000003'
 const depositId = '90000000-0000-4000-8000-000000000004'
 const attemptId = '90000000-0000-4000-8000-000000000005'
+const requestId = '90000000-0000-4000-8000-000000000007'
+const depositAttemptId = '90000000-0000-4000-8000-000000000008'
 
 export async function mockRental(page, { failed = false, mutual = true, held = false, legacy = false, owner = false, disputed = false } = {}) {
   const checkoutWrites = []
@@ -27,8 +29,8 @@ export async function mockRental(page, { failed = false, mutual = true, held = f
   const obligationFor = (id, kind, installment, amount, funded) => ({
     id, booking_id: bookingId, agreement_id: agreementId, kind, installment_no: installment,
     amount_centavos: amount, due_date: '2026-12-14',
-    secure_funding_events: funded ? [{ obligation_id: id, amount_centavos: amount, funded_at: '2026-11-30T11:00:00Z' }] : [],
-    secure_checkout_attempts: kind === 'rental' && mutual ? [{ id: attemptId, status: paymentStatus, amount_centavos: amount, currency: 'PHP' }] : [],
+    secure_funding_events: funded ? [{ obligation_id: id, amount_centavos: amount, funded_at: '2026-11-30T11:00:00Z', sandbox_reference: kind === 'rental' ? attemptId : depositAttemptId }] : [],
+    secure_checkout_attempts: kind === 'rental' && mutual ? [{ id: attemptId, request_id: requestId, status: paymentStatus, amount_centavos: amount, currency: 'PHP' }] : [],
     secure_rental_releases: [], secure_terminal_allocations: [],
   })
   await mockMarketplace(page, async (route, { url, method, body }) => {
@@ -76,18 +78,23 @@ test('pending checkout keeps the explicit charge disclosure and sends the same a
   const { checkoutWrites } = await mockRental(page)
   await page.goto(rentalPath)
   await expect(page.getByRole('heading', { name: 'Payment schedule' })).toBeVisible()
-  const complete = page.getByRole('button', { name: 'Complete payment', exact: true })
+  const complete = page.getByRole('button', { name: 'Continue checkout', exact: true })
   // The repository default disables self-service presentation. Keep this
   // assertion paired with the dedicated flag-enabled browser run.
   if (process.env.VITE_ERENTAL_SELF_SERVICE_SANDBOX === 'true') {
     await complete.click()
-    const confirmation = page.getByRole('dialog', { name: 'Confirm payment?' })
-    await expect(confirmation).toContainText('No real money will be charged and no payment details are collected.')
+    const confirmation = page.getByRole('dialog', { name: 'Checkout', exact: true })
+    await confirmation.getByRole('button', { name: 'Choose payment method' }).click()
+    await confirmation.getByRole('radio', { name: /^GCash/ }).check()
+    await confirmation.getByRole('button', { name: 'Continue to payment' }).click()
+    await expect(confirmation).toContainText('This is a demonstration payment. No real money will be charged.')
     await expect(confirmation).toContainText('₱1,500')
-    await confirmation.getByRole('button', { name: 'Complete payment', exact: true }).click()
+    await confirmation.getByRole('button', { name: 'Pay ₱1,500', exact: true }).click()
     await expect.poll(() => checkoutWrites).toEqual([{ attempt_id: attemptId, outcome: 'succeeded' }])
+    await expect(confirmation.getByRole('heading', { name: 'Payment successful', exact: true })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(confirmation).toHaveCount(0)
     await expect(page.getByText('Held', { exact: true })).toBeVisible()
-    await expect(page.getByRole('status').filter({ hasText: 'Payment response recorded.' })).toBeFocused()
     await expect(complete).toHaveCount(0)
     await page.getByText('Transaction records and receipts', { exact: true }).click()
     await page.getByRole('button', { name: 'View receipt' }).click()
@@ -108,7 +115,7 @@ test('reconciliation failure keeps actions inaccessible', async ({ page }) => {
   await page.goto(rentalPath)
   await expect(page.getByRole('alert').filter({ hasText: 'require reconciliation' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Payment schedule' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Complete payment' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /checkout|retry payment/i })).toHaveCount(0)
   await expect(page.getByText('Progress not confirmed', { exact: true })).toBeVisible()
 })
 
@@ -117,7 +124,7 @@ test('owners see that the renter must complete initial payments', async ({ page 
   await page.goto(rentalPath)
   const schedule = page.getByRole('region', { name: 'Payment schedule' })
   await expect(schedule.getByText('Waiting for the renter to complete the required initial payments.')).toBeVisible()
-  await expect(schedule.getByRole('button', { name: 'Complete payment' })).toHaveCount(0)
+  await expect(schedule.getByRole('button', { name: /checkout|retry payment/i })).toHaveCount(0)
 })
 
 test('a pending dispute remains visible and removes checkout instructions and actions', async ({ page }) => {
@@ -127,7 +134,7 @@ test('a pending dispute remains visible and removes checkout instructions and ac
   const schedule = page.getByRole('region', { name: 'Payment schedule' })
   await expect(schedule.getByText('Awaiting confirmation', { exact: true })).toBeVisible()
   await expect(schedule.getByText(/available checkout actions/)).toHaveCount(0)
-  await expect(schedule.getByRole('button', { name: /checkout|Complete payment/ })).toHaveCount(0)
+  await expect(schedule.getByRole('button', { name: /checkout|retry payment/i })).toHaveCount(0)
 })
 
 test('legacy agreement uses recorded condition progress without offering secure payment', async ({ page }) => {

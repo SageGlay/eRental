@@ -50,6 +50,7 @@ const filipino = Object.freeze({
   'Payment status': 'Status ng bayad',
   'Payment totals': 'Mga kabuuang halaga',
   'Proceed to checkout': 'Magpatuloy sa checkout',
+  'Continue checkout': 'Ipagpatuloy ang checkout',
   'Complete payment': 'Kumpletuhin ang bayad',
   'Retry payment': 'Subukang magbayad ulit',
   'Confirm payment?': 'Kumpirmahin ang bayad?',

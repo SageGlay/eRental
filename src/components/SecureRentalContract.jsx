@@ -3,6 +3,8 @@ import {supabase} from '../lib/supabaseClient.js'
 import {formatPrice,formatDate} from '../lib/format.js'
 import {secureContractSummary,fundingRows} from '../lib/secureContract.js'
 import Dialog from './Dialog.jsx'
+import CheckoutDialog from './CheckoutDialog.jsx'
+import InformationPanel from './InformationPanel.jsx'
 import Icon from './Icon.jsx'
 import RentalDisclosure from './RentalDisclosure.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
@@ -19,7 +21,9 @@ import {paymentTiming} from '../lib/secureDispute.js'
 import {receiptRecords,receiptText} from '../lib/secureReceipts.js'
 import ReceiptPreview from './ReceiptPreview.jsx'
 import {checkoutState} from '../lib/secureCheckout.js'
+import {checkoutAllowed,checkoutResult} from '../lib/checkoutSession.js'
 import {completeSandboxCheckout} from '../lib/selfServiceCheckout.js'
+import {photoUrl,sortedPhotos} from '../lib/photos.js'
 const selfService=__ERENTAL_SELF_SERVICE_SANDBOX__
 import '../styles/availability-calendar.css'
 import '../styles/secure-agreement.css'
@@ -33,6 +37,9 @@ export default function SecureRentalContract({booking,owner}){
  const [count,setCount]=useState(1),[terms,setTerms]=useState(''),[decision,setDecision]=useState(null),[busy,setBusy]=useState(false)
  const [handoverProgress,setHandoverProgress]=useState(null),[returnProgress,setReturnProgress]=useState(null),[disputeProgress,setDisputeProgress]=useState(null)
  const [receipt,setReceipt]=useState(null)
+ const [checkout,setCheckout]=useState(null)
+ const checkoutSessions=useRef(new Map())
+ const scheduleHeading=useRef(null)
  const active=useRef(null),write=useRef(null),attempt=useRef(null)
  const feedback=useRef(null),focusFeedback=useRef(false)
  const load=useCallback(async()=>{
@@ -41,20 +48,25 @@ export default function SecureRentalContract({booking,owner}){
   const timer=setTimeout(()=>c.abort(),15000)
   setState(null);setReceipt(null);setHandoverProgress(null);setReturnProgress(null)
   try{
-   const [a,o,t,x,d,q]=await Promise.all([
+   const [a,o,t,x,d,q,h]=await Promise.all([
     supabase.from('rental_agreements').select('id,booking_id,version,terms,secure_contract,owner_accepted_at,renter_accepted_at').eq('booking_id',id).abortSignal(c.signal).maybeSingle(),
-    supabase.from('secure_payment_obligations').select('id,booking_id,agreement_id,kind,installment_no,amount_centavos,due_date,secure_funding_events(obligation_id,amount_centavos,funded_at),secure_checkout_attempts(id,status,amount_centavos,currency),secure_rental_releases(obligation_id,amount_centavos,released_at),secure_terminal_allocations(obligation_id,refund_centavos,deduction_centavos)').eq('booking_id',id).order('installment_no').abortSignal(c.signal),
+    supabase.from('secure_payment_obligations').select('id,booking_id,agreement_id,kind,installment_no,amount_centavos,due_date,secure_funding_events(obligation_id,amount_centavos,funded_at,sandbox_reference),secure_checkout_attempts(id,request_id,status,amount_centavos,currency),secure_rental_releases(obligation_id,amount_centavos,released_at),secure_terminal_allocations(obligation_id,refund_centavos,deduction_centavos)').eq('booking_id',id).order('installment_no').abortSignal(c.signal),
     supabase.from('secure_transaction_settlements').select('outcome,reason,settled_at,negotiated').eq('booking_id',id).maybeSingle().abortSignal(c.signal),
     supabase.from('secure_cancellation_requests').select('booking_id').eq('booking_id',id).maybeSingle().abortSignal(c.signal),
     supabase.from('secure_dispute_cases').select('id').eq('booking_id',id).neq('status','resolved').maybeSingle().abortSignal(c.signal),
-    supabase.rpc('secure_transaction_reconciliation',{p_booking:id}).abortSignal(c.signal)])
-   if(a.error||o.error||t.error||x.error||d.error||q.error||(!a.data&&o.data?.length))throw Error('Unavailable')
+    supabase.rpc('secure_transaction_reconciliation',{p_booking:id}).abortSignal(c.signal),
+    supabase.from('secure_release_holds').select('booking_id').eq('booking_id',id).maybeSingle().abortSignal(c.signal)])
+   if(a.error||o.error||t.error||x.error||d.error||q.error||h.error||(!a.data&&o.data?.length))throw Error('Unavailable')
    const summary=a.data?secureContractSummary(a.data,o.data):null
    for(const row of o.data||[])checkoutState(row,Boolean(fundingRows(row.secure_funding_events)?.length))
    const release=terminalTotals(o.data||[],t.data?.outcome||null,t.data?.negotiated===true)
    const receipts=a.data?receiptRecords(a.data,o.data||[],t.data):[]
    if(q.data?.balanced!==true||!['funded','released','refunded','deducted','held'].every(k=>q.data[k+'_centavos']===release[k]))throw Error('Reconciliation required.')
-   if(active.current===c)setState({agreement:a.data,obligations:o.data||[],summary,release,receipts,settlement:t.data,cancelling:Boolean(x.data),disputed:Boolean(d.data)})
+   if(active.current===c){
+    const checked={agreement:a.data,obligations:o.data||[],summary,release,receipts,settlement:t.data,cancelling:Boolean(x.data),disputed:Boolean(d.data),held:h.data?.booking_id===id}
+    setState(checked)
+    return checked
+   }
   }catch{if(active.current===c){setState({failed:true});setError('Rental records could not be checked. Financial records may require reconciliation. You can still open a dispute below.')}}
   finally{clearTimeout(timer);if(active.current===c)active.current=null}
  },[id])
@@ -74,11 +86,6 @@ export default function SecureRentalContract({booking,owner}){
   const timer=setTimeout(()=>c.abort(),15000)
   setBusy(true);setError('');setNotice('')
   try{
-   if(decision.kind==='resolve'){
-    await completeSandboxCheckout(supabase,__ERENTAL_SUPABASE_CONFIG__,decision.id,decision.outcome,c.signal)
-    if(write.current===c){setNotice('Payment response recorded. Checking the transaction records.');closeAfterWrite();await load()}
-    return
-   }
    const publish=decision.kind==='publish', checkout=decision.kind==='checkout'
    const args=checkout?{p_obligation:decision.obligation,p_request:decision.id}:publish?{p_booking:id,p_contract:decision.id,p_count:decision.count,p_terms:decision.terms}:{p_booking:id,p_version_id:decision.id}
    const {data,error}=await supabase.rpc(checkout?'begin_sandbox_checkout':publish?'publish_secure_contract':'accept_rental_agreement',args).abortSignal(c.signal)
@@ -86,6 +93,87 @@ export default function SecureRentalContract({booking,owner}){
    if(write.current===c){setNotice(checkout?'Checkout request recorded. Funds are not held until server confirmation.':publish?'Agreement published. Both participants must accept it.':'Acceptance recorded.');attempt.current=null;closeAfterWrite();await load()}
   }catch{if(write.current===c){setError('Could not confirm the update. Check the refreshed agreement before retrying.');closeAfterWrite();await load()}}
   finally{clearTimeout(timer);if(write.current===c){write.current=null;setBusy(false)}}
+ }
+ function openCheckout(row) {
+  if (write.current || !checkoutAllowed(booking, state, row, owner)) return
+  const pending = row.secure_checkout_attempts?.find(item => item.status === 'pending')
+  const saved = checkoutSessions.current.get(row.id)
+  const cover = sortedPhotos(booking.listings?.listing_photos || [])[0]
+  setCheckout(saved ?? {
+   stage: 'reviewing',
+   attemptId: pending?.id ?? null,
+   obligation: { id: row.id, kind: row.kind, installmentNo: row.installment_no, amountCentavos: Number(row.amount_centavos), dueDate: row.due_date },
+   rental: { title: state.agreement.secure_contract.listing_title || booking.listings?.title, startDate: booking.start_date, endDate: booking.end_date, version: state.agreement.version, thumbnail: cover ? photoUrl(cover.storage_path) : null },
+  })
+ }
+
+ async function runCheckout(outcome) {
+  if (!checkout || write.current) return
+  const checking = outcome === undefined
+  const session = { ...checkout }
+  if (!checking && (!['reviewing', 'unsuccessful'].includes(session.stage) || session.resumeOutcome && session.resumeOutcome !== outcome)) return
+  const row = state?.obligations?.find(item => item.id === session.obligation.id)
+  if (!checking && (!row || !checkoutAllowed(booking, state, row, owner) || fundingRows(row.secure_funding_events).length)) {
+   setCheckout({ ...session, stage: 'blocked', recovery: 'restricted' })
+   return
+  }
+
+  const controller = new AbortController()
+  write.current = controller
+  setBusy(true)
+  setError('')
+  setNotice('')
+  setCheckout({ ...session, stage: 'processing', checking })
+  const timer = setTimeout(() => controller.abort(), 15000)
+  let reason
+  try {
+   if (!checking) {
+    if (!session.attemptId) {
+     session.requestId ??= crypto.randomUUID()
+     const { data, error } = await supabase.rpc('begin_sandbox_checkout', {
+      p_obligation: session.obligation.id, p_request: session.requestId,
+     }).abortSignal(controller.signal)
+     if (error || typeof data !== 'string') {
+      if (error?.code === '42501') reason = error.message === 'Participant verification required.' ? 'unverified' : 'restricted'
+      throw Error('Checkout request not confirmed')
+     }
+     session.attemptId = data
+    }
+    if (controller.signal.aborted) throw Error('Checkout request interrupted')
+    session.requestedOutcome = outcome
+    await completeSandboxCheckout(supabase, __ERENTAL_SUPABASE_CONFIG__, session.attemptId, outcome, controller.signal)
+   }
+  } catch (failure) {
+   reason ??= failure.reason
+  } finally {
+   clearTimeout(timer)
+  }
+
+  try {
+   if (write.current !== controller) return
+   const latest = await load()
+   if (write.current !== controller) return
+   const resolved = checkoutResult(latest, session)
+   const currentRow = latest?.obligations.find(item => item.id === session.obligation.id)
+   let next = { ...session, ...resolved, checking: false }
+   if (resolved.stage === 'successful' || resolved.stage === 'unsuccessful') {
+    checkoutSessions.current.delete(session.obligation.id)
+    next = { ...next, attemptId: null, requestId: null, requestedOutcome: null, resumeOutcome: null }
+   } else {
+    if (reason || currentRow && !checkoutAllowed(booking, latest, currentRow, owner)) {
+     next = { ...next, stage: 'blocked', recovery: reason || 'restricted' }
+    } else if (checking && resolved.canResume) {
+     next = { ...next, stage: 'reviewing', resumeOutcome: session.requestedOutcome, recovery: undefined }
+    }
+    checkoutSessions.current.set(session.obligation.id, next)
+   }
+   setCheckout(next)
+  } finally {
+   if (write.current === controller) {
+    write.current = null
+    setBusy(false)
+   }
+  }
  }
  function publish(e){
   e.preventDefault();setError('')
@@ -97,22 +185,20 @@ export default function SecureRentalContract({booking,owner}){
  }
  const a=state?.agreement,s=state?.summary,c=a?.secure_contract
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
- const actionLabel = decision?.kind === 'resolve'
-  ? decision.outcome === 'succeeded' ? 'Complete payment' : 'Simulate payment failure'
-  : decision?.kind === 'checkout' ? 'Proceed to checkout'
+ const actionLabel = decision?.kind === 'checkout' ? 'Proceed to checkout'
   : decision?.kind === 'publish' ? 'Publish agreement'
   : 'Accept this agreement'
- const decisionTitle = decision?.kind === 'resolve'
-  ? decision.outcome === 'succeeded' ? 'Confirm payment?' : 'Simulate payment failure?'
-  : decision?.kind === 'checkout' ? 'Proceed to checkout?'
+ const decisionTitle = decision?.kind === 'checkout' ? 'Proceed to checkout?'
   : decision?.kind === 'publish' ? 'Publish agreement?'
   : 'Accept the digital agreement?'
- const waitingForInitialPayment = booking.status === 'accepted' && !state?.cancelling && !state?.disputed
+ const waitingForInitialPayment = booking.status === 'accepted' && !state?.cancelling && !state?.disputed && !state?.held
  const scheduleIntroduction = s?.mutual && !state?.settlement && (s.readyForHandoverReview
   ? 'Initial funding confirmed. Review the handover and release records below.'
   : waitingForInitialPayment && (owner
    ? 'Waiting for the renter to complete the required initial payments.'
    : 'Agreement accepted. Review the payment schedule and available checkout actions.'))
+ const nextDeposit = checkout?.stage === 'successful' && checkout.obligation.kind !== 'deposit' && state?.obligations.find(row =>
+  row.kind === 'deposit' && !fundingRows(row.secure_funding_events).length && checkoutAllowed(booking, state, row, owner))
 
  return (
   <div className="rental-workspace">
@@ -137,6 +223,7 @@ export default function SecureRentalContract({booking,owner}){
     : a ? (
      <>
       {state.disputed && <p className="rental-workspace__warning" role="status">{tr('Dispute active. New checkout requests and releases remain blocked.')}</p>}
+      {state.held && !state.disputed && <p className="rental-workspace__warning" role="status">{tr('Release hold recorded')}</p>}
       {state.settlement?.negotiated && <p className="rental-workspace__warning">{tr('Negotiated closure: prior releases remain recorded, held funding refunded, unpaid obligations closed. Closure does not prove physical return.')}</p>}
       <article className="secure-agreement rental-section" aria-labelledby="secure-agreement-heading">
        <header className="secure-agreement__header">
@@ -197,7 +284,7 @@ export default function SecureRentalContract({booking,owner}){
       </article>
 
       <section className="rental-section" aria-labelledby="secure-payment-schedule">
-       <h2 id="secure-payment-schedule">{tr('Payment schedule')}</h2>
+       <h2 id="secure-payment-schedule" ref={scheduleHeading} tabIndex={-1}>{tr('Payment schedule')}</h2>
        {scheduleIntroduction && <p className="detail__meta">{tr(scheduleIntroduction)}</p>}
        <ol className="secure-agreement__schedule">
         {orderedAgreementSchedule(state.obligations).map(o => {
@@ -206,9 +293,6 @@ export default function SecureRentalContract({booking,owner}){
          const timing = paymentTiming(o.due_date, status === 'held', today)
          const settled = Boolean(fundingRows(o.secure_terminal_allocations)?.length)
          const pendingAttempt = o.secure_checkout_attempts?.find(a => a.status === 'pending')
-         const earlierReady = o.kind !== 'rental' || o.installment_no === 1 || state.obligations
-          .filter(p => p.kind === 'deposit' || p.kind === 'rental' && p.installment_no < o.installment_no)
-          .every(p => fundingRows(p.secure_funding_events).length)
          const dueStatus = {
           held: ['Held', 'neutral'],
           pending: ['Awaiting confirmation', 'pending'],
@@ -217,8 +301,7 @@ export default function SecureRentalContract({booking,owner}){
          }
          const [statusLabel, tone] = settled ? ['Settled', 'success'] : released ? ['Released', 'success']
           : state.settlement?.outcome === 'cancelled' ? ['Closed — unfunded', 'neutral'] : dueStatus[status]
-         const mayCheckout = !owner && booking.status === 'accepted' && !state.settlement
-          && !state.cancelling && !state.disputed && s.mutual && earlierReady
+         const mayCheckout = checkoutAllowed(booking, state, o, owner)
 
          return (
           <li key={o.id}>
@@ -243,13 +326,15 @@ export default function SecureRentalContract({booking,owner}){
            )}
            {selfService && pendingAttempt && mayCheckout && (
             <div className="rental-workspace__actions">
-             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setDecision({ kind: 'resolve', id: pendingAttempt.id, outcome: 'succeeded', amount: Number(o.amount_centavos) })}>{tr('Complete payment')}</button>
-             <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setDecision({ kind: 'resolve', id: pendingAttempt.id, outcome: 'failed', amount: Number(o.amount_centavos) })}>{tr('Simulate payment failure')}</button>
+             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => openCheckout(o)}>{tr('Continue checkout')}</button>
             </div>
            )}
            {mayCheckout && ['failed', 'unfunded'].includes(status) && (
             <div className="rental-workspace__actions">
-             <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setDecision({ kind: 'checkout', id: crypto.randomUUID(), obligation: o.id, amount: Number(o.amount_centavos) })}>{tr(status === 'failed' ? 'Retry payment' : 'Proceed to checkout')}</button>
+             <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => {
+              if (selfService) openCheckout(o)
+              else setDecision({ kind: 'checkout', id: crypto.randomUUID(), obligation: o.id, amount: Number(o.amount_centavos) })
+             }}>{tr(status === 'failed' ? 'Retry payment' : 'Proceed to checkout')}</button>
             </div>
            )}
           </li>
@@ -328,24 +413,36 @@ export default function SecureRentalContract({booking,owner}){
    </RentalDisclosure>
    {state?.settlement && <SettlementAppeals bookingId={id} />}
 
-   <aside className="rental-workspace__info" aria-label={tr('Payment information')}>
-    <Icon name="shield" size={20} />
-    <div>
-     <h2>{tr('Payment information')}</h2>
-     <p>{tr('All payments, deposits, releases, refunds and settlements on eRental are simulated for academic and testing purposes. No real money is collected, transferred or refunded. No live payment gateway is connected.')}</p>
-    </div>
-   </aside>
+   <InformationPanel title={tr('Payment information')}>
+    <p>{tr('All payments, deposits, releases, refunds and settlements on eRental are simulated for academic and testing purposes. No real money is collected, transferred or refunded. No live payment gateway is connected.')}</p>
+   </InformationPanel>
+   {checkout && (
+    <CheckoutDialog
+     key={checkout.obligation.id}
+     rental={checkout.rental}
+     obligation={checkout.obligation}
+     stage={checkout.stage}
+     result={checkout.result}
+     recovery={checkout.recovery}
+     resumeOutcome={checkout.resumeOutcome}
+     checking={checkout.checking}
+     nextDeposit={Boolean(nextDeposit)}
+     onClose={() => setCheckout(null)}
+     onResolve={runCheckout}
+     onRefresh={() => runCheckout()}
+     onContinueDeposit={nextDeposit ? () => openCheckout(nextDeposit) : undefined}
+     onReceipt={checkout.receipt ? () => {
+      try { setReceipt({ row: { ...checkout.receipt, title: checkout.rental.title }, text: receiptText(checkout.receipt) }) }
+      catch { setCheckout({ ...checkout, receiptError: true }) }
+     } : undefined}
+     receiptError={checkout.receiptError}
+     returnFocus={() => scheduleHeading.current ?? feedback.current?.querySelector('[role="alert"]')}
+    />
+   )}
    {receipt && <ReceiptPreview record={receipt.row} text={receipt.text} onClose={() => setReceipt(null)} />}
 
    {decision && (
     <Dialog title={tr(decisionTitle)} busy={busy} onClose={() => setDecision(null)}>
-     {decision.kind === 'resolve' && decision.outcome === 'succeeded' && (
-      <div className="rental-payment-confirm">
-       <p>{tr('Confirm payment of')} <strong>{money(decision.amount)}</strong>.</p>
-       <p>{tr('This is a simulated transaction. No real money will be charged and no payment details are collected.')}</p>
-      </div>
-     )}
-     {decision.kind === 'resolve' && decision.outcome === 'failed' && <p>{tr('Record a simulated failure for this checkout. No funds will be added.')}</p>}
      {decision.kind === 'checkout' && (
       <div className="rental-payment-confirm">
        <p>{tr('Request payment of')} <strong>{money(decision.amount)}</strong>.</p>

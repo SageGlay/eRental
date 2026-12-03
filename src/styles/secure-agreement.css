@@ -204,20 +204,6 @@
 }
 .rental-payment-confirm p { margin-block: var(--s1); }
 
-.rental-workspace__info {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  min-width: 0;
-  padding: var(--s4);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--muted);
-}
-.rental-workspace__info > .icon { flex: none; margin-block-start: .12rem; }
-.rental-workspace__info h2 { margin: 0; color: var(--text); font-size: 1rem; }
-.rental-workspace__info p { max-width: 70ch; margin: var(--s1) 0 0; font-size: .9rem; }
-
 @media (max-width: 560px) {
   .rental-section,
   .rental-workspace > .availability-calendar { padding: var(--s4); }
