@@ -65,12 +65,12 @@ Inventory search and filtering operate on the loaded batches and identify that s
 
 ## Native integration
 
-The disposable Supabase rehearsal used a complete migration chain, real local Auth, PostgREST, Storage and the existing sandbox Edge function. The standard rental checkout passed in Chromium. The synthetic fixed-term residential lease passed this sequence.
+The disposable Supabase rehearsal used the full 36-migration chain, real local Auth, PostgREST, Storage and the existing sandbox Edge function. The standard rental checkout passed in Chromium. The synthetic fixed-term residential lease passed this sequence.
 
 1. The owner offered ₱5,000 monthly rent and a ₱5,000 deposit. The renter obtained and submitted a six-calendar-month quote, the owner approved it, and both accepted the agreement.
 2. The six agreed periods totalled ₱30,000. The sandbox browser checkout funded exactly ₱10,000 of initial obligations, including the separate deposit, and downloaded the receipt. The test checked wrong-actor access, a failed payment and retry, revoked credentials, and duplicate confirmation.
-3. Real local Storage accepted the owner’s synthetic evidence and denied an outsider’s access. The participants acknowledged handover and a separate reviewer approved it. The ledger released ₱5,000 rent and retained the ₱5,000 deposit.
-4. A subsequent installment used the next agreed calendar date. The scoped Financial Center showed it held. The original ledger reconciled ₱15,000 funded, ₱10,000 held and ₱5,000 released.
+3. Real local Storage accepted the owner’s synthetic evidence and denied an outsider’s access. The participants acknowledged handover and a separate reviewer approved it. Both participants received the active lease record. Public availability returned only the reserved dates. The ledger released ₱5,000 rent and retained the ₱5,000 deposit.
+4. A subsequent installment used the next agreed calendar date. The scoped Financial Center showed it held, and the owner-only summary returned the remaining obligations and exact next payment. The original ledger reconciled ₱15,000 funded, ₱10,000 held and ₱5,000 released.
 5. An exact replay returned the same renewal request. The owner accepted the adjacent successor, and both parties accepted its separate agreement. The successor had zero confirmed funding, and the predecessor agreement and ledger matched the pre-renewal records.
 
 Rehearse from an unlinked local clone with the existing `erental-rehearsal` configuration, local Auth and Storage, and the sandbox Edge function running. Pipe local status to the runner so the credentials stay out of terminal output.

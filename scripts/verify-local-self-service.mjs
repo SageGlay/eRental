@@ -31,6 +31,18 @@ async function localFetch(input,init={}){
  return fetch(input,{...init,headers,redirect:'error',cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000)})
 }
 const client=key=>createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:localFetch}})
+const addDays=(day,count)=>new Date(Date.parse(day+'T00:00:00Z')+count*86400000).toISOString().slice(0,10)
+
+function anniversary(start, months){
+ const [year,month,day]=start.split('-').map(Number)
+ const target=new Date(Date.UTC(year,month-1+months,1))
+ const last=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth()+1,0)).getUTCDate()
+ target.setUTCDate(Math.min(day,last))
+ return target.toISOString().slice(0,10)
+}
+
+// A generated 2×2 solid color JPEG for private local evidence upload.
+const fixtureJpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJgAWG//2Q==','base64')
 let publicKey
 async function call(token,attempt,outcome,expected,requestOrigin=browserOrigin,extra={},expectedError=null){
  const headers={'Content-Type':'application/json',apikey:publicKey,Origin:requestOrigin}
@@ -84,7 +96,7 @@ try{
  stage='real Auth fixture'
  const run=randomUUID(),accounts=[]
  console.log('Synthetic fixture run: '+run)
- for(const role of ['owner','renter','other']){
+ for(const role of leaseMode&&browserMode?['owner','renter','other','reviewer']:['owner','renter','other']){
   const email='erental-checkout-'+role+'-'+run+'@example.com',password=randomUUID()+'aA1!'
   const user=ok(await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{full_name:'Checkout test '+role}}),'Create synthetic account').user
   assert.match(user.id,/^[0-9a-f-]{36}$/i)
@@ -92,8 +104,9 @@ try{
   const session=ok(await c.auth.signInWithPassword({email,password}),'Sign in').session
   accounts.push({id:user.id,c,token:session.access_token,email,password})
  }
- const [owner,renter,other]=accounts
+ const [owner,renter,other,reviewer]=accounts
  sql("UPDATE public.profiles SET verified_kind='identity',verified_at=now() WHERE id IN ('"+owner.id+"','"+renter.id+"');")
+ if(reviewer)sql("INSERT INTO public.admin_users(user_id) VALUES ('"+reviewer.id+"');")
  stage='actual listing, booking and agreement APIs'
  let categories=owner.c.from('categories').select('id').eq('active',true)
  if(leaseMode)categories=categories.eq('slug','residential-properties')
@@ -104,17 +117,16 @@ try{
   : {price:200,price_period:'day',deposit:100}
  ok(await owner.c.from('listings').insert({id:listing,owner_id:owner.id,category_id:category.id,title:'Checkout rehearsal '+run,description:leaseMode?'Synthetic local-only lease listing':'Synthetic local-only camera rental',...scenario,location_text:'Iligan City'}),'Listing')
  const today=sql("SELECT (now() AT TIME ZONE 'Asia/Manila')::date;")
- const date=days=>new Date(Date.parse(today+'T00:00:00Z')+days*86400000).toISOString().slice(0,10)
+ const date=days=>addDays(today,days)
  let booking,quote
  if(leaseMode){
-  const [start,end]=sql("SELECT (date_trunc('month',now() AT TIME ZONE 'Asia/Manila')+interval '1 month')::date,(date_trunc('month',now() AT TIME ZONE 'Asia/Manila')+interval '7 months')::date-1;").split('|')
+  const start=today,end=addDays(anniversary(start,6),-1)
   quote=ok(await renter.c.rpc('fixed_term_lease_quote',{p_listing:listing,p_start:start,p_end:end}),'Lease quote')
   assert.deepEqual([quote.rental_centavos,quote.deposit_centavos,quote.total_centavos,quote.initial_centavos],[3000000,500000,3500000,1000000])
   assert.equal(quote.schedule.length,6)
-  const [year,month]=start.split('-').map(Number)
   for(const [index,period] of quote.schedule.entries()){
-   const due=new Date(Date.UTC(year,month-1+index,1)).toISOString().slice(0,10)
-   const through=new Date(Date.UTC(year,month+index,0)).toISOString().slice(0,10)
+   const due=anniversary(start,index)
+   const through=addDays(anniversary(start,index+1),-1)
    assert.deepEqual([period.start_date,period.end_date,period.due_date,period.amount_centavos,period.prorated],[due,through,due,500000,false])
   }
   booking=ok(await renter.c.rpc('request_fixed_term_lease',{p_listing:listing,p_start:start,p_end:end,p_quote:quote,p_message:'Synthetic local lease',p_answers:{}}),'Lease application')
@@ -180,6 +192,66 @@ try{
    assert.equal(report.rows.filter(row=>row.state==='held').reduce((sum,row)=>sum+Number(row.amount_centavos),0),1000000)
    assert.ok((await other.c.rpc('secure_finance_records',scope)).error,'An outsider cannot read this listing payment report')
    console.log('PASS owner-scoped lease schedule and exact ₱10,000 held after browser payment')
+
+   stage='private evidence and independent lease handover'
+   const evidence=randomUUID()
+   const handover={p_booking:booking,p_evidence:evidence}
+   const photo=`${booking}/${evidence}.jpg`
+   ok(await owner.c.storage.from('secure-handover-photos').upload(photo,fixtureJpeg,{contentType:'image/jpeg'}),'Private handover upload')
+   const privatePhoto=await other.c.storage.from('secure-handover-photos').download(photo)
+   assert.ok(privatePhoto.error,'An outsider cannot download lease handover evidence')
+   assert.equal(ok(await owner.c.rpc('submit_secure_handover',{...handover,p_condition:'good',p_notes:'Synthetic local condition evidence'}),'Submit evidence'),evidence)
+   const handoverCode=ok(await renter.c.rpc('issue_secure_handover_code',handover),'Acknowledge handover')
+   ok(await owner.c.rpc('confirm_secure_handover',{...handover,p_code:handoverCode}),'Confirm physical handover')
+   ok(await reviewer.c.rpc('review_secure_handover',{...handover,p_decision:'approved',p_reason:'Synthetic local evidence review'}),'Independent handover review')
+   const handoverLedger=ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:booking}),'Handover ledger')
+   assert.deepEqual([handoverLedger.balanced,Number(handoverLedger.held_centavos),Number(handoverLedger.released_centavos)],[true,500000,500000])
+   for(const [party,role] of [[owner,'owner'],[renter,'renter']]){
+    const dashboard=ok(await party.c.rpc('secure_user_dashboard',{p_role:role,p_filter:'active'}),'Active lease dashboard')
+    assert.ok(dashboard.recent.some(record=>record.id===booking&&record.handover_status==='approved'))
+   }
+   const publicRanges=ok(await client(publicKey).rpc('listing_booked_ranges',{p_listing_id:listing}),'Public reserved ranges')
+   assert.deepEqual(publicRanges,[{start_date:quote.start_date,end_date:quote.end_date}])
+   console.log('PASS private evidence, both acknowledgments, independent review and exact first rent release')
+   console.log('PASS both participants see the active lease; public calendar exposes only reserved dates')
+
+   stage='subsequent lease installment and owner finance'
+   const second=ok(await renter.c.from('secure_payment_obligations').select('id,due_date').eq('booking_id',booking).eq('kind','rental').eq('installment_no',2).single(),'Second month')
+   assert.equal(second.due_date,quote.schedule[1].due_date)
+   const secondAttempt=ok(await renter.c.rpc('begin_sandbox_checkout',{p_obligation:second.id,p_request:randomUUID()}),'Next lease payment')
+   await call(login.session.access_token,secondAttempt,'succeeded',200)
+   const paidSchedule=ok(await owner.c.rpc('secure_finance_records',scope),'Updated schedule')
+   assert.equal(paidSchedule.rows.find(row=>row.reference===second.id).state,'held')
+   const beforeRenewal=ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:booking}),'Before renewal ledger')
+   assert.deepEqual([Number(beforeRenewal.funded_centavos),Number(beforeRenewal.held_centavos),Number(beforeRenewal.released_centavos)],[1500000,1000000,500000])
+   const summaryArgs={p_listing:listing,p_bookings:[booking]}
+   const paymentSummary=ok(await owner.c.rpc('listing_payment_summary',summaryArgs),'Owner listing payment summary')
+   assert.equal(paymentSummary.listing_id,listing)
+   assert.equal(paymentSummary.balanced,true)
+   assert.deepEqual(paymentSummary.summary,{contracted_centavos:3000000,outstanding_centavos:2000000,overdue_centavos:0,upcoming_centavos:2000000,held_centavos:1000000,released_centavos:500000,refunded_centavos:0,deposit_held_centavos:500000})
+   assert.deepEqual(paymentSummary.rentals,[{booking_id:booking,outstanding_centavos:2000000,next_due_date:quote.schedule[2].due_date,next_due_centavos:500000}])
+   assert.ok((await renter.c.rpc('listing_payment_summary',summaryArgs)).error,'A renter cannot read listing-wide finances')
+   console.log('PASS subsequent calendar installment funding, held status and owner visibility')
+
+   stage='linked renewal and unchanged predecessor'
+   const eligibility=ok(await renter.c.rpc('lease_renewal_details',{p_booking:booking}),'Renewal details')
+   assert.equal(eligibility.can_request,true)
+   assert.equal(eligibility.start_date,addDays(quote.end_date,1))
+   const renewalEnd=addDays(anniversary(eligibility.start_date,1),-1)
+   const renewalQuote=ok(await renter.c.rpc('fixed_term_lease_quote',{p_listing:listing,p_start:eligibility.start_date,p_end:renewalEnd}),'Renewal quote')
+   const renewalArgs={p_booking:booking,p_request:randomUUID(),p_end:renewalEnd,p_quote:renewalQuote,p_message:'Synthetic adjoining term',p_answers:{}}
+   const successor=ok(await renter.c.rpc('request_lease_renewal',renewalArgs),'Request renewal')
+   assert.equal(ok(await renter.c.rpc('request_lease_renewal',renewalArgs),'Replay renewal'),successor)
+   ok(await owner.c.from('bookings').update({status:'accepted'}).eq('id',successor),'Accept successor')
+   const successorAgreement=randomUUID()
+   assert.equal(ok(await owner.c.rpc('publish_secure_contract',{p_booking:successor,p_contract:successorAgreement,p_count:1,p_terms:'Separate synthetic renewal terms'}),'Publish successor agreement'),successorAgreement)
+   for(const {c} of [owner,renter])ok(await c.rpc('accept_rental_agreement',{p_booking:successor,p_version_id:successorAgreement}),'Accept successor agreement')
+   const successorFunds=ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:successor}),'Successor ledger')
+   assert.deepEqual([successorFunds.balanced,Number(successorFunds.funded_centavos),Number(successorFunds.released_centavos)],[true,0,0])
+   const source=ok(await renter.c.from('rental_agreements').select('secure_contract').eq('booking_id',booking).single(),'Original lease after renewal')
+   assert.deepEqual(source.secure_contract.lease_billing,quote)
+   assert.deepEqual(ok(await renter.c.rpc('secure_transaction_reconciliation',{p_booking:booking}),'After renewal ledger'),beforeRenewal)
+   console.log('PASS authorized adjoining successor, separate mutual agreement and unchanged original ledger')
   }
   console.log('PASS actual browser deposit checkout and reconciled initial funding')
  }
