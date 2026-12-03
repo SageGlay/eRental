@@ -91,6 +91,37 @@ function FinanceSummary({ data, scoped, tr }) {
   )
 }
 
+const listingPaymentMetrics = [
+  ['contracted_centavos', 'Agreed rent'], ['outstanding_centavos', 'Outstanding payments'],
+  ['held_centavos', 'Funds held'], ['released_centavos', 'Released funds'],
+  ['upcoming_centavos', 'Upcoming payments'], ['overdue_centavos', 'Overdue payments'],
+  ['refunded_centavos', 'Refunds'], ['deposit_held_centavos', 'Deposits held'],
+]
+
+export function ListingPaymentSummary({ payment, compact = false }) {
+  const { locale } = useLocale()
+  const tr = label => financeCopy(locale, label)
+  const { data, failed, loading, retry } = payment
+  const Heading = compact ? 'h2' : 'h3'
+  const metrics = compact ? listingPaymentMetrics.slice(0, 4) : listingPaymentMetrics
+  return (
+    <section className={compact ? 'managed-listing__panel' : 'finance-summary'} aria-labelledby="listing-payment-totals">
+      <div className="finance-section-heading">
+        <Heading id="listing-payment-totals">{tr('Listing payment totals')}</Heading>
+        <p>{tr('Totals cover all dates for mutually accepted secure agreements. Amounts are simulated.')}</p>
+      </div>
+      {loading && <p role="status">{tr('Loading listing payment totals…')}</p>}
+      {failed && <LoadError onRetry={retry}>{tr('Could not load listing payment totals.')}</LoadError>}
+      {data && !data.balanced && <p role="alert" className="form-error">{tr('Payment totals are withheld pending reconciliation.')}</p>}
+      {data?.summary && (
+        <dl className="finance-metrics">
+          {metrics.map(([key, label]) => <div key={key} className="finance-metric"><dt>{tr(label)}</dt><dd>{formatPrice(data.summary[key] / 100)}</dd></div>)}
+        </dl>
+      )}
+    </section>
+  )
+}
+
 function RecordActions({ row, history, onReceipt, tr }) {
   return (
     <div className="finance-record-actions">
@@ -183,11 +214,11 @@ export default function SecureFinancePage() {
   return user && <Finance key={user.id} />
 }
 
-export function ListingFinance({ listingId }) {
-  return <Finance key={listingId} listingId={listingId} />
+export function ListingFinance({ listingId, payment }) {
+  return <Finance key={listingId} listingId={listingId} payment={payment} />
 }
 
-function Finance({ listingId }) {
+function Finance({ listingId, payment }) {
   const { locale } = useLocale()
   const toast = useToast()
   const tr = value => financeCopy(locale, value)
@@ -268,6 +299,7 @@ function Finance({ listingId }) {
   function refresh() {
     setError('')
     setRequest({ ...request })
+    payment?.retry()
   }
 
   function changePage(offset) {
@@ -312,7 +344,7 @@ function Finance({ listingId }) {
 
   return (
     <section lang={locale} className={listingId ? 'finance-page finance-page--embedded' : 'container page finance-page'}>
-      {listingId ? <h2>{tr('Listing payments')}</h2> : <><PageHeading
+      {listingId ? <><h2>{tr('Listing payments')}</h2><ListingPaymentSummary payment={payment} /></> : <><PageHeading
         title={tr('Financial center')}
         actions={<Link className="btn btn-ghost" to="/dashboard"><Icon name="arrowLeft" size={16} />{tr('Dashboard')}</Link>}
       >{tr('Review payment schedules and transaction history.')}</PageHeading>

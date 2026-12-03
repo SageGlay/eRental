@@ -2,6 +2,35 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const validDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s
 export const scheduleStates=['settled','released','held','closed_unfunded','pending_checkout','overdue','failed_checkout','due_today','upcoming']
 export const eventTypes=['funding','release','refund','deduction']
+const listingPaymentFields = [
+  'contracted_centavos', 'outstanding_centavos', 'overdue_centavos', 'held_centavos',
+  'released_centavos', 'refunded_centavos', 'deposit_held_centavos', 'upcoming_centavos',
+]
+const nonnegativeAmount = value => Number.isSafeInteger(value) && value >= 0
+
+export function listingPaymentData(data, listingId, bookingIds = []) {
+  const unavailable = () => new Error('Listing payment summary could not be verified.')
+  if (!data || !uuid.test(listingId) || data.listing_id !== listingId || typeof data.balanced !== 'boolean' || !Array.isArray(data.rentals)) throw unavailable()
+  if (!data.balanced) {
+    if (data.summary !== null || data.rentals.length !== 0) throw unavailable()
+    return data
+  }
+  const { summary } = data
+  if (!summary || !listingPaymentFields.every(key => nonnegativeAmount(summary[key])) ||
+      summary.deposit_held_centavos > summary.held_centavos ||
+      summary.upcoming_centavos + summary.overdue_centavos > summary.outstanding_centavos) throw unavailable()
+
+  const remaining = new Set(bookingIds)
+  for (const rental of data.rentals) {
+    if (!rental || !remaining.delete(rental.booking_id) || !nonnegativeAmount(rental.outstanding_centavos) ||
+        !nonnegativeAmount(rental.next_due_centavos) || rental.next_due_centavos > rental.outstanding_centavos) throw unavailable()
+    if (rental.outstanding_centavos === 0 ? rental.next_due_date !== null
+      : !validDay(rental.next_due_date) || rental.next_due_centavos === 0) throw unavailable()
+  }
+  if (remaining.size) throw unavailable()
+  return data
+}
+
 export function financeRange(from,through){
  if(!validDay(from)||!validDay(through)||from>through||(Date.parse(through)-Date.parse(from))/86400000>365)throw Error('Choose up to 366 inclusive days.')
  return {p_from:from,p_to:through}

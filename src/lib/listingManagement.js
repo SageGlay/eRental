@@ -52,7 +52,8 @@ export function managementRentalState(row, today) {
   if (row.status !== 'accepted') return { pending: 'Pending', completed: 'Completed', rejected: 'Declined', cancelled: 'Cancelled' }[row.status] || 'Unavailable'
   if (row.start_date > today) return 'Upcoming reservation'
   const legacyStages = row.rental_handovers || []
-  if (one(row.secure_returns) || legacyStages.some(stage => stage.stage === 'check_out')) return 'Return recorded'
+  const returnResponse = one(row.secure_returns)?.renter_response
+  if (returnResponse === 'accept' || returnResponse === 'dispute' || legacyStages.some(stage => stage.stage === 'check_out')) return 'Return recorded'
   const checkedIn = row.secure_payment_required ? one(row.secure_handover_evidence)?.review_status === 'approved'
     : legacyStages.some(stage => stage.stage === 'check_in')
   if (checkedIn) return row.end_date < today ? 'Return pending' : row.lease_snapshot ? 'Occupied' : 'In rental'

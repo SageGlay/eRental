@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
 import ListingAvailabilityBlocks from '../components/ListingAvailabilityBlocks.jsx'
@@ -8,13 +8,14 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { formatRange } from '../lib/bookings.js'
-import { formatPrice, formatRate } from '../lib/format.js'
+import { formatDate, formatPrice, formatRate } from '../lib/format.js'
 import { agreementState, managementBookings, managementListing, managementOccupancy, managementPageSize, managementRentalState } from '../lib/listingManagement.js'
 import { listingManagementText } from '../lib/listingManagementCopy.js'
 import { photoUrl, sortedPhotos } from '../lib/photos.js'
 import { analyticsData, manilaToday, percent, reportRange } from '../lib/secureDashboard.js'
+import { listingPaymentData } from '../lib/secureFinanceCenter.js'
 import { supabase } from '../lib/supabaseClient.js'
-import { ListingFinance } from './SecureFinancePage.jsx'
+import { ListingFinance, ListingPaymentSummary } from './SecureFinancePage.jsx'
 import '../styles/listing-management.css'
 
 const sections = [
@@ -25,6 +26,7 @@ const rentalGroups = [
   ['current', 'Current rentals'], ['upcoming', 'Upcoming rentals'], ['pending', 'Pending applications'], ['past', 'Rental history'], ['renewals', 'Renewals'],
 ]
 const back = '/my-listings'
+const skipPaymentRead = []
 
 function useManagementRead(loader) {
   const [revision, setRevision] = useState(0)
@@ -49,6 +51,17 @@ function useManagementRead(loader) {
 
   const retry = () => setRevision(value => value + 1)
   return result?.loader === loader && result.revision === revision ? { ...result, retry } : { loading: true, retry }
+}
+
+function useListingPaymentData(listingId, bookingIds) {
+  const loader = useCallback(async signal => {
+    if (bookingIds?.length === 0) return null
+    const scope = bookingIds ? { p_listing: listingId, p_bookings: bookingIds } : { p_listing: listingId }
+    const { data, error } = await supabase.rpc('listing_payment_summary', scope).abortSignal(signal)
+    if (error) throw error
+    return listingPaymentData(data, listingId, bookingIds)
+  }, [listingId, bookingIds])
+  return useManagementRead(loader)
 }
 
 export default function ListingManagementPage() {
@@ -101,6 +114,7 @@ function Workspace({ listing, ownerId, onReload }) {
   const loader = useCallback(signal => Promise.all(['current', 'upcoming', 'pending']
     .map(group => managementBookings(id, ownerId, group, today, 0, signal))), [id, ownerId, today])
   const activity = useManagementRead(loader)
+  const payment = useListingPaymentData(id, ['overview', 'payments'].includes(section) ? undefined : skipPaymentRead)
   const fixed = listing.rental_arrangement === 'fixed_term'
   const editable = !listing.removed_by_admin && ['available', 'unavailable'].includes(listing.status)
 
@@ -132,17 +146,34 @@ function Workspace({ listing, ownerId, onReload }) {
         ))}
       </nav>
 
-      {section === 'overview' && <Overview listing={listing} activity={activity} today={today} tr={tr} />}
+      {section === 'overview' && <Overview listing={listing} activity={activity} payment={payment} today={today} tr={tr} />}
       {section === 'rentals' && <RentalViews listingId={id} ownerId={ownerId} today={today} fixed={fixed} tr={tr} />}
-      {section === 'payments' && <ListingFinance listingId={id} />}
+      {section === 'payments' && <ListingFinance listingId={id} payment={payment} />}
       {section === 'calendar' && <Calendar listing={listing} ownerId={ownerId} editable={editable} today={today} tr={tr} />}
       {section === 'settings' && <Settings listing={listing} ownerId={ownerId} editable={editable} fixed={fixed} onReload={onReload} tr={tr} />}
     </section>
   )
 }
 
-function Overview({ listing, activity, today, tr }) {
+function nextOwnerAction(current, upcoming, pending, today) {
+  if (pending.count > 0) return { to: '?section=rentals&group=pending', label: 'Review applications' }
+  for (const row of [...current.rows, ...upcoming.rows]) {
+    const state = managementRentalState(row, today)
+    const to = `/rentals/${row.id}`
+    const returnEvidence = Array.isArray(row.secure_returns) ? row.secure_returns[0] : row.secure_returns
+    if (state === 'Return pending' && !returnEvidence) return { to, label: 'Review return' }
+    if (state === 'Upcoming reservation' || state === 'Confirmed reservation') {
+      const agreement = Array.isArray(row.rental_agreements) ? row.rental_agreements[0] : row.rental_agreements
+      if (!agreement) return { to, label: 'Publish agreement' }
+      if (!agreement.owner_accepted_at) return { to, label: 'Review agreement' }
+    }
+  }
+  return null
+}
+
+function Overview({ listing, activity, payment, today, tr }) {
   const [current, upcoming, pending] = activity.data || []
+  const action = activity.data ? nextOwnerAction(current, upcoming, pending, today) : null
   return (
     <>
       <section className="managed-listing__panel" aria-labelledby="manage-overview-title">
@@ -156,7 +187,7 @@ function Overview({ listing, activity, today, tr }) {
                 <div key={label}><dt>{tr(label)}</dt><dd>{count}</dd></div>
               ))}
             </dl>
-            {pending.count > 0 && <Link className="btn btn-primary" to="?section=rentals&group=pending">{tr('Review applications')}</Link>}
+            {action && <Link className="btn btn-primary" to={action.to}>{tr(action.label)}</Link>}
             {[...current.rows, ...upcoming.rows].length > 0 && (
               <div className="managed-listing__activity">
                 <h3>{tr('Current activity')}</h3>
@@ -166,6 +197,7 @@ function Overview({ listing, activity, today, tr }) {
           </>
         )}
       </section>
+      <ListingPaymentSummary payment={payment} compact />
       <Performance listingId={listing.id} today={today} tr={tr} />
     </>
   )
@@ -247,6 +279,10 @@ function RentalResults({ group, listingId, ownerId, today, tr }) {
   const heading = useRef(null)
   const loader = useCallback(signal => managementBookings(listingId, ownerId, group, today, page, signal), [listingId, ownerId, group, today, page])
   const records = useManagementRead(loader)
+  const bookingIds = useMemo(() => (records.data?.rows || [])
+    .filter(row => row.status === 'accepted' && row.secure_payment_required && row.lease_snapshot && agreementState(row) === 'Agreement accepted')
+    .map(row => row.id), [records.data])
+  const payment = useListingPaymentData(listingId, bookingIds)
 
   function nextPage(offset) {
     heading.current?.focus()
@@ -260,7 +296,12 @@ function RentalResults({ group, listingId, ownerId, today, tr }) {
       {records.failed && <LoadError onRetry={records.retry}>{tr('Could not load rental activity.')}</LoadError>}
       {records.data && (
         <>
-          <RentalCards rows={records.data.rows} today={today} tr={tr} />
+          {bookingIds.length > 0 && <>
+            {payment.loading && <p role="status">{tr('Loading tenant payments…')}</p>}
+            {payment.failed && <LoadError onRetry={payment.retry}>{tr('Could not load tenant payments.')}</LoadError>}
+            {payment.data && !payment.data.balanced && <p role="alert" className="form-error">{tr('Tenant payment details are withheld pending reconciliation.')}</p>}
+          </>}
+          <RentalCards rows={records.data.rows} payments={payment.data?.rentals} today={today} tr={tr} />
           {(page > 0 || records.data.count > managementPageSize) && <nav className="managed-listing__filters" aria-label={tr('Rental pages')}>
             <button type="button" className="btn btn-ghost" onClick={() => nextPage(-1)} disabled={page === 0}>{tr('Previous')}</button>
             <span>{page + 1} / {Math.max(1, Math.ceil(records.data.count / managementPageSize))}</span>
@@ -272,18 +313,24 @@ function RentalResults({ group, listingId, ownerId, today, tr }) {
   )
 }
 
-function RentalCards({ rows, today, tr }) {
+function RentalCards({ rows, payments, today, tr }) {
   if (!rows.length) return <p>{tr('No records in this view.')}</p>
+  const paymentsByBooking = new Map(payments?.map(payment => [payment.booking_id, payment]))
   return <ul className="managed-listing__rentals">{rows.map(row => {
     const agreement = agreementState(row)
     const recordLink = row.status === 'pending' ? `/bookings?tab=incoming&status=pending#booking-${row.id}` : `/rentals/${row.id}`
+    const payment = paymentsByBooking.get(row.id)
     return (
       <li key={row.id}>
         <div><strong>{row.renter?.display_name || tr(row.lease_snapshot ? 'Tenant' : 'Renter')}</strong>
           <p>{formatRange(row.start_date, row.end_date)}{row.lease_snapshot?.monthly_centavos ? ` · ${formatRate(row.lease_snapshot.monthly_centavos / 100, tr('month'))}` : ''}</p>
           {row.renewal_of && <Link to={`/rentals/${row.renewal_of}`}>{tr('Original lease')}</Link>}</div>
         <div><span className="managed-listing__status" data-tone="info">{tr(managementRentalState(row, today))}</span>
-          {agreement && <p className="detail__meta">{tr(agreement)}</p>}</div>
+          {agreement && <p className="detail__meta">{tr(agreement)}</p>}
+          {payment && (payment.next_due_date ? <>
+            <p>{tr('Next payment')} <strong>{formatPrice(payment.next_due_centavos / 100)}</strong> · <time dateTime={payment.next_due_date}>{formatDate(payment.next_due_date)}</time></p>
+            <p>{tr('Outstanding payments')} <strong>{formatPrice(payment.outstanding_centavos / 100)}</strong></p>
+          </> : <p>{tr('No outstanding payments')}</p>)}</div>
         <Link className="btn btn-ghost" to={recordLink}>{tr(row.status === 'pending' ? 'Review application' : 'Rental record')}</Link>
       </li>
     )
