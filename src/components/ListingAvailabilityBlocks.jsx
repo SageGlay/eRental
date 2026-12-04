@@ -33,7 +33,7 @@ export default function ListingAvailabilityBlocks(props) {
   return <ListingAvailability key={props.listingId} {...props} />
 }
 
-function ListingAvailability({ listingId, reservations = [], listingAvailable, editable = true }) {
+function ListingAvailability({ listingId, reservations = [], listingAvailable, editable = true, onBlocksChanged }) {
   const { locale } = useLocale()
   const tr = value => listingAvailabilityText(locale, value)
   const toast = useToast()
@@ -131,6 +131,7 @@ function ListingAvailability({ listingId, reservations = [], listingAvailable, e
       setDraft(null)
       setDialog(null)
       toast(tr(creating ? 'Date block saved.' : 'Date block removed.'))
+      onBlocksChanged?.()
       await refresh()
     } catch (error) {
       if (writer.current !== controller) return

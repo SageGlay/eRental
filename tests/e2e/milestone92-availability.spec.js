@@ -12,6 +12,7 @@ const createPath = '/rest/v1/rpc/create_listing_availability_block'
 const removePath = '/rest/v1/rpc/remove_listing_availability_block'
 const blocksPath = '/rest/v1/listing_availability_blocks'
 const fixtureNow = '2026-12-07T05:00:00Z'
+const listingTitle = 'Del Pilar Garden Studio'
 
 async function seed(page, { loseFirstWrite = false, conflict = false } = {}) {
   await page.clock.setFixedTime(new Date(fixtureNow))
@@ -30,7 +31,7 @@ async function seed(page, { loseFirstWrite = false, conflict = false } = {}) {
   return mockMarketplace(page, async (route, { url, method, body }) => {
     if (method === 'OPTIONS') return false
     if (url.pathname === '/rest/v1/listings' && method === 'GET') {
-      await json(route, [{ ...listing, owner_id: USER_ID, title: 'Del Pilar Garden Studio', price: 5500, price_period: 'month',
+      await json(route, [{ ...listing, owner_id: USER_ID, title: listingTitle, price: 5500, price_period: 'month',
         rental_arrangement: 'fixed_term', lease_min_months: 1, lease_max_months: 6, lease_advance_months: 1, viewing_preference: 'optional' }])
       return true
     }
@@ -42,9 +43,15 @@ async function seed(page, { loseFirstWrite = false, conflict = false } = {}) {
     }
     if (url.pathname === actionCenterPath && method === 'POST') {
       expect(body).toEqual({ p_role: 'owner', p_listing_id: LISTING_ID, p_surface: 'calendar' })
+      const pending = reservations[1]
+      const hasOverlap = [...blocks.values()].some(block => block.start_date <= pending.end_date && block.end_date >= pending.start_date)
       await json(route, {
         role: 'owner', listing_id: LISTING_ID, as_of: '2026-12-07',
-        attention: [], upcoming: [], recent: [],
+        attention: hasOverlap ? [{
+          kind: 'availability_conflict', entity_id: pending.id, source_id: pending.id, listing_id: LISTING_ID, title: listingTitle,
+          due_date: null, appointment_at: null, amount_centavos: null, payment_kind: null, priority: 2, status: 'blocking',
+        }] : [],
+        upcoming: [], recent: [],
         attention_has_more: false, upcoming_has_more: false, recent_has_more: false,
       })
       return true
@@ -101,6 +108,8 @@ test('the owner calendar distinguishes pending, occupied and blocked dates and r
   await page.setViewportSize({ width: 1440, height: 1100 })
   await page.goto(manage)
   const calendar = page.getByRole('region', { name: 'Owner availability calendar' })
+  const actions = page.getByRole('region', { name: 'Action Center' })
+  await expect(actions.getByText('Nothing needs your attention right now.')).toBeVisible()
   await expect(calendar.getByTitle(/December 11.*Owner block/)).toBeVisible()
   await expect(calendar.getByTitle(/December 14.*Pending application/)).toBeVisible()
   await expect(calendar.getByTitle(/December 8.*Active occupancy/)).toBeVisible()
@@ -110,7 +119,7 @@ test('the owner calendar distinguishes pending, occupied and blocked dates and r
   await calendar.scrollIntoViewIfNeeded()
   await capture(page, 'owner-calendar-desktop-light')
 
-  const dialog = await openDraft(page, '2026-12-18', '2026-12-20')
+  const dialog = await openDraft(page, '2026-12-16', '2026-12-20')
   await dialog.getByLabel('Reason').selectOption('renovation')
   const note = dialog.getByLabel('Private note (optional)')
   await note.fill('Paint the reading nook.')
@@ -123,11 +132,13 @@ test('the owner calendar distinguishes pending, occupied and blocked dates and r
   expect(requests).toHaveLength(2)
   expect(requests[0]).toEqual(requests[1])
   await expect(calendar.getByTitle(/December 18.*Owner block/)).toBeVisible()
+  await expect(actions.getByText('Review an availability conflict')).toBeVisible()
   const row = page.getByRole('listitem').filter({ hasText: 'Paint the reading nook.' })
   await row.getByRole('button', { name: 'Remove date block' }).click()
   await page.getByRole('dialog', { name: 'Remove this date block?' }).getByRole('button', { name: 'Remove date block' }).click()
   await expect(row).toBeHidden()
   await expect(calendar.getByTitle(/December 18.*Owner block/)).toHaveCount(0)
+  await expect(actions.getByText('Nothing needs your attention right now.')).toBeVisible()
   expect(calls(model, removePath, 'POST')[0].body).toEqual({ p_listing_id: LISTING_ID, p_block_id: requests[0].p_id })
 })
 
