@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { supabase } from '../lib/supabaseClient.js'
@@ -11,6 +11,7 @@ import { notificationEventCopy } from '../lib/notificationCopy.js'
 import { translateKnown } from '../lib/localization.js'
 import { accountText } from '../lib/accountLocale.js'
 import PageHeading from '../components/PageHeading.jsx'
+import ActionCenter from '../components/ActionCenter.jsx'
 import LoadError from '../components/LoadError.jsx'
 import InformationPanel from '../components/InformationPanel.jsx'
 import Icon from '../components/Icon.jsx'
@@ -138,9 +139,10 @@ export default function UserDashboardPage() {
 
 function Dashboard({ userId }) {
   const { locale } = useLocale()
+  const [params, setParams] = useSearchParams()
   const t = key => accountText(locale, key)
   const tr = value => translateKnown(locale, value)
-  const [role, setRole] = useState('renter')
+  const role = params.get('role') === 'owner' ? 'owner' : 'renter'
   const [filter, setFilter] = useState('recent')
   const [page, setPage] = useState(0)
   const [revision, setRevision] = useState(0)
@@ -191,7 +193,10 @@ function Dashboard({ userId }) {
   const chooseRole = next => {
     if (next === role) return
     setState(null)
-    setRole(next)
+    const query = new URLSearchParams(params)
+    if (next === 'owner') query.set('role', next)
+    else query.delete('role')
+    setParams(query, { replace: true })
     setFilter('recent')
     setPage(0)
   }
@@ -241,33 +246,7 @@ function Dashboard({ userId }) {
         </section>
       )}
 
-      <div className="dashboard-lanes">
-        <section className="dashboard-section dashboard-lane" aria-labelledby="dashboard-payments">
-          <div className="dashboard-section__head">
-            <h2 id="dashboard-payments">{t(owner ? 'rentToReceive' : 'paymentWork')}</h2>
-          </div>
-          {!current ? <p role="status">{tr('Loading dashboard…')}</p>
-            : current.error ? <LoadError onRetry={refresh}>{tr('Dashboard could not be checked.')}</LoadError>
-            : !data.balanced ? <p>{tr('Schedule withheld pending reconciliation.')}</p>
-            : !data.due.length ? <p>{tr('No outstanding agreed obligations.')}</p>
-            : <ul className="dashboard-recent">
-              {data.due.map(obligation => (
-                <li key={obligation.id}>
-                  <div>
-                    <strong>{obligation.title || tr('Rental listing')}</strong>
-                    <p>{obligation.kind === 'deposit' ? tr('Deposit') : tr('Rental payment')} · {formatDate(obligation.due_date)} · {tr(obligation.due_date < data.as_of ? 'Overdue' : obligation.due_date === data.as_of ? 'Due today' : 'Upcoming')}</p>
-                  </div>
-                  <div className="dashboard-payment-action">
-                    <strong>{money(obligation.amount_centavos)}</strong>
-                    <Link to={'/rentals/' + obligation.booking_id}>{tr('View payment record')}</Link>
-                  </div>
-                </li>
-              ))}
-            </ul>}
-          {data?.due.length > 0 && <p className="detail__meta">{tr('Up to eight earliest obligations; all totals include the full role scope.')}</p>}
-        </section>
-        <RecentNotifications userId={userId} refreshKey={revision} />
-      </div>
+      <ActionCenter id="rental-actions" key={role} role={role} refreshKey={revision} />
 
       <section className="dashboard-section dashboard-lane" aria-labelledby="dashboard-activity">
         <div className="dashboard-section__head">
@@ -279,6 +258,8 @@ function Dashboard({ userId }) {
             </select>
           </div>
         </div>
+        {!current && <p role="status">{tr('Loading dashboard…')}</p>}
+        {current?.error && <LoadError onRetry={refresh}>{tr('Dashboard could not be checked.')}</LoadError>}
         {data && <>
           {data.recent.length === 0 ? <p>{t('noActivity')}</p> : (
             <ul className="dashboard-recent">
@@ -318,6 +299,26 @@ function Dashboard({ userId }) {
       </section>
 
       {data && <>
+        <details className="dashboard-detail dashboard-section">
+          <summary>{t(owner ? 'rentToReceive' : 'paymentWork')}</summary>
+          {!data.balanced ? <p>{tr('Schedule withheld pending reconciliation.')}</p>
+            : !data.due.length ? <p>{tr('No outstanding agreed obligations.')}</p>
+            : <ul className="dashboard-recent">
+              {data.due.map(obligation => (
+                <li key={obligation.id}>
+                  <div>
+                    <strong>{obligation.title || tr('Rental listing')}</strong>
+                    <p>{obligation.kind === 'deposit' ? tr('Deposit') : tr('Rental payment')} · {formatDate(obligation.due_date)} · {tr(obligation.due_date < data.as_of ? 'Overdue' : obligation.due_date === data.as_of ? 'Due today' : 'Upcoming')}</p>
+                  </div>
+                  <div className="dashboard-payment-action">
+                    <strong>{money(obligation.amount_centavos)}</strong>
+                    <Link to={'/rentals/' + obligation.booking_id}>{tr('View payment record')}</Link>
+                  </div>
+                </li>
+              ))}
+            </ul>}
+          {data.due.length > 0 && <p className="detail__meta">{tr('Up to eight earliest obligations; all totals include the full role scope.')}</p>}
+        </details>
         <BalanceDetails data={data} owner={owner} />
         <InformationPanel title={tr('Payment information')}>
           <p>{tr('All payments, deposits, releases, refunds and settlements on eRental are simulated for academic and testing purposes. No real money is collected, transferred or refunded. No live payment gateway is connected.')}</p>
@@ -326,6 +327,7 @@ function Dashboard({ userId }) {
           {data.unscheduled > 0 && <p>{data.unscheduled} {tr('confirmed secure rental(s) need a mutually accepted contract; unagreed amounts are not included in the payment schedule.')}</p>}
         </InformationPanel>
       </>}
+      <RecentNotifications userId={userId} refreshKey={revision} />
     </section>
   )
 }

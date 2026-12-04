@@ -63,7 +63,8 @@ function leaseFixture(page, { owner = false, published = true, list = false } = 
 
 test('owner reviews the fixed schedule before publishing, with no discretionary installment count', async ({ page }) => {
   const model = await leaseFixture(page, { owner: true, published: false })
-  await page.goto(path)
+  await page.goto(path + '#secure-agreement-heading')
+  await expect(page.getByRole('heading', { name: 'Digital lease agreement' })).toBeFocused()
   await expect(page.getByRole('heading', { name: 'Calendar-month payment schedule' })).toBeVisible()
   await expect(page.getByLabel('Payment plan', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Water is included. Keep the shared entrance clear.', { exact: true })).toBeVisible()
@@ -73,12 +74,15 @@ test('owner reviews the fixed schedule before publishing, with no discretionary 
   await page.getByRole('dialog').getByRole('button', { name: 'Publish agreement' }).click()
   await expect.poll(() => calls(model, '/rest/v1/rpc/publish_secure_contract', 'POST').map(call => call.body.p_count)).toEqual([6])
   await expect(page.getByRole('article', { name: 'Digital lease agreement' })).toBeVisible()
+  await page.goto(path + '#lease-renewal')
+  await expect(page.getByRole('heading', { name: 'Lease renewal' })).toBeFocused()
 })
 
 test('tenant sees the immutable agreement, exact monthly dates and existing maintenance conversation', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1050 })
   const model = await leaseFixture(page)
-  await page.goto(path)
+  await page.goto(path + '#lease-renewal')
+  await expect(page.getByRole('heading', { name: 'Lease renewal' })).toBeFocused()
   const agreement = page.getByRole('article', { name: 'Digital lease agreement' })
   await expect(agreement).toContainText('₱30,000')
   await expect(agreement).toContainText('₱10,000')
