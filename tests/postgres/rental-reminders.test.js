@@ -184,6 +184,21 @@ test('agreement reminders reach only missing signers while the current version i
   assert.deepEqual(await events(booking, 'rental_agreement_reminder'), ['rental_agreement_reminder|renter'])
 })
 
+test('a still unsigned agreement can require a handover reminder after the earlier acceptance notice', async () => {
+  const { booking, start, agreement } = await acceptedRental(31, { start: `(${day} + 4)`, accept: [owner] })
+  const created = `(SELECT created_at FROM public.rental_agreements WHERE id='${agreement}')`
+  await run(`${created} + interval '30 hours'`)
+  assert.deepEqual(await events(booking, 'rental_agreement_reminder'), ['rental_agreement_reminder|renter'])
+  await run(clock(`(${start} - 1)`))
+  await run(clock(start))
+  assert.deepEqual(await events(booking, 'rental_handover_%'), [
+    'rental_handover_agreement_pending|renter', 'rental_handover_agreement_pending|renter',
+  ])
+  await user(renter, `SELECT public.accept_rental_agreement('${booking}', '${agreement}')`)
+  assert.equal(await db.query(`SELECT bool_or(erental_events.rental_reminder_current(n, ${clock(start)}))
+    FROM public.notifications n WHERE n.entity_id='${booking}' AND n.event_type LIKE 'rental_handover_%'`), 'f')
+})
+
 test('scheduler reports a concurrent run and skips a locked booking until the next run', async () => {
   const { booking, start } = await acceptedRental(40)
   const at = clock(`(${start} - 3)`)

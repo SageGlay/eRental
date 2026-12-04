@@ -223,7 +223,8 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   LEFT JOIN public.secure_handover_evidence h ON h.booking_id = b.id AND h.agreement_id = a.id AND h.review_status <> 'rejected'
   LEFT JOIN public.secure_returns r ON r.booking_id = b.id
  ), parties AS (
-  SELECT s.*, p.id AS recipient, p.role, p.accepted_at
+  SELECT s.*, p.id AS recipient, p.role, p.accepted_at,
+   s.agreement_id::text || CASE WHEN s.published_at <= p_now - interval '168 hours' THEN ':7d' ELSE ':24h' END AS agreement_phase
   FROM state s CROSS JOIN LATERAL (VALUES
    (s.owner_id,'owner',s.owner_accepted_at),(s.renter_id,'renter',s.renter_accepted_at)
   ) p(id,role,accepted_at)
@@ -233,8 +234,12 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
     WHEN p.agreement_id IS NULL AND p.role = 'owner' AND p.secure_payment_required
       THEN 'rental_handover_agreement_pending'
     WHEN p.agreement_id IS NOT NULL AND p.accepted_at IS NULL
-      -- A same-run agreement notice already covers this action after its waiting period.
-      AND p.published_at > p_now - interval '24 hours' THEN 'rental_handover_agreement_pending'
+      -- The agreement notice covers the same action if it will be delivered today.
+      AND (p.published_at > p_now - interval '24 hours' OR EXISTS (
+       SELECT FROM public.notifications n WHERE n.recipient_id = p.recipient
+        AND n.event_key = erental_events.notification_delivery_key('rental_agreement_reminder', p.agreement_phase)
+        AND (n.created_at AT TIME ZONE 'Asia/Manila')::date < p.today
+      )) THEN 'rental_handover_agreement_pending'
     WHEN p.owner_accepted_at IS NULL OR p.renter_accepted_at IS NULL THEN NULL
     WHEN NOT p.secure_payment_required AND p.role = 'owner' THEN 'rental_handover_evidence_required'
     WHEN p.handover_id IS NULL AND p.role = 'owner' AND erental_events.secure_handover_funded(p.id)
@@ -262,8 +267,7 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   WHERE p.start_date BETWEEN p.today AND p.today + 1 AND NOT p.legacy_checked_in
     AND p.review_status IS DISTINCT FROM 'approved'
  )
- SELECT p.recipient, p.role, 'rental_agreement_reminder', p.agreement_id::text ||
-  CASE WHEN p.published_at <= p_now - interval '168 hours' THEN ':7d' ELSE ':24h' END
+ SELECT p.recipient, p.role, 'rental_agreement_reminder', p.agreement_phase
  FROM parties p WHERE p.accepted_at IS NULL AND p.published_at <= p_now - interval '24 hours'
   AND NOT p.legacy_checked_in
  UNION ALL
