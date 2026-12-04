@@ -7,6 +7,7 @@ import { formatRange } from '../lib/bookings.js'
 import { formatRate } from '../lib/format.js'
 import { photoUrl, sortedPhotos } from '../lib/photos.js'
 import { ownerInventoryCopy } from '../lib/ownerInventoryCopy.js'
+import { actionCenterText } from '../lib/actionCenter.js'
 import { manilaToday } from '../lib/secureDashboard.js'
 import EmptyState from '../components/EmptyState.jsx'
 import LoadError from '../components/LoadError.jsx'
@@ -386,6 +387,7 @@ function OwnerCollection({ ownerId }) {
     <section className="container page owner-inventory" lang={locale}>
       <PageHeading title={copy('My listings')} titleRef={headingRef} actions={(
         <>
+          <Link className="btn btn-ghost" to="/dashboard?role=owner#rental-actions"><Icon name="clock" />{actionCenterText(locale, 'heading')}</Link>
           <Link className="btn btn-ghost" to="/dashboard/analytics"><Icon name="grid" />{copy('Business analytics')}</Link>
           <Link className="btn btn-ghost" to="/bookings?tab=incoming"><Icon name="calendar" />{copy('Incoming requests')}</Link>
           <Link className="btn btn-primary" to="/list"><Icon name="plus" />{copy('List an item')}</Link>

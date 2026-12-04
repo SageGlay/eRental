@@ -1,6 +1,7 @@
 import { useLocale } from '../context/LocaleContext.jsx'
 import { rentalText } from '../lib/rentalRecordCopy.js'
 import { calendarLease, leaseText } from '../lib/leasePresentation.js'
+import { actionCenterText } from '../lib/actionCenter.js'
 import { startConversation } from '../lib/messages.js'
 import { formatRange, STATUS_LABELS } from '../lib/bookings.js'
 import Icon from '../components/Icon.jsx'
@@ -158,7 +159,7 @@ function RentalRecord({id}) {
    {error&&<p role="alert" className="form-error">{tr(error)}</p>}
    <button type="button" className="btn btn-ghost" onClick={load} disabled={busy}>{tr("Refresh rental record")}</button>
    <section className="rental-section">
-    <h2>{tr("Rental agreement")}</h2>
+    <h2 id="secure-agreement-heading">{tr("Rental agreement")}</h2>
     <p className="detail__meta">{tr("Accepting records your electronic acknowledgment. A certified digital signature is not issued.")}</p>
     {!current&&<p>{tr("No agreement has been published.")}</p>}
     {current && renderAgreement(current)}
@@ -269,7 +270,12 @@ function RentalRecordHeading({ booking, owner, lease, locale, tr }) {
    <PageHeading
     eyebrow={lease ? leaseLabel('Lease record') : tr('Rental record')}
     title={lease?.listing_title || booking.listings?.title || tr('Rental record')}
-    actions={<ReportMarketplaceUser key={booking.id + '-account-report'} subjectId={owner ? booking.renter_id : booking.owner_id} label={tr('Report rental participant')} />}
+    actions={<>
+     <Link className="btn btn-ghost btn-small" to={`/dashboard${owner ? '?role=owner' : ''}#rental-actions`}>
+      {actionCenterText(locale, 'heading')}
+     </Link>
+     <ReportMarketplaceUser key={booking.id + '-account-report'} subjectId={owner ? booking.renter_id : booking.owner_id} label={tr('Report rental participant')} />
+    </>}
    >
     <div className="rental-record__facts">
      <span className={`rental-status rental-status--${tone}`}>{tr(STATUS_LABELS[booking.status] || 'Status unavailable')}</span>

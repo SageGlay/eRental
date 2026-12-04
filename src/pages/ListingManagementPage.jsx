@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import ActionCenter from '../components/ActionCenter.jsx'
 import Icon from '../components/Icon.jsx'
 import ListingAvailabilityBlocks from '../components/ListingAvailabilityBlocks.jsx'
 import LoadError from '../components/LoadError.jsx'
@@ -146,6 +147,7 @@ function Workspace({ listing, ownerId, onReload }) {
         ))}
       </nav>
 
+      {section !== 'settings' && <ActionCenter role="owner" listingId={id} surface={section} />}
       {section === 'overview' && <Overview listing={listing} activity={activity} payment={payment} today={today} tr={tr} />}
       {section === 'rentals' && <RentalViews listingId={id} ownerId={ownerId} today={today} fixed={fixed} tr={tr} />}
       {section === 'payments' && <ListingFinance listingId={id} payment={payment} />}
