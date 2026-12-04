@@ -104,6 +104,10 @@ BEGIN
       NULL::timestamptz AS waiting_since, o.kind AS payment_kind
     FROM payable o JOIN checked_payments checked USING (booking_id) JOIN bookings b ON b.id = o.booking_id
     WHERE checked.balanced AND NOT (owner_view AND o.pending)
+      AND (owner_view OR o.pending OR (
+        NOT erental_events.marketplace_suspended(b.renter_id)
+        AND NOT erental_events.marketplace_suspended(b.owner_id)
+      ))
   ), reconciliation_actions AS (
     SELECT 'payment_reconciliation' AS kind, b.id AS entity_id, b.id AS source_id, b.listing_id, b.title,
       NULL::date AS due_date, NULL::timestamptz AS appointment_at, NULL::bigint AS amount_centavos,

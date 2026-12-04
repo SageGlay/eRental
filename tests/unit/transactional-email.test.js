@@ -131,3 +131,13 @@ test('templates use localized HTML and text, escape content and allow only appli
   assert.throws(() => renderEmail({ ...mail, entity_id: '//evil.example.test' }), /Invalid email event/)
   assert.throws(() => renderEmail({ ...mail, template: 'constructor' }), /Invalid email event/)
 })
+
+test('the final lease reminder reads correctly on the last day and during the day before', () => {
+  for (const [locale, title] of [['en', 'Your lease is near its end date'], ['fil', 'Nalalapit na ang pagtatapos ng lease mo']]) {
+    const { subject, text, html } = renderEmail({ ...mail, locale, template: 'lease_expiration_1_day' })
+    assert.equal(subject, 'eRental · ' + title)
+    assert.ok(text.includes(title))
+    assert.ok(html.includes(title))
+    assert.doesNotMatch(text, /\b(tomorrow|bukas)\b/i)
+  }
+})

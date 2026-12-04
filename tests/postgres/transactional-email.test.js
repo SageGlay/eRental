@@ -116,6 +116,14 @@ test('default opt-out and activation never convert a historical notification or 
   assert.equal(await finish(job, 'accepted', null, uuid(200)), 'accepted')
   assert.equal(await state(job), 'accepted||1')
   assert.equal(await finish(job, 'failed', 'provider_rejected'), 'unavailable')
+
+  const legacySave = (mask, revision) => user(owner, `SELECT public.save_notification_preferences(${mask},${revision})`).then(JSON.parse)
+  assert.deepEqual(await legacySave(2, 2), { email_mask: 2, revision: 2 })
+  await assert.rejects(legacySave(1, 2), /Use the current notification preferences/)
+  assert.equal(await user(owner, 'SELECT email_mask,revision,email_delivery_enabled,email_locale FROM public.notification_preferences'), '2|2|t|fil')
+  await save(owner, 2, 2, false, 'fil')
+  assert.deepEqual(await legacySave(1, 3), { email_mask: 1, revision: 4 })
+  assert.equal(await user(owner, 'SELECT email_mask,revision,email_delivery_enabled,email_locale FROM public.notification_preferences'), '1|4|f|fil')
 })
 
 test('each preference revision, category and recipient authorization are enforced with participant grants', async () => {
@@ -134,7 +142,7 @@ test('each preference revision, category and recipient authorization are enforce
     WHERE n.entity_id='${unmatched}'`), '0')
   await db.query(`SELECT erental_events.emit('${owner}','owner','booking_requested','${matched}','${matched}')`)
   const job = await onlyClaim()
-  await user(owner, 'SELECT public.save_notification_preferences(1,3)')
+  await save(owner, 1, 3)
   assert.deepEqual(await prepare(job), { suppressed: true })
   assert.equal(await state(job), 'suppressed|preference_changed|0')
   await save(owner, 2, 4)

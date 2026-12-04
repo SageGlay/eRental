@@ -74,6 +74,16 @@ test('business transitions replace agreement, funding and handover tasks in prio
   assert.equal(initial.length, 2)
   assert.ok(initial.every(row => row.priority === 2 && row.amount_centavos === 500000))
   assert.equal(needsAcceptance(await load(owner, 'owner')), false)
+  const paymentActions = result => rows(result).filter(row => row.entity_id === booking && row.kind.startsWith('payment_'))
+  const ownerPayments = paymentActions(await load(owner, 'owner'))
+  assert.ok(initial.every(action => ownerPayments.some(row => row.source_id === action.source_id)))
+  for (const participant of [renter, owner]) {
+    await sql(reviewer, `SELECT public.admin_account_action('${participant}','suspend','Synthetic checkout restriction')`)
+    assert.deepEqual(paymentActions(await load(renter, 'renter')), [])
+    assert.deepEqual(paymentActions(await load(owner, 'owner')), ownerPayments)
+    await sql(reviewer, `SELECT public.admin_account_action('${participant}','reinstate','Synthetic checkout restriction lifted')`)
+    assert.deepEqual(paymentActions(await load(renter, 'renter')), initial)
+  }
   const inconsistent = await db.query(`BEGIN;
     ALTER TABLE public.secure_payment_obligations DISABLE TRIGGER USER;
     UPDATE public.secure_payment_obligations SET amount_centavos=amount_centavos+1 WHERE id=${obligation(booking, 0)};
@@ -96,6 +106,12 @@ test('business transitions replace agreement, funding and handover tasks in prio
     const source = await db.query(`SELECT ${obligation(booking, slot)}`)
     const pending = (await load(renter, 'renter')).attention.find(row => row.source_id === source)
     assert.equal(pending.kind, 'payment_pending')
+    if (slot === 0) {
+      await sql(reviewer, `SELECT public.admin_account_action('${owner}','suspend','Synthetic pending checkout restriction')`)
+      await assert.rejects(sql(null, `SELECT public.complete_self_service_sandbox('${renter}','${session}','${attempt}','succeeded')`, 'service_role'), /Checkout unavailable/)
+      assert.deepEqual(paymentActions(await load(renter, 'renter')), [pending])
+      await sql(reviewer, `SELECT public.admin_account_action('${owner}','reinstate','Synthetic pending checkout restriction lifted')`)
+    }
     assert.equal(await sql(null, `SELECT public.complete_self_service_sandbox('${renter}','${session}','${attempt}','succeeded')`, 'service_role'), 'succeeded')
     assert.equal(rows(await load(renter, 'renter')).some(row => row.source_id === source), false)
   }

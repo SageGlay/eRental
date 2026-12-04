@@ -4,7 +4,32 @@ ALTER TABLE public.notification_preferences
  ADD COLUMN email_delivery_enabled boolean NOT NULL DEFAULT false,
  ADD COLUMN email_locale text NOT NULL DEFAULT 'en' CHECK (email_locale IN ('en','fil'));
 
--- The original two-argument RPC and preview trigger remain available to older clients.
+-- Preserve legacy preview edits while delivery is off. Opted-in accounts must
+-- use the delivery-aware RPC for category changes.
+CREATE OR REPLACE FUNCTION public.save_notification_preferences(p_email integer,p_revision integer)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE actor uuid:=auth.uid(); current_pref public.notification_preferences;
+BEGIN
+ IF actor IS NULL OR NOT EXISTS(SELECT FROM public.profiles WHERE id=actor)
+ THEN RAISE EXCEPTION 'Sign in to save preferences.' USING ERRCODE='42501'; END IF;
+ IF p_email IS NULL OR p_email NOT BETWEEN 0 AND 63
+ OR p_revision IS NULL OR p_revision<0 THEN RAISE EXCEPTION 'Invalid notification preferences.' USING ERRCODE='22023'; END IF;
+ INSERT INTO public.notification_preferences(user_id) VALUES(actor) ON CONFLICT(user_id) DO NOTHING;
+ SELECT * INTO current_pref FROM public.notification_preferences WHERE user_id=actor FOR UPDATE;
+ IF current_pref.email_mask=p_email THEN
+  RETURN jsonb_build_object('email_mask',current_pref.email_mask,'revision',current_pref.revision);
+ END IF;
+ IF current_pref.email_delivery_enabled THEN
+  RAISE EXCEPTION 'Use the current notification preferences to change delivery categories.' USING ERRCODE='40001';
+ END IF;
+ IF current_pref.revision<>p_revision THEN RAISE EXCEPTION 'Preferences changed; reload before saving.' USING ERRCODE='40001'; END IF;
+ UPDATE public.notification_preferences SET email_mask=p_email,revision=revision+1,updated_at=clock_timestamp()
+ WHERE user_id=actor RETURNING * INTO current_pref;
+ DELETE FROM erental_events.notification_delivery_previews p USING public.notifications n
+ WHERE p.notification_id=n.id AND n.recipient_id=actor;
+ RETURN jsonb_build_object('email_mask',current_pref.email_mask,'revision',current_pref.revision);
+END $$;
+
 -- An existing preview mask never confers delivery consent.
 CREATE FUNCTION public.save_notification_delivery_preferences(
  p_email integer, p_revision integer, p_email_delivery_enabled boolean, p_email_locale text
