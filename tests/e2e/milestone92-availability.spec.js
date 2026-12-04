@@ -7,6 +7,7 @@ const appointment = '41300000-0000-4000-8000-000000000001'
 const applicant = '41300000-0000-4000-8000-000000000002'
 const existingBlock = '41300000-0000-4000-8000-000000000003'
 const manage = `/listings/${LISTING_ID}/manage?section=calendar`
+const actionCenterPath = '/rest/v1/rpc/rental_action_center'
 const createPath = '/rest/v1/rpc/create_listing_availability_block'
 const removePath = '/rest/v1/rpc/remove_listing_availability_block'
 const blocksPath = '/rest/v1/listing_availability_blocks'
@@ -37,6 +38,15 @@ async function seed(page, { loseFirstWrite = false, conflict = false } = {}) {
       const state = url.searchParams.get('status')
       const result = url.searchParams.get('start_date')?.startsWith('gt.') ? [] : state === 'eq.accepted' ? [reservations[0]] : state === 'eq.pending' ? [reservations[1]] : reservations
       await availableRows(route, result)
+      return true
+    }
+    if (url.pathname === actionCenterPath && method === 'POST') {
+      expect(body).toEqual({ p_role: 'owner', p_listing_id: LISTING_ID, p_surface: 'calendar' })
+      await json(route, {
+        role: 'owner', listing_id: LISTING_ID, as_of: '2026-12-07',
+        attention: [], upcoming: [], recent: [],
+        attention_has_more: false, upcoming_has_more: false, recent_has_more: false,
+      })
       return true
     }
     if (url.pathname === blocksPath && method === 'GET') {
