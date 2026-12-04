@@ -1,0 +1,11 @@
+eRental · Malapit na ang nakatakdang pagtingin
+
+Malapit na ang nakatakdang pagtingin
+
+Malapit na ang nakumpirmang pagtingin. Buksan ang appointment para makita ang oras at mga detalye ng pagkikita.
+
+Buksan sa eRental
+https://erental.pages.dev/viewings?tab=incoming#viewing-884c727f-23ed-481a-b4a8-84120572f000
+
+Pamahalaan ang mga kagustuhan sa email
+https://erental.pages.dev/notifications#notification-preferences

@@ -1,0 +1,11 @@
+eRental · New rental application
+
+New rental application
+
+A renter submitted an application for your listing. Open the application to review the requested dates and next steps.
+
+Open in eRental
+https://erental.pages.dev/bookings?tab=incoming#booking-884c727f-23ed-481a-b4a8-84120572f000
+
+Manage email preferences
+https://erental.pages.dev/notifications#notification-preferences
