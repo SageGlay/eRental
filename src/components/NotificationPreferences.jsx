@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { supabase } from '../lib/supabaseClient.js'
-import { ALERT_CATEGORIES, DEFAULT_PREFERENCES, parsePreferences, togglePreference, preferenceArgs } from '../lib/notificationPreferences.js'
+import { ALERT_CATEGORIES, DEFAULT_PREFERENCES, deliveryPreferenceArgs, parseDeliveryPreferences, parsePreferences, togglePreference, preferenceArgs } from '../lib/notificationPreferences.js'
 import { notificationText } from '../lib/notificationCopy.js'
 import Icon from './Icon.jsx'
 import LoadError from './LoadError.jsx'
 
+const deliveryLabels = {
+  16: 'Viewings, agreements, handovers, returns and lease reminders',
+  32: 'Simulated payment confirmations',
+}
+
 export default function NotificationPreferences({ userId }) {
+  const { hash } = useLocation()
   const { locale, t } = useLocale()
   const toast = useToast()
   const copy = (text) => notificationText(locale, text)
@@ -16,8 +23,12 @@ export default function NotificationPreferences({ userId }) {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [deliveryAvailable, setDeliveryAvailable] = useState(false)
   const active = useRef(null)
   const mutation = useRef(null)
+  const disclosure = useRef(null)
+  const appLocale = useRef(locale)
+  appLocale.current = locale
 
   const load = useCallback(async () => {
     active.current?.abort()
@@ -28,11 +39,15 @@ export default function NotificationPreferences({ userId }) {
     setSaved(null)
     setDraft(null)
     try {
-      const { data, error } = await supabase.from('notification_preferences')
-        .select('email_mask,revision').eq('user_id', userId).abortSignal(controller.signal).maybeSingle()
+      const loadFields = (fields) => supabase.from('notification_preferences')
+        .select(fields).eq('user_id', userId).abortSignal(controller.signal).maybeSingle()
+      let { data, error } = await loadFields('email_mask,revision,email_delivery_enabled,email_locale')
+      const supportsDelivery = !['42703', 'PGRST204'].includes(error?.code)
+      if (!supportsDelivery) ({ data, error } = await loadFields('email_mask,revision'))
       if (error) throw error
-      const parsed = parsePreferences(data ?? DEFAULT_PREFERENCES)
+      const parsed = parseDeliveryPreferences(data ?? DEFAULT_PREFERENCES, appLocale.current)
       if (active.current === controller) {
+        setDeliveryAvailable(supportsDelivery)
         setSaved(parsed)
         setDraft(parsed)
       }
@@ -57,7 +72,14 @@ export default function NotificationPreferences({ userId }) {
     }
   }, [load])
 
-  const changed = Boolean(draft && saved && draft.email_mask !== saved.email_mask)
+  useEffect(() => {
+    if (hash === '#notification-preferences' && disclosure.current) disclosure.current.open = true
+  }, [hash])
+
+  const deliveryChanged = Boolean(draft && saved &&
+    (draft.email_delivery_enabled !== saved.email_delivery_enabled ||
+      (draft.email_delivery_enabled && draft.email_locale !== saved.email_locale)))
+  const changed = Boolean(draft && saved && (draft.email_mask !== saved.email_mask || deliveryChanged))
 
   function reload() {
     setError('')
@@ -73,11 +95,18 @@ export default function NotificationPreferences({ userId }) {
     setBusy(true)
     setError('')
     try {
-      const { data, error } = await supabase.rpc('save_notification_preferences', preferenceArgs(draft))
-        .abortSignal(controller.signal)
+      const saveDelivery = deliveryChanged || draft.email_delivery_enabled
+      const api = saveDelivery ? 'save_notification_delivery_preferences' : 'save_notification_preferences'
+      const args = saveDelivery ? deliveryPreferenceArgs(draft) : preferenceArgs(draft)
+      const { data, error } = await supabase.rpc(api, args).abortSignal(controller.signal)
       if (error) throw error
-      const parsed = parsePreferences(data)
-      if (parsed.email_mask !== draft.email_mask) throw new Error('Unconfirmed')
+      const parsed = saveDelivery
+        ? parseDeliveryPreferences(data)
+        : { ...saved, ...parsePreferences(data) }
+      if (parsed.email_mask !== draft.email_mask || (saveDelivery &&
+          (data.email_delivery_enabled !== draft.email_delivery_enabled || data.email_locale !== draft.email_locale))) {
+        throw new Error('Unconfirmed')
+      }
       if (mutation.current === controller) {
         setSaved(parsed)
         setDraft(parsed)
@@ -105,8 +134,8 @@ export default function NotificationPreferences({ userId }) {
 
   return (
     <section className="notification-settings" aria-label={copy('Notification preferences')}>
-      <details className="notification-preferences">
-        <summary>
+      <details className="notification-preferences" ref={disclosure}>
+        <summary id="notification-preferences">
           <Icon name="sliders" size={20} />
           <span className="notification-preferences__label">
             <strong>{copy('Email preferences')}</strong>
@@ -117,24 +146,45 @@ export default function NotificationPreferences({ userId }) {
           <Icon name="chevronDown" size={18} className="notification-preferences__chevron" />
         </summary>
         <div className="notification-preferences__body">
-          <p>{copy('Email delivery is off. In-app notifications are still available.')}</p>
+          <p>{copy(saved?.email_delivery_enabled
+            ? 'Email alerts are enabled for the categories you select. Email availability depends on the service.'
+            : 'Email delivery is off. In-app notifications are still available.')}</p>
           {loading && <p role="status">{copy('Checking alert preferences…')}</p>}
           {!loading && !draft && <LoadError onRetry={reload}>{copy(error)}</LoadError>}
           {error && draft && <p role="alert" className="form-error">{copy(error)}</p>}
           {!loading && draft && (
             <form onSubmit={save}>
               <fieldset disabled={busy}>
-                <legend className="sr-only">{copy('Email alert categories')}</legend>
+                <legend className="sr-only">{copy('Email preferences')}</legend>
+                {deliveryAvailable && <div className="notification-preferences__delivery">
+                  <label className="notification-preferences__row">
+                    <span>{copy('Enable email alerts')}</span>
+                    <input type="checkbox" role="switch" checked={draft.email_delivery_enabled} onChange={(event) => {
+                      const { checked } = event.target
+                      setDraft((previous) => ({ ...previous, email_delivery_enabled: checked }))
+                    }} />
+                  </label>
+                  {draft.email_delivery_enabled && <div className="field">
+                    <label htmlFor="notification-email-locale">{copy('Email language')}</label>
+                    <select id="notification-email-locale" value={draft.email_locale} onChange={(event) => {
+                      const { value } = event.target
+                      setDraft((previous) => ({ ...previous, email_locale: value }))
+                    }}>
+                      <option value="en">English</option>
+                      <option value="fil">Filipino</option>
+                    </select>
+                  </div>}
+                </div>}
                 <div className="notification-preferences__categories">
                   {ALERT_CATEGORIES.map(({ bit, label }) => (
                     <label className="notification-preferences__row" key={bit}>
-                      <span>{copy(label)}</span>
+                      <span>{copy(deliveryAvailable ? deliveryLabels[bit] ?? label : label)}</span>
                       <input
                         type="checkbox"
                         checked={Boolean(draft.email_mask & bit)}
                         onChange={(event) => {
                           const { checked } = event.target
-                          setDraft((previous) => togglePreference(previous, bit, checked))
+                          setDraft((previous) => ({ ...previous, ...togglePreference(previous, bit, checked) }))
                         }}
                       />
                     </label>

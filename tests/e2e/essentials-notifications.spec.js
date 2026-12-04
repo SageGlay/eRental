@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { join } from 'node:path'
 import { apiError, calls, json, mockMarketplace, OWNER_ID, sessionFor, test, USER_ID } from './fixtures.js'
 
 const entityId = '51000000-0000-4000-8000-000000000001'
@@ -51,6 +52,12 @@ async function fixture(page, rows, options) {
       }
       expect(url.searchParams.get('recipient_id')).toBe('eq.' + actor)
       let filtered = url.searchParams.has('read_at') ? own.filter((item) => !item.read_at) : own
+      const eventFilter = url.searchParams.get('event_type')
+      if (eventFilter) {
+        const included = eventFilter.startsWith('in.(')
+        const events = eventFilter.slice(included ? 4 : 8, -1).split(',')
+        filtered = filtered.filter(({ event_type }) => events.includes(event_type) === included)
+      }
       const count = filtered.length
       const offset = Number(url.searchParams.get('offset') ?? 0)
       if (method === 'GET') {
@@ -78,9 +85,53 @@ async function fixture(page, rows, options) {
       await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } })
       return true
     }
-    return false
+    return options?.override?.(route, { url, method, body }) ?? false
   }, options)
   return { state, model }
+}
+
+async function mockNotificationSocket(page) {
+  const joins = []
+  const leaves = []
+  await page.routeWebSocket('wss://test-project.supabase.co/**', (socket) => {
+    socket.onMessage((frame) => {
+      const [joinRef, ref, topic, event, payload] = JSON.parse(frame)
+      const reply = (response) => socket.send(JSON.stringify([joinRef, ref, topic, 'phx_reply', { status: 'ok', response }]))
+      if (event === 'phx_join') {
+        const bindings = payload.config.postgres_changes?.map((binding, index) => ({ ...binding, id: index + 1 })) ?? []
+        if (bindings.some(({ table }) => table === 'notifications')) {
+          joins.push({ socket, joinRef, topic, bindings })
+          expect(payload.config.postgres_changes_options).toEqual({ wait: true })
+        }
+        reply({ postgres_changes: bindings })
+      } else if (event === 'heartbeat' || event === 'phx_leave') {
+        if (event === 'phx_leave') leaves.push(topic)
+        reply({})
+      }
+    })
+  })
+  return { joins, leaves }
+}
+
+function emitNotificationChange(subscription, type) {
+  const { socket, joinRef, topic, bindings } = subscription
+  const binding = bindings.find((item) => item.event === type)
+  socket.send(JSON.stringify([joinRef, null, topic, 'postgres_changes', {
+    ids: [binding.id], data: {
+      type, schema: 'public', table: 'notifications', commit_timestamp: '2026-12-04T02:01:00Z',
+      columns: [{ name: 'event_type', type: 'text' }], record: { event_type: 'review_published' },
+    },
+  }]))
+}
+
+async function capture(page, filename, target) {
+  const directory = process.env.ERENTAL_NOTIFICATION_CAPTURE_DIR
+  if (directory) {
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    const options = { path: join(directory, filename), animations: 'disabled' }
+    if (target) await target.screenshot(options)
+    else await page.screenshot({ ...options, fullPage: true })
+  }
 }
 
 test('notification links use confirmed events and read changes persist across filters and refresh', async ({ page }) => {
@@ -163,27 +214,37 @@ test('notification paging uses stable order and only recognized internal destina
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await expect(items).toHaveCount(3)
   await expect(page.getByText('Page 2 of 2')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your activity' })).toBeFocused()
   await page.goBack()
   await expect(items).toHaveCount(15)
+  await page.getByLabel('Category', { exact: true }).selectOption('account')
+  await expect(items).toHaveCount(1)
+  await expect(items.first()).toContainText('Account update')
 })
 
 test('logout and subsequent login replace notification content and badges with the new account’s records', async ({ page }) => {
+  const { joins, leaves } = await mockNotificationSocket(page)
   await fixture(page, [
     row(1, 'inquiry_received'),
     row(2, 'simulated_refund_recorded', { recipient_id: OWNER_ID, read_at: '2026-03-03T12:00:00Z' }),
-  ])
+  ], { realtime: true })
   await page.goto('/notifications')
   await expect(page.getByRole('link', { name: 'New rental inquiry' })).toBeVisible()
+  await expect.poll(() => joins.length).toBe(1)
+  expect(joins[0].bindings.every(({ filter }) => filter === 'recipient_id=eq.' + USER_ID)).toBe(true)
   await page.getByLabel('My account', { exact: true }).click()
   await page.getByRole('button', { name: 'Log out', exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.locator('.notification-bell')).toHaveCount(0)
+  await expect.poll(() => leaves).toContain(joins[0].topic)
   await page.getByLabel('Email', { exact: true }).fill('owner@example.test')
   await page.getByLabel('Password', { exact: true }).fill('fixture-password')
   await page.getByRole('button', { name: 'Log in', exact: true }).click()
   await page.getByRole('link', { name: 'Notifications, 0 unread' }).click()
   await expect(page.getByRole('link', { name: 'Simulated refund recorded' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'New rental inquiry' })).toHaveCount(0)
+  await expect.poll(() => joins.length).toBe(2)
+  expect(joins[1].bindings.every(({ filter }) => filter === 'recipient_id=eq.' + OWNER_ID)).toBe(true)
 })
 
 test('guest notification entry requires authentication and has no personal data requests', async ({ page }) => {
@@ -260,7 +321,7 @@ test('email preview preferences use opt-in and reload the confirmed revision aft
   await expect(application).toBeChecked()
 })
 
-test('Filipino notification activity and email controls fit both themes and five viewport widths', async ({ page }) => {
+test('Filipino notification activity and email controls fit both themes at narrow, tablet and desktop widths', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('erental-locale', 'fil')
     localStorage.setItem('erental-theme', 'system')
@@ -278,7 +339,7 @@ test('Filipino notification activity and email controls fit both themes and five
   for (const theme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    for (const width of [320, 390, 768, 1024, 1440]) {
+    for (const width of [320, 360, 390, 768, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 })
       await expect.poll(() => page.evaluate(() =>
         document.documentElement.scrollWidth <= window.innerWidth,
@@ -286,4 +347,198 @@ test('Filipino notification activity and email controls fit both themes and five
       await expect(checkbox).toBeVisible()
     }
   }
+})
+
+test('Manila-date groups, categories and unread filters preserve historical rental reminders', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 950 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date('2026-12-04T02:30:00Z'))
+  await fixture(page, [
+    row(1, 'secure_payment_due_today', { created_at: '2026-12-03T23:30:00Z' }),
+    row(2, 'lease_expiration_7_days', { created_at: '2026-12-03T01:50:00Z' }),
+    row(3, 'rental_agreement_published', { created_at: '2026-12-01T02:00:00Z', read_at: '2026-12-02T02:00:00Z' }),
+    row(4, 'message_received', { created_at: '2026-11-28T02:00:00Z', read_at: '2026-11-29T02:00:00Z' }),
+  ])
+  await page.goto('/notifications')
+  const payment = page.getByRole('link', { name: 'Payment due date reminder' })
+  const expiration = page.getByRole('link', { name: 'Lease expiration reminder' })
+  await expect(page.getByRole('list', { name: 'Today', exact: true }).locator('time')).toHaveAttribute('datetime', '2026-12-03T23:30:00Z')
+  await expect(page.getByRole('list', { name: 'Yesterday', exact: true }).getByRole('link')).toHaveText('Lease expiration reminder')
+  await expect(page.getByRole('heading', { name: 'Earlier this week' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Earlier activity' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Notifications, 2 unread' })).toBeVisible()
+  await capture(page, 'notification-center-desktop-light-en.png')
+  await capture(page, 'notification-payment-reminder-desktop-light-en.png', page.getByRole('list', { name: 'Today', exact: true }))
+  await capture(page, 'notification-lease-expiration-desktop-light-en.png', page.getByRole('list', { name: 'Yesterday', exact: true }))
+
+  const category = page.getByLabel('Category', { exact: true })
+  await category.selectOption('payments')
+  await expect(page).toHaveURL(/category=payments/)
+  await expect(payment).toBeVisible()
+  await expect(expiration).toHaveCount(0)
+  await category.selectOption('leases')
+  await expect(payment).toHaveCount(0)
+  await expect(expiration).toHaveAttribute('href', '/rentals/' + entityId)
+  await category.selectOption('messages')
+  await page.getByRole('button', { name: 'Unread', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'No unread notifications in this category' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show all categories' }).click()
+  await expect(page.locator('.notification-row')).toHaveCount(2)
+  await expect(page.getByRole('heading', { name: 'Unread activity' })).toBeFocused()
+  await capture(page, 'notification-unread-desktop-light-en.png')
+
+  await page.evaluate(() => {
+    localStorage.setItem('erental-locale', 'fil')
+    localStorage.setItem('erental-theme', 'dark')
+  })
+  await page.setViewportSize({ width: 390, height: 1240 })
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.getByRole('link', { name: 'Paalala sa takdang petsa ng bayad' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Paalala sa pagtatapos ng lease' })).toBeVisible()
+  await capture(page, 'notification-unread-mobile-dark-fil.png')
+})
+
+test('an inaccessible historical rental opens its guarded recovery state', async ({ page }) => {
+  await fixture(page, [row(1, 'lease_expiration_1_day', { read_at: '2026-02-01T10:00:00Z' })], {
+    override: async (route, { url }) => {
+      if (url.pathname !== '/rest/v1/bookings') return false
+      await json(route, [])
+      return true
+    },
+  })
+  await page.goto('/notifications')
+  await page.getByRole('link', { name: 'Lease expiration reminder' }).click()
+  await expect(page).toHaveURL(new RegExp('/rentals/' + entityId + '$'))
+  await expect(page.getByRole('alert')).toContainText('This rental record could not be loaded.')
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+})
+
+test('notification socket events reload recipient-scoped data and reconnect recovers missed updates', async ({ page }) => {
+  const { joins } = await mockNotificationSocket(page)
+  const { state, model } = await fixture(page, [row(1, 'inquiry_received')], { realtime: true })
+  await page.goto('/notifications')
+  await expect.poll(() => joins.length).toBe(1)
+  await expect(page.getByRole('link', { name: 'Notifications, 1 unread' })).toBeVisible()
+  expect(joins[0].bindings).toEqual(['INSERT', 'UPDATE'].map((event, index) => ({
+    schema: 'public', table: 'notifications', event, filter: 'recipient_id=eq.' + USER_ID,
+    select: ['id', 'recipient_id', 'read_at'], id: index + 1,
+  })))
+
+  state.rows.push(row(2, 'secure_payment_due_today'))
+  emitNotificationChange(joins[0], 'INSERT')
+  emitNotificationChange(joins[0], 'INSERT')
+  await expect(page.getByRole('link', { name: 'Payment due date reminder' })).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Notifications, 2 unread' })).toBeVisible()
+  await expect(page.getByText('New rental review')).toHaveCount(0)
+  state.rows[0].read_at = '2026-12-04T02:00:00Z'
+  emitNotificationChange(joins[0], 'UPDATE')
+  await expect(page.getByRole('button', { name: 'Mark New rental inquiry as read' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Notifications, 1 unread' })).toBeVisible()
+
+  joins[0].socket.close({ code: 1011 })
+  state.rows.push(row(3, 'lease_expiration_7_days'))
+  await expect.poll(() => joins.length).toBe(2)
+  await expect(page.getByRole('link', { name: 'Lease expiration reminder' })).toBeVisible()
+  expect(calls(model, '/rest/v1/notifications', 'GET').every(({ search }) => search.includes('recipient_id=eq.' + USER_ID))).toBe(true)
+
+  const { socket, joinRef, topic } = joins[1]
+  await socket.send(JSON.stringify([joinRef, null, topic, 'phx_close', {}]))
+  await expect.poll(() => page.evaluate(async () => {
+    const { supabase } = await import('/src/lib/supabaseClient.js')
+    return supabase.getChannels().filter((channel) => channel.topic.startsWith('realtime:notifications-')).length
+  })).toBe(0)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(() => joins.length).toBe(3)
+})
+
+test('in-app read changes reach another tab when both realtime sockets are unavailable', async ({ page }) => {
+  const rows = [row(1, 'secure_payment_due_today')]
+  await fixture(page, rows)
+  const second = await page.context().newPage()
+  await fixture(second, rows)
+  await second.addInitScript(() => Object.defineProperty(document, 'hidden', { get: () => true }))
+  await second.goto('/notifications?view=unread')
+  await expect(second.getByRole('link', { name: 'Payment due date reminder' })).toBeVisible()
+  await page.goto('/notifications')
+  await page.getByRole('button', { name: 'Mark Payment due date reminder as read' }).click()
+  await expect(second.getByRole('heading', { name: 'You’re all caught up' })).toBeVisible()
+  await expect(second.getByRole('link', { name: 'Notifications, 0 unread' })).toBeVisible()
+})
+
+test('unavailable realtime polls every 30 seconds while visible and resumes on visibility changes', async ({ page }) => {
+  await page.clock.install()
+  const { state, model } = await fixture(page, [])
+  await page.goto('/notifications')
+  await expect(page.getByRole('heading', { name: 'No notifications yet' })).toBeVisible()
+  await page.clock.runFor(200)
+  const listCalls = () => calls(model, '/rest/v1/notifications', 'GET').length
+  const initialReads = listCalls()
+  state.rows.push(row(1, 'secure_payment_due_today'))
+  await page.clock.runFor(29900)
+  await expect(page.getByRole('link', { name: 'Payment due date reminder' })).toBeVisible()
+  expect(listCalls()).toBe(initialReads + 1)
+  state.rows.push(row(2, 'lease_expiration_7_days'))
+  await page.clock.runFor(30000)
+  await expect(page.getByRole('link', { name: 'Lease expiration reminder' })).toBeVisible()
+  expect(listCalls()).toBe(initialReads + 2)
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  state.rows.push(row(3, 'rental_agreement_published'))
+  await page.clock.runFor(60000)
+  expect(listCalls()).toBe(initialReads + 2)
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.clock.runFor(200)
+  await expect(page.getByRole('link', { name: 'Rental agreement available' })).toBeVisible()
+})
+
+test('the email preference link opens consent settings and saves explicit opt-in, language and opt-out', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  let prefs = { email_mask: 0, revision: 0, email_delivery_enabled: false, email_locale: 'en' }
+  const { model } = await fixture(page, [], {
+    override: async (route, { url, body }) => {
+      if (url.pathname === '/rest/v1/notification_preferences') {
+        await json(route, [prefs])
+      } else if (url.pathname === '/rest/v1/rpc/save_notification_delivery_preferences') {
+        expect(body.p_revision).toBe(prefs.revision)
+        prefs = { email_mask: body.p_email, revision: prefs.revision + 1,
+          email_delivery_enabled: body.p_email_delivery_enabled, email_locale: body.p_email_locale }
+        await json(route, prefs)
+      } else return false
+      return true
+    },
+  })
+  await page.goto('/notifications#notification-preferences')
+  const preferences = page.getByRole('region', { name: 'Notification preferences' })
+  await expect(preferences.locator('summary')).toHaveAttribute('id', 'notification-preferences')
+  await expect(preferences.locator('details')).toHaveJSProperty('open', true)
+  await expect(preferences.locator('summary')).toBeFocused()
+  const consent = preferences.getByRole('switch', { name: 'Enable email alerts' })
+  await expect(consent).not.toBeChecked()
+  await expect(preferences.getByText('Email delivery is off.', { exact: false })).toBeVisible()
+  await capture(page, 'notification-preferences-desktop-light-en.png')
+  await consent.focus()
+  await page.keyboard.press('Space')
+  await preferences.getByLabel('Email language').selectOption('fil')
+  await preferences.getByRole('checkbox', { name: 'Payment reminders and checkout issues' }).check()
+  await preferences.getByRole('button', { name: 'Save preferences' }).click()
+  await expect(preferences.getByText('Email alerts are enabled', { exact: false })).toBeVisible()
+  await capture(page, 'notification-preferences-opted-in-desktop-light-en.png')
+  await page.reload()
+  await expect(consent).toBeChecked()
+  await expect(preferences.getByLabel('Email language')).toHaveValue('fil')
+  await consent.uncheck()
+  await preferences.getByRole('button', { name: 'Save preferences' }).click()
+  await expect(preferences.getByText('Email delivery is off.', { exact: false })).toBeVisible()
+  expect(calls(model, '/rest/v1/rpc/save_notification_delivery_preferences', 'POST').map(({ body }) => body)).toEqual([
+    { p_email: 8, p_revision: 0, p_email_delivery_enabled: true, p_email_locale: 'fil' },
+    { p_email: 8, p_revision: 1, p_email_delivery_enabled: false, p_email_locale: 'fil' },
+  ])
 })

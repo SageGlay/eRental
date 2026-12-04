@@ -39,6 +39,8 @@ const paths = {
   logOut: 'M10 3H3v18h7 M8 12h14 m-5-5 5 5-5 5',
   grid: 'M3 3h7v7H3V3 M14 3h7v7h-7V3 M3 14h7v7H3v-7 M14 14h7v7h-7v-7',
   clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 6v6l4 2',
+  wallet: 'M20 8V5H5a2 2 0 0 0 0 4h16v10H5a2 2 0 0 1-2-2V7 M21 13h-5v3h5 M17.5 14.5h.01',
+  file: 'M6 3h8l4 4v14H6V3Z M14 3v5h4 M9 12h6 M9 16h6',
 }
 
 export default function Icon({

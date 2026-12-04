@@ -166,6 +166,15 @@ test('simulated rental and deposit rows produce one booking-level payment and re
 })
 
 test('only recipients see notifications and read RPCs preserve trusted content, other users and prior timestamps', async () => {
+  const realtimeMigration = read('supabase/migrations/20261204095216_notification_realtime.sql')
+  await query('CREATE PUBLICATION supabase_realtime')
+  await assert.rejects(query(realtimeMigration), /Review the Realtime publication/)
+  await query("ALTER PUBLICATION supabase_realtime SET (publish = 'insert, update')")
+  await query(realtimeMigration)
+  await query(realtimeMigration)
+  assert.equal(await query(`SELECT array_to_string(attnames, ',') FROM pg_catalog.pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'notifications'`), 'id,recipient_id,read_at')
+
   const id = uuid(50)
   await fixtureChange(renter, booking(id))
   await fixtureChange(owner, bookingStatus(id, 'accepted'))

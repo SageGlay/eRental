@@ -7,6 +7,9 @@ const filipino = new Map([
   ['Choose which updates to receive by email.', 'Piliin kung aling mga update ang gusto mong matanggap sa email.'],
   ['Unsaved changes', 'May pagbabago pang hindi nase-save'],
   ['Email delivery is off. In-app notifications are still available.', 'Naka-off ang pagpapadala ng email. Makikita pa rin ang mga notification sa app.'],
+  ['Email alerts are enabled for the categories you select. Email availability depends on the service.', 'Naka-on ang mga alerto sa email para sa mga uring pinili mo. Nakadepende sa serbisyo ang pagpapadala ng email.'],
+  ['Enable email alerts', 'I-on ang mga alerto sa email'],
+  ['Email language', 'Wika ng mga email'],
   ['Email alert categories', 'Mga uri ng alerto sa email'],
   ['New rental inquiries', 'Mga bagong tanong tungkol sa renta'],
   ['Application and rental status', 'Status ng application at renta'],
@@ -14,6 +17,8 @@ const filipino = new Map([
   ['Payment reminders and checkout issues', 'Mga paalala sa bayad at problema sa checkout'],
   ['Contracts, handovers, returns and disputes', 'Mga kasunduan, pag-abot, pagsasauli at reklamo'],
   ['Funding, rental releases and settlements', 'Pagpopondo, pag-release ng bayad at settlement'],
+  ['Viewings, agreements, handovers, returns and lease reminders', 'Mga pagtingin, kasunduan, pag-abot, pagsasauli at paalala sa lease'],
+  ['Simulated payment confirmations', 'Mga kumpirmasyon ng test na bayad'],
   ['Checking alert preferences…', 'Tinitingnan ang mga kagustuhan sa alerto…'],
   ['Preferences could not be checked. Try again.', 'Hindi matingnan ang mga kagustuhan. Subukang muli.'],
   ['Alert preferences saved.', 'Na-save ang mga kagustuhan sa alerto.'],
@@ -25,6 +30,20 @@ const filipino = new Map([
   ['Checking unread count…', 'Tinitingnan ang dami ng hindi pa nababasa…'],
   ['Show notifications', 'Ipakita ang mga notification'],
   ['All notifications', 'Lahat ng notification'],
+  ['Category', 'Uri ng notification'],
+  ['All categories', 'Lahat ng uri'],
+  ['Rentals and applications', 'Mga renta at aplikasyon'],
+  ['Payments', 'Mga bayad'],
+  ['Messages', 'Mga mensahe'],
+  ['Viewings', 'Mga pagtingin sa renta'],
+  ['Agreements and handovers', 'Mga kasunduan at pag-abot'],
+  ['Leases and renewals', 'Mga lease at pag-renew'],
+  ['Account and security', 'Account at seguridad'],
+  ['Reminder', 'Paalala'],
+  ['No notifications in this category', 'Walang notification sa uring ito'],
+  ['No unread notifications in this category', 'Walang hindi pa nababasang notification sa uring ito'],
+  ['Choose another category to see more activity.', 'Pumili ng ibang uri para makakita ng iba pang update.'],
+  ['Show all categories', 'Ipakita ang lahat ng uri'],
   ['Unread', 'Hindi pa nababasa'],
   ['Your activity', 'Iyong aktibidad'],
   ['Unread activity', 'Mga hindi pa nababasang update'],
@@ -41,7 +60,8 @@ const filipino = new Map([
   ['Show all notifications', 'Ipakita ang lahat ng notification'],
   ['Today', 'Ngayon'],
   ['Yesterday', 'Kahapon'],
-  ['Earlier', 'Mas maaga'],
+  ['Earlier this week', 'Mas maaga ngayong linggo'],
+  ['Earlier activity', 'Mga naunang update'],
   ['Mark as read', 'Markahan bilang nabasa'],
   ['Read', 'Nabasa'],
   ['Notification pages', 'Mga pahina ng notification'],
@@ -80,8 +100,8 @@ const filipinoEvents = new Map([
   ['rental_agreement_mutual', ['Tinanggap ng magkabilang panig ang kasunduan', 'Buksan ang record ng renta para sa mga susunod na hakbang.']],
   ['secure_settlement_appeal_opened', ['Humiling ng pagsusuri ng settlement', 'Humiling ng hiwalay na pagsusuri. Walang pagbabago sa mga naunang financial record.']],
   ['secure_settlement_appeal_reviewed', ['Naitala ang pagsusuri ng settlement', 'Tingnan ang mga natuklasan sa record ng renta.']],
-  ['secure_payment_due_soon', ['Malapit na ang takdang bayad', 'Tingnan ang napagkasunduang iskedyul ng bayad. Walang awtomatikong singil.']],
-  ['secure_payment_overdue', ['Lumampas sa takdang petsa ang bayad', 'Tingnan ang natitirang napagkasunduang obligasyon. Walang awtomatikong multa.']],
+  ['secure_payment_due_soon', ['Paalala sa iskedyul ng bayad', 'Tingnan ang napagkasunduang iskedyul para sa kasalukuyang status. Walang awtomatikong singil.']],
+  ['secure_payment_overdue', ['Abiso sa lumampas na takdang bayad', 'Lampas na sa takdang petsa ang bayad noong ipadala ang abisong ito. Tingnan ang kasalukuyang status. Walang awtomatikong multa.']],
   ['secure_funding_confirmed', ['Kumpirmado ang test na pagpopondo', 'Tingnan ang nakahawak na balanse at mga hakbang sa pag-verify. Walang totoong perang inilipat.']],
   ['secure_checkout_failed', ['Hindi natuloy ang test checkout', 'Tingnan ang record ng bayad bago subukang muli.']],
   ['secure_dispute_opened', ['Nagbukas ng reklamo sa transaksyon', 'Suriin ang kaso at isumite ang iyong salaysay. Nakahinto ang mga natitirang release.']],
@@ -101,21 +121,60 @@ const filipinoEvents = new Map([
   ['rental_check_in', ['Naitala ang check-in ng renta', 'Tingnan ang naitalang kondisyon ng renta.']],
   ['rental_check_out', ['Naitala ang check-out ng renta', 'Tingnan ang naitalang kondisyon sa pagsasauli.']],
   ['conversation_report_resolved', ['Nalutas ang ulat tungkol sa pag-uusap', 'Buksan ang pag-uusap para makita ang status ng ulat.']],
+  ['secure_payment_due_today', ['Paalala sa takdang petsa ng bayad', 'Dumating na ang takdang petsa ng isang bayad. Tingnan ang kasalukuyang status sa iskedyul ng bayad. Walang awtomatikong singil.']],
+  ['secure_payment_overdue_followup', ['Follow-up sa lumampas na takdang bayad', 'May natitirang bayad noong ipadala ang abisong ito. Tingnan ang kasalukuyang iskedyul. Walang awtomatikong multa.']],
+  ['viewing_reminder', ['Paalala sa pagtingin sa renta', 'Buksan ang appointment para sa pinakabagong kumpirmadong petsa at oras.']],
+  ['rental_agreement_reminder', ['Paalala sa pagtanggap ng kasunduan', 'May kasunduang naghihintay ng sagot mo noong ipadala ang paalalang ito. Tingnan ang pinakabagong bersyon at status sa tala ng renta.']],
+  ['rental_handover_agreement_pending', ['Status ng kasunduan bago ang pag-abot', 'Hinihintay pa ang pagtanggap sa kasunduan noong ipadala ito. Tingnan sa tala ng renta ang mga hakbang sa pag-abot.']],
+  ['rental_handover_payment_pending', ['Status ng bayad bago ang pag-abot', 'Hinihintay pa ang unang bayad noong ipadala ito. Tingnan sa tala ng renta ang status ng bayad at pag-abot.']],
+  ['rental_handover_evidence_required', ['Paalala sa ebidensya ng pag-abot', 'Hinihintay pa ang ebidensya ng pag-abot noong ipadala ito. Buksan ang tala ng renta para sa kasalukuyang status.']],
+  ['rental_handover_acknowledgment_required', ['Paalala sa pagkilala sa pag-abot', 'Hinihintay pa ang pagkilala sa pag-abot noong ipadala ito. Buksan ang tala ng renta para sa kasalukuyang status.']],
+  ['rental_handover_review_pending', ['Update sa pagsusuri ng pag-abot', 'Sinusuri pa ang pag-abot noong ipadala ito. Buksan ang tala ng renta para sa kasalukuyang status.']],
+  ['rental_return_upcoming', ['Paalala sa pagsasauli ng renta', 'Buksan ang tala ng renta para sa napagkasunduang petsa at mga hakbang sa pagsasauli.']],
+  ['rental_return_due_today', ['Paalala sa takdang petsa ng pagsasauli', 'Dumating na ang takdang petsa ng pagsasauli. Buksan ang tala ng renta para sa kasalukuyang status.']],
+  ['rental_return_overdue', ['Abiso sa lumampas na petsa ng pagsasauli', 'Lumampas na ang takdang petsa ng pagsasauli noong ipadala ang abisong ito. Tingnan ang mga update sa tala ng renta.']],
+  ['lease_expiration_30_days', ['Paalala sa pagtatapos ng lease', 'Ipinadala ang paalalang ito nang malapit na ang takdang pagtatapos. Tingnan sa tala ng renta ang kasalukuyang petsa at mga opsyon sa pag-renew.']],
+  ['lease_renewal_requested', ['May kahilingang i-renew ang lease', 'Humiling ang nangungupahan ng bagong termino ng lease. Tingnan ang aplikasyon at kasalukuyang status sa tala ng pag-renew.']],
+  ['lease_renewal_accepted', ['Tinanggap ang aplikasyon sa pag-renew ng lease', 'Buksan ang tala ng pag-renew para sa kasunduan at mga susunod na hakbang.']],
+  ['lease_renewal_declined', ['Tinanggihan ang aplikasyon sa pag-renew ng lease', 'Buksan ang tala ng pag-renew para sa desisyon.']],
 ])
 
 export function notificationEventCopy(locale, type, display) {
   if (locale !== 'fil') return display
-  const [title, description] = filipinoEvents.get(type) ?? ['Update sa account', 'May update sa iyong account.']
+  const copyType = type === 'lease_expiration_7_days' || type === 'lease_expiration_1_day' ? 'lease_expiration_30_days' : type
+  const [title, description] = filipinoEvents.get(copyType) ?? ['Update sa account', 'May update sa iyong account.']
   return { ...display, title, description }
 }
 
 const timestamp = {
-  en: new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short' }),
-  fil: new Intl.DateTimeFormat('fil-PH', { dateStyle: 'medium', timeStyle: 'short' }),
+  en: new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }),
+  fil: new Intl.DateTimeFormat('fil-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }),
 }
 
 export function formatNotificationTime(locale, value) {
+  if (!value) return ''
   const date = new Date(value)
   if (!Number.isFinite(date.getTime())) return ''
   return timestamp[locale === 'fil' ? 'fil' : 'en'].format(date)
+}
+
+const manilaDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+const dayMs = 24 * 60 * 60 * 1000
+
+function manilaDayNumber(date) {
+  const parts = Object.fromEntries(manilaDate.formatToParts(date).map(({ type, value }) => [type, value]))
+  return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) / dayMs
+}
+
+export function notificationDateGroup(value, now = new Date()) {
+  const date = new Date(value)
+  if (!value || !Number.isFinite(date.getTime())) return 'Earlier activity'
+  const today = manilaDayNumber(now)
+  const day = manilaDayNumber(date)
+  if (day === today) return 'Today'
+  if (day === today - 1) return 'Yesterday'
+  const daysSinceMonday = (new Date(today * dayMs).getUTCDay() + 6) % 7
+  return day >= today - daysSinceMonday && day < today ? 'Earlier this week' : 'Earlier activity'
 }
