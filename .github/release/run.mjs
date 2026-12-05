@@ -41,35 +41,39 @@ async function main() {
   await validatePredecessor(api, stage, env)
   if (mode === 'guard') return
 
-  requireCondition(/^[1-9]\d{0,19}$/.test(env.GITHUB_RUN_ID ?? ''), 'The release run ID is missing.')
+  requireCondition(/^[1-9]\\d{0,19}$/.test(env.GITHUB_RUN_ID ?? ''), 'The release run ID is missing.')
   validateApproval(await api('/actions/runs/' + env.GITHUB_RUN_ID + '/approvals'), environment)
-  const assets = await checkLiveSite(api, env.GITHUB_SHA, stage === 'postmerge-smoke' ? undefined : release.baseline)
+  const assets = await checkLiveSite(api, env.GITHUB_SHA, release.frontendBaseline)
   const management = managementClient(env)
   const project = await management('Confirm the hosted Supabase project')
   requireCondition(project.ref === release.projectRef && project.status === 'ACTIVE_HEALTHY',
     'Supabase did not confirm the exact hosted project in healthy status.')
   const anon = await legacyAnonKey(management, env.SUPABASE_ANON_KEY || undefined)
   await verifyPublicApi(anon)
-  const staged = stageRelease(env.RUNNER_TEMP)
+  const staged = stageRelease(env.RUNNER_TEMP, env.GITHUB_SHA)
   try {
     const cli = supabaseOperation(staged.workdir, env)
     requireCondition(cli('Check the locked Supabase CLI', ['--version']).trim() === '3.5.0',
       'Supabase CLI must be exactly 3.5.0.')
     cli('Link isolated release to the verified Supabase project', ['link', '--project-ref', release.projectRef])
-    const upgraded = stage !== 'preflight' && stage !== 'database'
-    const before = inspectDatabase(cli, staged.predecessorVersions, upgraded)
+    const requireComplete = stage === 'edge' || stage === 'smoke'
+    const before = inspectDatabase(cli, staged.predecessorVersions, requireComplete)
 
     if (stage === 'preflight' || stage === 'database' || stage === 'edge') {
       const recovery = availableRecovery(await management('Read current managed backup and PITR metadata', '/database/backups'))
-      requireCondition(recovery.completed.length > 0 || recovery.pitr, 'No current managed recovery evidence is available.')
+      requireCondition(recovery.completed.length > 0 || recovery.pitr,
+        'No current managed recovery evidence is available.')
       if (stage === 'preflight') {
         for (const backup of recovery.completed.slice(0, 10)) {
-          summary('Completed recovery candidate backup:' + backup.id + ' at ' + new Date(backup.inserted_at).toISOString())
+          summary('Completed recovery candidate backup:' + backup.id + ' at ' +
+            new Date(backup.inserted_at).toISOString())
         }
         if (recovery.pitr) summary('Reported PITR window ' + new Date(recovery.pitr.earliest).toISOString() +
           ' through ' + new Date(recovery.pitr.latest).toISOString())
-        summary('Hosted baseline has ' + staged.predecessorVersions.length + ' reviewed versions. The dry run matches ' +
-          release.migrations.join(', ') + '.')
+        summary('Hosted schema checkpoint: ' + before.migrationState.applied + ' of ' +
+          release.migrations.length + ' release migrations applied.')
+        summary('Pending migrations in exact order: ' +
+          (before.migrationState.pending.length ? before.migrationState.pending.join(', ') : 'none'))
         summary('DDL table sizes in bytes ' + Object.entries(before.ddl_target_bytes ?? {})
           .map(([table, bytes]) => table + '=' + bytes).join(', '))
         return
@@ -80,10 +84,16 @@ async function main() {
 
     if (stage === 'database') {
       await validateGitHub(api, stage, env)
-      cli('Apply the exact reviewed migrations without Vault updates', ['db', 'push', '--remote', '--skip-vault', '--yes'])
+      if (before.migrationState.pending.length) {
+        cli('Apply only the exact pending reviewed migrations without Vault updates', [
+          'db', 'push', '--remote', '--skip-vault', '--yes',
+        ])
+      } else {
+        summary('The complete migration chain is already present; no database write was needed.')
+      }
       const after = inspectDatabase(cli, staged.predecessorVersions, true)
       verifyLedger(before.ledger, after.ledger)
-      summary('Verified all 41 reviewed migrations, no pending versions, preserved funding and release counts, and disabled automation.')
+      summary('Verified all 51 migrations, no pending versions, preserved immutable funding and release counts, and disabled automation.')
       return
     }
 
@@ -92,9 +102,11 @@ async function main() {
       await deployWorker(cli, management, anon, staged.workdir)
       return
     }
+
+    requireCondition(stage === 'smoke', 'Unsupported production release stage.')
     await verifyWorker(management, anon)
-    await smokeProduction(env, anon, stage === 'postmerge-smoke', assets)
-    summary('The verified production frontend, role boundaries, fixed-term rental, and reconciled ledger passed read-only smoke checks.')
+    await smokeProduction(env, anon, true, assets)
+    summary('The verified production frontend, participant boundaries, fixed-term rental, Action Center, and reconciled ledger passed smoke checks.')
   } finally {
     rmSync(staged.workdir, { recursive: true, force: true })
   }
@@ -103,8 +115,6 @@ async function main() {
 try {
   await main()
 } catch (error) {
-  // Error messages from arbitrary dependencies can contain request details. Our
-  // wrappers construct sanitized failures for the remote and subprocess calls.
   if (error instanceof Error && error.constructor === Error) console.error(error.message)
   else console.error('Production verification stopped on an unexpected response.')
   process.exitCode = 1
