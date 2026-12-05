@@ -4,9 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       release_sha:
-        description: Reviewed release head (full SHA)
+        description: Exact current main commit to verify (full SHA)
         required: true
-        default: '3629b4b71687fa1e54e22497796023b512196685'
         type: string
 
 permissions:
