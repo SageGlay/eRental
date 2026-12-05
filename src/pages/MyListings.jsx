@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
@@ -8,7 +8,9 @@ import { formatRate } from '../lib/format.js'
 import { photoUrl, sortedPhotos } from '../lib/photos.js'
 import { ownerInventoryCopy } from '../lib/ownerInventoryCopy.js'
 import { actionCenterText } from '../lib/actionCenter.js'
-import { manilaToday } from '../lib/secureDashboard.js'
+import { ownerBusinessText, inventoryCsv, MAX_INVENTORY_EXPORT } from '../lib/ownerBusiness.js'
+import { OwnerDrafts, OwnerSchedule } from '../components/OwnerBusinessWorkspace.jsx'
+import { downloadText, manilaToday } from '../lib/secureDashboard.js'
 import EmptyState from '../components/EmptyState.jsx'
 import LoadError from '../components/LoadError.jsx'
 import PageHeading from '../components/PageHeading.jsx'
@@ -18,6 +20,10 @@ import '../styles/owner-management.css'
 
 const VIEW_KEY = 'erental-owner-inventory-view'
 const PAGE_SIZE = 48
+const workspaceViews = [
+  ['inventory', 'Published listings'], ['drafts', 'Private drafts'],
+  ['calendar', 'Owner calendar'], ['history', 'Rental history'],
+]
 const FIELDS = [
   'id,title,price,price_period,status,location_text,rental_arrangement,categories(name,slug),listing_photos(storage_path,sort_order)',
   'open_rentals:bookings!bookings_listing_id_fkey(id)',
@@ -127,7 +133,7 @@ function Reservation({ reservation, copy }) {
   )
 }
 
-function ListingActions({ listing, copy, busy, updating, onStatus, onRemove }) {
+function ListingActions({ listing, copy, busy, updating, copying, onCopy, onStatus, onRemove }) {
   const manage = `/listings/${listing.id}/manage`
   const removalChecked = Array.isArray(listing.open_rentals)
   const hasOpenRental = removalChecked && listing.open_rentals.length > 0
@@ -145,6 +151,9 @@ function ListingActions({ listing, copy, busy, updating, onStatus, onRemove }) {
           <Link to={`/listings/${listing.id}`}>{copy('View public listing')}</Link>
           <Link to={`${manage}?section=calendar`}>{copy('Manage availability')}</Link>
           <Link to={`${manage}?section=rentals&group=pending`}>{copy('Review rental requests')}</Link>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onCopy(listing)}>
+            {copy(copying ? 'Copying…' : 'Duplicate as draft')}
+          </button>
           <button type="button" className="btn btn-ghost owner-inventory__remove" disabled={busy || !removalChecked || hasOpenRental} onClick={() => onRemove(listing.id)}>
             {copy('Remove')}
           </button>
@@ -224,7 +233,8 @@ export default function MyListings() {
 
 function OwnerCollection({ ownerId }) {
   const { locale, t } = useLocale()
-  const copy = (text, title) => ownerInventoryCopy(locale, text, title)
+  const copy = (text, title) => ownerBusinessText(locale, ownerInventoryCopy(locale, text, title))
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState(preferredView)
   const [request, setRequest] = useState({ offset: 0, revision: 0 })
@@ -232,12 +242,15 @@ function OwnerCollection({ ownerId }) {
   const [counts, setCounts] = useState({})
   const [countRevision, setCountRevision] = useState(0)
   const [busyId, setBusyId] = useState(null)
+  const [copyingId, setCopyingId] = useState(null)
+  const copyIds = useRef(new Map())
   const [confirmId, setConfirmId] = useState(null)
   const [notice, setNotice] = useState(null)
   const mutationBusy = useRef(false)
   const noticeRef = useRef(null)
   const headingRef = useRef(null)
   const today = manilaToday()
+  const workspace = workspaceViews.find(([value]) => value === params.get('workspace'))?.[0] || 'inventory'
   const query = params.get('q') || ''
   const status = availabilityOptions.find(([value]) => value === params.get('status'))?.[0] ?? 'all'
   const category = categoryOptions.find(([value]) => value === params.get('category'))?.[0] ?? 'all'
@@ -353,6 +366,38 @@ function OwnerCollection({ ownerId }) {
     }
   }
 
+  async function copyListing(listing) {
+    if (mutationBusy.current || state.loading) return
+    mutationBusy.current = true
+    setCopyingId(listing.id)
+    setNotice(null)
+    const draftId = copyIds.current.get(listing.id) || crypto.randomUUID()
+    copyIds.current.set(listing.id, draftId)
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 15000)
+    try {
+      const { data, error } = await supabase.rpc('copy_owner_listing_to_draft', {
+        p_id: draftId, p_source: listing.id,
+      }).abortSignal(controller.signal)
+      if (error || data?.id !== draftId) throw Error('Unconfirmed')
+      copyIds.current.delete(listing.id)
+      navigate('/list?draft=' + draftId)
+    } catch {
+      setNotice({ error: true, message: 'Couldn’t confirm the draft copy. Retry to check the same copy.' })
+    } finally {
+      mutationBusy.current = false
+      setCopyingId(null)
+      clearTimeout(timer)
+    }
+  }
+
+  function workspaceLink(value) {
+    const next = new URLSearchParams(params)
+    if (value === 'inventory') next.delete('workspace')
+    else next.set('workspace', value)
+    return { search: next.toString() }
+  }
+
   function changeFilter(key, value) {
     const next = new URLSearchParams(params)
     if (!value || value === 'all') next.delete(key)
@@ -376,8 +421,10 @@ function OwnerCollection({ ownerId }) {
   )
   const removing = listings.find(listing => listing.id === confirmId)
   const actions = listing => ({
-    busy: busyId !== null || loading,
+    busy: busyId !== null || copyingId !== null || loading,
     updating: busyId === listing.id,
+    copying: copyingId === listing.id,
+    onCopy: copyListing,
     onStatus: changeStatus,
     onRemove: id => { setNotice(null); setConfirmId(id) },
   })
@@ -396,6 +443,15 @@ function OwnerCollection({ ownerId }) {
         <p>{copy('Manage your listings, rental activity, availability and payments.')}</p>
       </PageHeading>
 
+      <nav className="owner-business__nav" aria-label={copy('Owner business workspace')}>
+        {workspaceViews.map(([value, label]) => (
+          <Link key={value} className={workspace === value ? 'btn btn-primary' : 'btn btn-ghost'}
+            to={workspaceLink(value)} aria-current={workspace === value ? 'page' : undefined}>{copy(label)}</Link>
+        ))}
+      </nav>
+      {workspace === 'drafts' && <OwnerDrafts ownerId={ownerId} />}
+      {['calendar', 'history'].includes(workspace) && <OwnerSchedule key={workspace} view={workspace} listings={listings} />}
+      {workspace === 'inventory' && <>
       <dl className="owner-inventory__metrics" aria-label={copy('Portfolio summary')}>
         <Metric icon="box" label={copy('Total listings')} value={total} locale={locale} copy={copy} />
         <Metric icon="check" label={copy('Accepting requests')} value={counts.accepting} locale={locale} copy={copy} />
@@ -457,7 +513,13 @@ function OwnerCollection({ ownerId }) {
             {copy('Matching listings')} <strong>{count(visible.length)}</strong>
             {hasMore && <> · {copy('Listings loaded')} {count(listings.length)}</>}
           </p>
-          {visible.length > 0 && <OwnerListings listings={visible} view={view} today={today} copy={copy} translate={t} actions={actions} />}
+          {visible.length > 0 && <>
+            <button type="button" className="btn btn-ghost" disabled={loading || visible.length > MAX_INVENTORY_EXPORT} onClick={() => {
+              downloadText(inventoryCsv(visible), 'erental-listings-' + today + '.csv', 'text/csv;charset=utf-8')
+            }}>{copy('Download displayed listings (CSV)')}</button>
+            {visible.length > MAX_INVENTORY_EXPORT && <p>{copy('Exports up to 250 displayed listings. Narrow your filters to export.')}</p>}
+            <OwnerListings listings={visible} view={view} today={today} copy={copy} translate={t} actions={actions} />
+          </>}
           {hasMore && (
             <div className="owner-inventory__load-more">
               <p>{copy('Search and filters apply to the listings loaded so far.')}</p>
@@ -478,6 +540,7 @@ function OwnerCollection({ ownerId }) {
           </div>
         </Dialog>
       )}
+      </>}
     </section>
   )
 }

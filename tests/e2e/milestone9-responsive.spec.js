@@ -47,8 +47,9 @@ test('marketplace search and listing cards fit the required viewport and theme m
   const card = page.getByRole('heading', { name: longTitle }).locator('xpath=ancestor::li[1]')
   await assertResponsive(page, async width => {
     await expect(card.getByText('₱200', { exact: true })).toBeVisible()
-    await assertTarget(card.getByRole('button'), width)
-    await expect(page.getByRole('searchbox', { name: 'Search' })).toBeVisible()
+    await assertTarget(card.locator('.bookmark-button'), width)
+    await assertTarget(card.getByRole('button', { name: 'Compare ' + longTitle }), width)
+    await expect(page.getByRole('combobox', { name: 'Search', exact: true })).toBeVisible()
   })
 })
 

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { parseAvailabilityPage } from '../lib/discoveryFilters.js'
 import { supabase } from '../lib/supabaseClient.js'
 
 const PAGE_SIZE = 12
 
 // Turns a row from the search_listings database function into the shape ListingCard expects.
-const toCard = (r) => ({
+const toCard = (r, discoveryDates) => ({
   id: r.id, title: r.title, price: r.price, price_period: r.price_period, location_text: r.location_text,
-  status: r.status, created_at: r.created_at,
+  status: r.status, created_at: r.created_at, deposit: r.deposit,
+  estimated_total_centavos: r.estimated_total_centavos, discoveryDates,
   categories: { name: r.category_name, slug: r.category_slug },
   listing_photos: r.cover_path ? [{ storage_path: r.cover_path, sort_order: 0 }] : [],
 })
@@ -17,9 +19,11 @@ export function useSearchListings(filters, enabled = true) {
   const [revision, setRevision] = useState(0)
   const [state, setState] = useState({ items: [], total: 0, hasMore: false, loading: Boolean(supabase), loadingMore: false, error: supabase ? null : 'Supabase is not configured.', moreError: null })
 
-  const fetchPage = useCallback((offset, signal) => {
+  const fetchPage = useCallback(async (offset, signal) => {
     const f = JSON.parse(key)
-    return supabase.rpc('search_listings', {
+    const dated = Boolean(f.start && f.end)
+    const advanced = dated || Boolean(f.spec)
+    const { data, error } = await supabase.rpc(advanced ? 'search_rental_availability' : 'search_listings', {
       p_query: f.q || null,
       p_category: f.categoryId,
       p_location: f.location || null,
@@ -29,7 +33,14 @@ export function useSearchListings(filters, enabled = true) {
       p_sort: f.sort,
       p_limit: PAGE_SIZE,
       p_offset: offset,
+      ...(advanced && { p_start: f.start || null, p_end: f.end || null, p_attribute: f.spec || null }),
     }).abortSignal(signal)
+    if (error) throw error
+    const { rows, total } = advanced
+      ? parseAvailabilityPage(data)
+      : { rows: data ?? [], total: data?.[0]?.total_count == null ? null : Number(data[0].total_count) }
+    const dates = dated ? { start: f.start, end: f.end } : null
+    return { items: rows.map(row => toCard(row, dates)), total }
   }, [key])
 
   useEffect(() => {
@@ -43,13 +54,12 @@ export function useSearchListings(filters, enabled = true) {
     const timeout = setTimeout(() => request.controller.abort(), 15000)
     ;(async () => {
       try {
-        const { data, error } = await fetchPage(0, request.controller.signal)
-        if (error) throw error
+        const { items, total } = await fetchPage(0, request.controller.signal)
         if (active.current !== request) return
-        request.offset = data?.length ?? 0
-        request.total = Number(data?.[0]?.total_count ?? 0)
-        request.exhausted = !data?.length
-        setState({ items: (data ?? []).map(toCard), total: request.total, hasMore: !request.exhausted && request.offset < request.total, loading: false, loadingMore: false, error: null, moreError: null })
+        request.offset = items.length
+        request.total = total ?? 0
+        request.exhausted = !items.length
+        setState({ items, total: request.total, hasMore: !request.exhausted && request.offset < request.total, loading: false, loadingMore: false, error: null, moreError: null })
       } catch {
         if (active.current === request) setState((s) => ({ ...s, loading: false, error: 'Check your connection and try again.' }))
       } finally {
@@ -72,15 +82,14 @@ export function useSearchListings(filters, enabled = true) {
     const timeout = setTimeout(abort, 15000)
     setState((s) => ({ ...s, loadingMore: true, moreError: null }))
     try {
-      const { data, error } = await fetchPage(request.offset, controller.signal)
-      if (error) throw error
+      const { items, total } = await fetchPage(request.offset, controller.signal)
       if (active.current !== request) return
       // Pagination advances by rows fetched, even when changing catalog data
       // causes overlapping IDs that are omitted from the rendered list.
-      request.offset += data?.length ?? 0
-      request.total = Number(data?.[0]?.total_count ?? request.total)
-      request.exhausted = !data?.length
-      setState((s) => ({ ...s, total: request.total, hasMore: !request.exhausted && request.offset < request.total, loadingMore: false, moreError: null, items: [...s.items, ...(data ?? []).map(toCard).filter((item) => !s.items.some((old) => old.id === item.id))] }))
+      request.offset += items.length
+      request.total = total ?? request.total
+      request.exhausted = !items.length
+      setState((s) => ({ ...s, total: request.total, hasMore: !request.exhausted && request.offset < request.total, loadingMore: false, moreError: null, items: [...s.items, ...items.filter((item) => !s.items.some((old) => old.id === item.id))] }))
     } catch {
       if (active.current === request) setState((s) => ({ ...s, loadingMore: false, moreError: 'We couldn’t load more listings. Your current results are still here.' }))
     } finally {

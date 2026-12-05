@@ -1,0 +1,37 @@
+.owner-business {
+  display: grid;
+  gap: var(--space-4, 1rem);
+}
+
+.owner-business__nav,
+.owner-business__pagination,
+.owner-business__row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 0.5rem);
+}
+
+.owner-business__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-4, 1rem);
+  align-items: end;
+}
+
+.owner-business__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.owner-business__rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3, 0.75rem);
+  padding-block: var(--space-3, 0.75rem);
+  border-block-end: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}

@@ -2,6 +2,7 @@
 // from this summary; the server and detailed handover/return records decide.
 export function rentalNextStep(booking, state, owner, selfService=false, lifecycle=null) {
  if (!state || state.failed) return {stage:'unavailable',title:'Progress not confirmed',detail:'Refresh the secure records before taking another action.'}
+ if (state.settlement?.continuation_id) return {stage:'closed',title:'Closed through continued occupancy',detail:'The original deposit was fully refunded in the simulation. Possession continued under the linked term.'}
  if (state.settlement) return state.settlement.negotiated
   ? {stage:'closed',title:'Negotiated closure recorded',detail:'Review the settlement and audit records. Closure does not establish physical return.'}
   : {stage:'closed',title:state.settlement.outcome==='completed'?'Settlement recorded':'Cancellation settlement recorded',detail:'Review the financial records and any available settlement review.'}
@@ -35,6 +36,11 @@ export function rentalNextStep(booking, state, owner, selfService=false, lifecyc
   if(response==='accept')return {stage:'settlement',title:'Awaiting settlement review',detail:'The return and claim have been acknowledged. An administrator must review the records before settlement.'}
   if(response!=null)return {stage:'unavailable',title:'Return status not confirmed',detail:'Refresh the return record before continuing.'}
   return {stage:'return',title:'Return evidence recorded',detail:owner?'The renter needs to review the recorded condition and proposed deduction.':'Review the return evidence and confirm the return and condition, or dispute the claim.'}
+ }
+ if(h.method==='continued_occupancy'){
+  if(r.approved)return {stage:'active',title:'Continued occupancy approved',detail:'The new term runs under its own agreement, obligations and deposit.'}
+  if(row?.renter_ack_at)return {stage:'handover',title:'Continued occupancy under review',detail:'Both confirmations are recorded. An independent administrator will review the transition and separate payments.'}
+  return {stage:'handover',title:'Continued occupancy confirmation',detail:'Check both lease records and confirm the transition before any settlement.'}
  }
  if(r.approved)return {stage:'active',title:'Handover approved',detail:owner?'Monitor the payment schedule and document the returned item when received.':'Check the agreed rental dates and payment schedule. Arrange the item return with the owner.'}
  if(!row)return {stage:'handover',title:h.rejected?.length?'Handover evidence needs resubmission':'Handover evidence required',detail:owner?'Record the item condition and submit the required handover photo.':'The owner needs to submit handover evidence. Acknowledge receipt only after actually receiving the item.'}

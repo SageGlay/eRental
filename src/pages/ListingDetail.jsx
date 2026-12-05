@@ -17,8 +17,11 @@ import RequestForm from '../components/RequestForm.jsx'
 import RequestViewingButton from '../components/RequestViewingButton.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import BookmarkButton from '../components/BookmarkButton.jsx'
+import { ListingCompareControl, ListingCompareToggle } from '../components/ListingComparison.jsx'
+import SimilarListings from '../components/SimilarListings.jsx'
 import { recordView, visibleRental } from '../lib/discovery.js'
 import LoadError from '../components/LoadError.jsx'
+import Dialog from '../components/Dialog.jsx'
 import { useListingRecord } from '../hooks/useListingRecord.js'
 import VerifiedBadge from '../components/VerifiedBadge.jsx'
 import Icon from '../components/Icon.jsx'
@@ -67,10 +70,12 @@ function RentalDetails({ id, user, trackViews }) {
     recordView(user?.id || null, id).catch(() => {})
   }, [id, listing, user?.id, trackViews])
   const [active, setActive] = useState(0)
+  const [shareOpen, setShareOpen] = useState(false)
   const thumbnailStrip = useRef(null)
 
   useEffect(() => {
     setActive(0)
+    setShareOpen(false)
   }, [id])
 
   useEffect(() => {
@@ -173,6 +178,9 @@ function RentalDetails({ id, user, trackViews }) {
         {(visibleRental(listing) || user?.id === listing.owner_id) && (
           <div className="listing-detail__actions">
             {visibleRental(listing) && <BookmarkButton listing={listing} />}
+            {visibleRental(listing) && <button type="button" className="btn btn-ghost" onClick={() => setShareOpen(true)}>{locale === 'fil' ? 'Ibahagi ang listing' : 'Share listing'}</button>}
+            {visibleRental(listing) && <ListingCompareToggle listing={listing} />}
+            <ListingCompareControl />
             {user?.id === listing.owner_id && (
               <Link className="btn btn-ghost listing-detail__edit" to={`/listings/${listing.id}/edit`}>
                 {t('editThisListing')}
@@ -182,6 +190,8 @@ function RentalDetails({ id, user, trackViews }) {
           </div>
         )}
       </header>
+
+      {shareOpen && visibleRental(listing) && <ListingShareDialog key={listing.id} listingId={listing.id} locale={locale} onClose={() => setShareOpen(false)} />}
 
       <nav className="rental-jumps" aria-label={t('onThisListing')}>
         <a href="#rental-overview">{t('overview')}</a>
@@ -360,6 +370,45 @@ function RentalDetails({ id, user, trackViews }) {
           </section>
         </div>
       </div>
+      {visibleRental(listing) && <SimilarListings listing={listing} />}
     </section>
   )
+}
+
+// Only share the canonical public listing path, never query parameters, fragments,
+// account identifiers or the current browser session URL.
+function ListingShareDialog({ listingId, locale, onClose }) {
+  const fil = locale === 'fil'
+  const url = new URL('/listings/' + encodeURIComponent(listingId), window.location.origin).href
+  const [status, setStatus] = useState('')
+  const [copying, setCopying] = useState(false)
+  const input = useRef(null)
+  const mounted = useRef(false)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  async function copyLink() {
+    setCopying(true)
+    setStatus('')
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
+      await navigator.clipboard.writeText(url)
+      if (mounted.current) setStatus('copied')
+    } catch {
+      if (mounted.current) {
+        input.current?.focus()
+        input.current?.select()
+        setStatus('manual')
+      }
+    } finally {
+      if (mounted.current) setCopying(false)
+    }
+  }
+  return <Dialog title={fil ? 'Ibahagi ang listing' : 'Share listing'} onClose={onClose}>
+    <p>{fil ? 'Ipadala ang pampublikong link sa taong nais mong bahaginan.' : 'Send this public listing link to someone who may be interested.'}</p>
+    <div className="field">
+      <label htmlFor="listing-share-url">{fil ? 'Link ng listing' : 'Listing link'}</label>
+      <input id="listing-share-url" ref={input} value={url} readOnly onFocus={event => event.currentTarget.select()} />
+    </div>
+    <button type="button" className="btn btn-primary" disabled={copying} onClick={copyLink}>{fil ? 'Kopyahin ang link' : 'Copy link'}</button>
+    <p className="detail__meta" role="status">{status === 'copied' ? (fil ? 'Nakopya ang link.' : 'Link copied.') : status === 'manual' ? (fil ? 'Kopyahin nang manu-mano ang napiling link.' : 'Copy the selected link manually.') : ''}</p>
+  </Dialog>
 }

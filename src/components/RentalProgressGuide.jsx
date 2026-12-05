@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { rentalNextStep } from '../lib/rentalNextStep.js'
 import { rentalText } from '../lib/rentalRecordCopy.js'
+import { continuationText } from '../lib/leaseContinuationCopy.js'
 import RentalDisclosure from './RentalDisclosure.jsx'
 import Icon from './Icon.jsx'
 import '../styles/rental-progress.css'
@@ -20,6 +21,7 @@ const stateLabels = {
   current: 'Current',
   next: 'Upcoming',
   unknown: 'Not confirmed',
+  unneeded: 'Not applicable',
 }
 
 export function RentalProgressSummary({ stage, title, detail, icon = 'clock', needsReview, children }) {
@@ -42,16 +44,19 @@ export function RentalProgressSummary({ stage, title, detail, icon = 'clock', ne
 
 export default function RentalProgressGuide({ booking, state, owner, selfService, lifecycle }) {
   const { locale } = useLocale()
-  const tr = (message) => rentalText(locale, message)
+  const tr = (message) => continuationText(locale, rentalText(locale, message))
   const next = rentalNextStep(booking, state, owner, selfService, lifecycle)
   const stageIndex = steps.findIndex(([key]) => key === next.stage)
   const closedNormally = next.stage === 'closed' && !state?.settlement?.negotiated
     && state?.settlement?.outcome === 'completed'
+  const continued = Boolean(state?.settlement?.continuation_id)
+  const possession = lifecycle?.handover?.method === 'continued_occupancy'
   const needsReview = next.stage === 'review' || next.stage === 'unavailable'
-  const currentStage = steps[stageIndex]?.[1]
+  const currentStage = possession && next.stage === 'handover' ? 'Possession' : steps[stageIndex]?.[1]
     ?? (next.stage === 'closed' ? 'Settlement' : next.stage === 'review' ? 'Action paused' : 'Progress unavailable')
 
   function stepState(index) {
+    if (continued && steps[index][0] === 'return') return 'unneeded'
     if (closedNormally) return 'past'
     if (stageIndex === -1) return 'unknown'
     if (index < stageIndex) return 'past'
@@ -69,7 +74,7 @@ export default function RentalProgressGuide({ booking, state, owner, selfService
                 <span className="rental-progress__marker">
                   {step === 'past' && <Icon name="check" size={14} />}
                 </span>
-                <div><strong>{tr(label)}</strong><span>{tr(stateLabels[step])}</span></div>
+                <div><strong>{tr(possession && key === 'handover' ? 'Possession' : label)}</strong><span>{tr(stateLabels[step])}</span></div>
               </li>
             )
           })}

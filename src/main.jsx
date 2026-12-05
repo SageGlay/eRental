@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext.jsx'
 import { SavedListingsProvider } from './context/SavedListingsContext.jsx'
 import { NotificationsProvider } from './context/NotificationsContext.jsx'
 import { LocaleProvider } from './context/LocaleContext.jsx'
+import { ListingComparisonProvider } from './context/ListingComparisonContext.jsx'
 import { ThemeProvider } from './context/ThemeContext.jsx'
 import { ToastProvider } from './context/ToastContext.jsx'
 import './styles/fonts.css'
@@ -36,7 +37,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <ToastProvider>
             <SavedListingsProvider>
               <NotificationsProvider>
-                <RouterProvider router={router} />
+                <ListingComparisonProvider>
+                  <RouterProvider router={router} />
+                </ListingComparisonProvider>
               </NotificationsProvider>
             </SavedListingsProvider>
           </ToastProvider>

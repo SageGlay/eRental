@@ -15,6 +15,8 @@ import {
 import { formatPrice, formatRate } from '../lib/format.js'
 import { saveListingRecord, savePhotoChanges } from '../lib/listingSave.js'
 import { LEASE_LISTING_FIELDS, isPropertyCategory, leasePriceInCentavos } from '../lib/listingLease.js'
+import { ownerBusinessText } from '../lib/ownerBusiness.js'
+import { UUID_PATTERN } from '../lib/reviewTrust.js'
 import { propertyCopy } from '../lib/propertyCopy.js'
 import LoadError from '../components/LoadError.jsx'
 import {CatalogFields} from '../components/MarketplaceCatalogFields.jsx'
@@ -41,10 +43,68 @@ const EMPTY = {
 }
 
 // Used for both creating a listing and (when `listing` is passed) editing one.
-export default function CreateListing({ listing: existing = null, leaseSetupAvailable = false }) {
+export default function CreateListing(props) {
+  const { user } = useAuth()
+  const { search } = useLocation()
+  const requested = !props.listing && new URLSearchParams(search).get('draft')
+  if (requested && user) return <RecoveredDraft key={user.id + requested} draftId={requested} ownerId={user.id} />
+  return <ListingEditor key={props.listing?.id || user?.id} {...props} />
+}
+
+function RecoveredDraft({ draftId, ownerId }) {
+  const { locale } = useLocale()
+  const copy = value => ownerBusinessText(locale, value)
+  const [result, setResult] = useState(null)
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    if (!UUID_PATTERN.test(draftId)) { setResult({ draft: null }); return }
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 15000)
+    let active = true
+    setResult(null)
+    ;(async () => {
+      try {
+        const { data, error } = await supabase.from('owner_listing_drafts')
+          .select('id,source_listing_id,form,details,revision,published_id')
+          .eq('id', draftId).eq('owner_id', ownerId).maybeSingle().abortSignal(controller.signal)
+        if (error) throw error
+        if (active) setResult({ draft: data })
+      } catch {
+        if (active) setResult({ error: true })
+      } finally { clearTimeout(timer) }
+    })()
+    return () => { active = false; controller.abort(); clearTimeout(timer) }
+  }, [draftId, ownerId, revision])
+
+  if (result?.draft && !result.draft.published_id) return <ListingEditor draft={result.draft} />
+  return <section className="container page owner-editor" lang={locale}>
+    <PageHeading title={copy('Private drafts')} />
+    {!result && <p role="status">{copy('Loading draft…')}</p>}
+    {result?.error && <LoadError onRetry={() => setRevision(n => n + 1)}>{copy('Couldn’t load this draft.')}</LoadError>}
+    {result && !result.error && !result.draft && <p>{copy('This draft is unavailable.')}</p>}
+    {result?.draft?.published_id && <>
+      <p>{copy('This draft was published.')}</p>
+      <Link className="btn" to={'/listings/' + result.draft.published_id + '/edit'}>{copy('Open listing editor')}</Link>
+    </>}
+    <Link className="btn btn-ghost" to="/my-listings?workspace=drafts">{copy('My listings')}</Link>
+  </section>
+}
+
+async function draftRequest(name, args) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 15000)
+  try {
+    const { data, error } = await supabase.rpc(name, args).abortSignal(controller.signal)
+    if (error) throw error
+    return data
+  } finally { clearTimeout(timer) }
+}
+
+function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, draft = null }) {
   const { user } = useAuth()
   const { locale } = useLocale()
   const tr = message => propertyCopy(locale, message)
+  const copy = value => ownerBusinessText(locale, value)
   const navigate = useNavigate()
   const { search } = useLocation()
   const {
@@ -71,9 +131,9 @@ export default function CreateListing({ listing: existing = null, leaseSetupAvai
           leaseAdvance: String(existing.lease_advance_months ?? 1),
           viewing: existing.viewing_preference ?? 'optional',
         }
-      : EMPTY,
+      : { ...EMPTY, ...draft?.form },
   )
-  const [details, setDetails] = useState(existing?.details ?? {})
+  const [details, setDetails] = useState(existing?.details ?? draft?.details ?? {})
   const [files, setFiles] = useState([])
   const [keptPhotos, setKeptPhotos] = useState(
     sortedPhotos(existing?.listing_photos),
@@ -103,7 +163,11 @@ export default function CreateListing({ listing: existing = null, leaseSetupAvai
     checkLeaseSetup().catch(() => {})
     return () => { clearTimeout(timeout); controller.abort() }
   }, [existing])
-  const draftId = useRef(existing?.id ?? crypto.randomUUID())
+  const draftId = useRef(existing?.id ?? draft?.id ?? crypto.randomUUID())
+  const draftRevision = useRef(draft?.revision ?? 0)
+  const [hasDraft, setHasDraft] = useState(Boolean(draft))
+  const [draftNotice, setDraftNotice] = useState('')
+  const [draftProblem, setDraftProblem] = useState('')
   const saved = useRef(Boolean(existing))
   const submitting = useRef(false)
   const initialDraft = useRef(JSON.stringify({ form, details }))
@@ -281,6 +345,10 @@ export default function CreateListing({ listing: existing = null, leaseSetupAvai
     if (!rateReady) return ['price', 'Enter a rental price of 0 or more.']
     if (!depositReady)
       return ['deposit', 'Deposit must be a number of 0 or more.']
+    if (hasDraft && leasePriceInCentavos(form.price) === null)
+      return ['price', copy('Use a price and deposit with up to two decimal places.')]
+    if (hasDraft && form.deposit && leasePriceInCentavos(form.deposit) === null)
+      return ['deposit', copy('Use a price and deposit with up to two decimal places.')]
     if (fixedTerm) {
       const min = Number(form.leaseMinimum)
       const max = Number(form.leaseMaximum)
@@ -305,6 +373,42 @@ export default function CreateListing({ listing: existing = null, leaseSetupAvai
     return null
   }
 
+  async function persistDraft() {
+    const record = await draftRequest('save_owner_listing_draft', {
+      p_id: draftId.current, p_revision: draftRevision.current, p_form: form, p_details: details,
+    })
+    if (record?.id !== draftId.current || !Number.isInteger(record.revision)) throw Error('Unconfirmed')
+    draftRevision.current = record.revision
+    initialDraft.current = JSON.stringify({ form, details })
+    setHasDraft(true)
+    return record
+  }
+
+  function draftError(problem) {
+    if (problem?.code === '40001') return 'The draft changed in another session. Reopen it from My listings before saving again.'
+    if (['22023', '22P02', '22003', '23514', '23502'].includes(problem?.code)) return 'Review the draft’s amounts and category before publishing.'
+    return 'Couldn’t confirm that the draft was saved. Retry here to keep the same draft.'
+  }
+
+  async function handleDraftSave() {
+    if (submitting.current || existing || saved.current) return
+    submitting.current = true
+    setBusy(true)
+    setDraftProblem('')
+    setDraftNotice('')
+    // A lost first response must make publish take the draft path too.
+    setHasDraft(true)
+    try {
+      await persistDraft()
+      setDraftNotice('Draft saved. Find it under Private drafts in My listings.')
+    } catch (problem) {
+      setDraftProblem(draftError(problem))
+    } finally {
+      submitting.current = false
+      setBusy(false)
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
     if (submitting.current) return
@@ -315,6 +419,8 @@ export default function CreateListing({ listing: existing = null, leaseSetupAvai
     submitting.current = true
     setBusy(true)
     setAttemptedSave(true)
+    setDraftNotice('')
+    setDraftProblem('')
     setPhotoFeedback(null)
 
     const cleanDetails = Object.fromEntries(
@@ -341,17 +447,21 @@ export default function CreateListing({ listing: existing = null, leaseSetupAvai
       ...(leaseSchemaReady && form.viewing !== (existing?.viewing_preference ?? 'optional') ? { viewing_preference: form.viewing } : {}),
     }
     try {
-      const { data: listing, error: saveError } = await saveListingRecord(
-        supabase,
-        {
-          id: draftId.current,
-          ownerId: user.id,
-          fields,
-          saved: saved.current,
-          openingStatus: form.availability,
-        },
-      )
-      if (saveError) throw saveError
+      let listing
+      if (hasDraft && !saved.current) {
+        const record = await persistDraft()
+        const published = await draftRequest('publish_owner_listing_draft', {
+          p_id: record.id, p_revision: record.revision,
+        })
+        if (published !== record.id) throw Error('Unconfirmed')
+        listing = { id: published }
+      } else {
+        const { data, error: saveError } = await saveListingRecord(supabase, {
+          id: draftId.current, ownerId: user.id, fields, saved: saved.current, openingStatus: form.availability,
+        })
+        if (saveError) throw saveError
+        listing = data
+      }
       saved.current = true
       setSavedId(listing.id)
 
@@ -395,10 +505,9 @@ export default function CreateListing({ listing: existing = null, leaseSetupAvai
           `Your listing was saved, but ${failed} photo change${failed > 1 ? 's' : ''} didn’t go through. Save again to retry the remaining changes.`,
         )
       navigate(`/listings/${listing.id}`)
-    } catch {
-      setError(
-        'We couldn’t confirm your changes were saved. Try saving again here to keep the same listing.',
-      )
+    } catch (problem) {
+      if (hasDraft && !saved.current) setDraftProblem(draftError(problem))
+      else setError('We couldn’t confirm your changes were saved. Try saving again here to keep the same listing.')
     } finally {
       submitting.current = false
       setBusy(false)
@@ -411,7 +520,7 @@ export default function CreateListing({ listing: existing = null, leaseSetupAvai
       <Link className="owner-editor__back" to="/my-listings">
         <Icon name="arrowLeft" size={16} /> My listings
       </Link>
-      <PageHeading title={existing ? 'Edit listing' : 'List an item'}>
+      <PageHeading title={existing ? 'Edit listing' : draft ? copy('Edit listing draft') : 'List an item'}>
         <p>
           {existing
             ? existing.title
@@ -444,6 +553,15 @@ export default function CreateListing({ listing: existing = null, leaseSetupAvai
             noValidate
             aria-busy={busy}
           >
+            {!existing && !savedId && (
+              <section className="owner-editor__section" aria-label={copy('Private drafts')}>
+                {draft?.source_listing_id && <p>{copy('Review the copied details before publishing. Add only photos you have permission to use.')}</p>}
+                <p className="detail__meta">{copy('Your draft is private. You’ll need to select any unsaved photos again after leaving.')}</p>
+                <button type="button" className="btn" disabled={busy} onClick={handleDraftSave}>{copy('Save private draft')}</button>
+                {draftNotice && <p role="status">{copy(draftNotice)}</p>}
+                {draftProblem && <p role="alert" className="form-error">{copy(draftProblem)}</p>}
+              </section>
+            )}
             <fieldset className="form-controls" disabled={busy}>
               <legend className="sr-only">Listing details and photos</legend>
               <section
@@ -933,6 +1051,7 @@ export default function CreateListing({ listing: existing = null, leaseSetupAvai
                   )}
                 </p>
               )}
+              {draftProblem && attemptedSave && <p className="form-error">{copy(draftProblem)}</p>}
               <button
                 type="submit"
                 className="btn btn-primary btn-block"

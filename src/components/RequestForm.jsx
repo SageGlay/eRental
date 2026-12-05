@@ -1,7 +1,7 @@
 import { useLocale } from '../context/LocaleContext.jsx'
 import { translateKnown } from '../lib/localization.js'
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { formatRange, friendlyBookingError, today } from '../lib/bookings.js'
@@ -13,6 +13,7 @@ import { formatDate, formatPrice } from '../lib/format.js'
 import { isFixedTerm, isLeaseDay, isLeaseQuote, leaseDateBounds } from '../lib/listingLease.js'
 import { manilaToday } from '../lib/secureDashboard.js'
 import { propertyCopy } from '../lib/propertyCopy.js'
+import { discoveryDatesFromUrl } from '../lib/discoveryFilters.js'
 import '../styles/property-listing.css'
 
 function LeaseEstimate({ quote, copy }) {
@@ -49,7 +50,8 @@ export default function RequestForm({ listing }) {
   const fixedTerm = isFixedTerm(listing)
   const currentDay = fixedTerm ? manilaToday() : today()
   const availability = useListingAvailability(listing.id, Boolean(!listing.removed_by_admin && (listing.status === 'available' || (user?.id === listing.owner_id && listing.status === 'unavailable'))))
-  const [form, setForm] = useState({ start: '', end: '', message: '' })
+  const [params] = useSearchParams()
+  const [form, setForm] = useState(() => ({ start: '', end: '', ...discoveryDatesFromUrl(params), message: '' }))
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -109,6 +111,9 @@ export default function RequestForm({ listing }) {
     const problem = dateProblem()
     setError('')
     if (problem) return setEstimate({ error: problem, loading: false })
+    if (availability.ranges.some(range => form.start <= range.end_date && form.end >= range.start_date)) {
+      return setEstimate({ error: 'Your dates overlap with an unavailable period.', loading: false })
+    }
     quoteRequest.current?.abort()
     const controller = new AbortController()
     quoteRequest.current = controller
@@ -204,7 +209,7 @@ export default function RequestForm({ listing }) {
             {quote && <LeaseEstimate quote={quote} copy={copy} />}
             {estimate.loading && <p role="status">{copy('Calculating estimate…')}</p>}
             {estimate.error && <p className="form-error" role="alert">{copy(estimate.error)}</p>}
-            {!quote && <button type="button" className="btn btn-ghost" onClick={checkEstimate} disabled={estimate.loading}>{copy('Calculate estimate')}</button>}
+            {!quote && <button type="button" className="btn btn-ghost" onClick={checkEstimate} disabled={estimate.loading || availability.loading || Boolean(availability.error)}>{copy('Calculate estimate')}</button>}
           </div>
         )}
         <ScreeningQuestions mask={screening.mask} draft={answers} onChange={setAnswers} terms={screening.terms} />

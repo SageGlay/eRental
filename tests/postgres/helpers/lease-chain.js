@@ -15,7 +15,7 @@ const bootstrap = `
   CREATE TABLE auth.users (id uuid PRIMARY KEY, raw_user_meta_data jsonb, email text, email_confirmed_at timestamptz);
   CREATE TABLE auth.sessions (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES auth.users (id), not_after timestamptz);
   CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL, name text NOT NULL, metadata jsonb, owner_id uuid);
+  CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL, name text NOT NULL, metadata jsonb, owner_id text);
   ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
   ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;
   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS

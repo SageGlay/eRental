@@ -1,6 +1,7 @@
 import { useToast } from '../context/ToastContext.jsx'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {useLocale} from '../context/LocaleContext.jsx'
+import {continuationText} from '../lib/leaseContinuationCopy.js'
 import {adminText} from '../lib/adminLocalization.js'
 import Icon from '../components/Icon.jsx'
 import {AdminFinancialNote,AdminQueuePagination,AdminQueuePlaceholder} from '../components/AdminQueueParts.jsx'
@@ -20,7 +21,7 @@ export default function AdminHandoverPage(){
 }
 function Queue(){
  const toast = useToast()
- const {locale}=useLocale(), tr=label=>adminText(locale,label)
+ const {locale}=useLocale(), tr=label=>continuationText(locale,adminText(locale,label))
  const heading=useRef(null)
  const [page,setPage]=useState(0),[state,setState]=useState(null)
  const [decision,setDecision]=useState(null),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -56,7 +57,7 @@ function Queue(){
         <PageHeading title={tr('Handover verification')} titleRef={heading} actions={
           <button className="btn btn-small" type="button" disabled={!state || busy} onClick={load}>{tr('Refresh queue')}</button>
         }>
-          <p>{tr('Review condition evidence and eligible rental releases. Deposits remain held.')}</p>
+          <p>{tr('Review physical handovers, continued occupancy and eligible simulated releases.')}</p>
         </PageHeading>
         {error && !decision && <p role="alert" className="form-error">{tr(error)}</p>}
         <AdminQueuePlaceholder
@@ -72,26 +73,33 @@ function Queue(){
               const initial = item.due_releases.find(row => row.installment_no === 1)
               const next = item.due_releases[0]
               const approved = item.review_status === 'approved'
+              const continued = item.method === 'continued_occupancy'
               return (
                 <li key={item.id} className="moderation-card">
                   <div className="moderation-card__content">
                     <div className="admin-record-head">
                       <h2>{item.title || tr('Rental listing')}</h2>
                       <span className={'admin-record-status admin-record-status--' + (approved ? 'confirmed' : 'pending')}>
-                        {tr(approved ? 'Approved handover' : 'Awaiting review')}
+                        {tr(continued
+                          ? approved ? 'Continued occupancy approved' : 'Awaiting continuation review'
+                          : approved ? 'Approved handover' : 'Awaiting review')}
                       </span>
                     </div>
                     <p className="admin-record-meta">{formatDate(item.start_date)} – {formatDate(item.end_date)}</p>
                     <dl className="admin-record-facts">
-                      <div><dt>{tr('Condition')}</dt><dd>{tr(CONDITIONS[item.condition] || item.condition)}</dd></div>
-                      <div><dt>{tr('Renter acknowledgment')}</dt><dd>{new Date(item.renter_ack_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}</dd></div>
-                      <div><dt>{tr('Owner confirmation')}</dt><dd>{new Date(item.owner_confirmed_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}</dd></div>
+                      {continued
+                        ? <div><dt>{tr('Linked prior lease')}</dt><dd>{formatDate(item.prior_start_date)} – {formatDate(item.prior_end_date)}</dd></div>
+                        : <div><dt>{tr('Condition')}</dt><dd>{tr(CONDITIONS[item.condition] || item.condition)}</dd></div>}
+                      <div><dt>{tr(continued ? 'Renter confirmation' : 'Renter acknowledgment')}</dt><dd>{item.renter_ack_at ? new Date(item.renter_ack_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) : tr('Pending')}</dd></div>
+                      <div><dt>{tr('Owner confirmation')}</dt><dd>{(item.owner_confirmed_at || continued && item.submitted_at) ? new Date(item.owner_confirmed_at || item.submitted_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) : tr('Pending')}</dd></div>
                     </dl>
-                    <details className="admin-record-details">
-                      <summary>{tr('Handover evidence')}<Icon name="chevronDown" size={16} /></summary>
-                      {item.notes && <p className="prewrap">{item.notes}</p>}
-                      <PrivateHandoverPhoto path={item.photo_path} />
-                    </details>
+                    {continued
+                      ? <p className="admin-record-meta">{tr('Original simulated deposit for full refund after review')} · {formatPrice(item.prior_deposit_centavos / 100)}</p>
+                      : <details className="admin-record-details">
+                        <summary>{tr('Handover evidence')}<Icon name="chevronDown" size={16} /></summary>
+                        {item.notes && <p className="prewrap">{item.notes}</p>}
+                        <PrivateHandoverPhoto path={item.photo_path} />
+                      </details>}
 
                     {item.frozen && <p className="form-error" role="status">{tr('Release on hold')} · {item.hold_reason}</p>}
                     {item.review_status === 'pending' && (
@@ -102,8 +110,8 @@ function Queue(){
                         <div className="admin-record-actions">
                           <button
                             type="button" className="btn btn-primary btn-small"
-                            disabled={busy || item.frozen || !initial} onClick={() => choose(item, 'approved')}
-                          >{tr('Approve and record initial release')}</button>
+                            disabled={busy || item.frozen || !initial || (continued && !item.continuation_eligible)} onClick={() => choose(item, 'approved')}
+                          >{tr(continued ? 'Approve continuation and settle prior deposit' : 'Approve and record initial release')}</button>
                           <button type="button" className="btn btn-small" disabled={busy} onClick={() => choose(item, 'rejected')}>
                             {tr('Reject evidence')}
                           </button>
@@ -142,7 +150,9 @@ function Queue(){
           <p><strong>{decision.h.title || tr('Rental listing')}</strong></p>
           <p>
             {tr(decision.kind === 'approved'
-              ? 'Approve evidence and record the initial rental release in the sandbox. The deposit remains held.'
+              ? decision.h.method === 'continued_occupancy'
+                ? 'Approve continued occupancy, record the new initial rental release and fully refund the prior deposit in the simulation. The new deposit remains held.'
+                : 'Approve evidence and record the initial rental release in the sandbox. The deposit remains held.'
               : decision.kind === 'rejected'
                 ? 'Reject this evidence version without releasing funds. Both participants must acknowledge any new submission.'
                 : 'Record the selected due installment release in the sandbox')}
