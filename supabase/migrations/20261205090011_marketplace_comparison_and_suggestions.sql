@@ -11,7 +11,7 @@ CREATE FUNCTION public.marketplace_listing_suggestions(
   p_category smallint DEFAULT NULL
 )
 RETURNS TABLE (title text)
-LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $suggestions$
   SELECT DISTINCT candidate.title
   FROM (
     SELECT l.title
@@ -29,7 +29,7 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
   ) candidate
   ORDER BY candidate.title
   LIMIT 6
-$$;
+$suggestions$;
 
 CREATE FUNCTION public.marketplace_listing_comparison(p_listing_ids uuid[])
 RETURNS TABLE (

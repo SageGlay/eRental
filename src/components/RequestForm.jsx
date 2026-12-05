@@ -43,6 +43,24 @@ function LeaseEstimate({ quote, copy }) {
   )
 }
 
+function hasStandardQuote(value, listingId, start, end) {
+  return value?.listing_id === listingId && value.start_date === start && value.end_date === end && value.currency === 'PHP' &&
+    [value.rental_centavos, value.deposit_centavos, value.total_centavos].every(amount => Number.isSafeInteger(amount) && amount >= 0) &&
+    value.rental_centavos + value.deposit_centavos === value.total_centavos
+}
+
+function StandardQuote({ quote, copy }) {
+  return <section className="lease-estimate" aria-label={copy('Current rental quote')}>
+    <h3>{copy('Current rental quote')}</h3>
+    <dl>
+      <div><dt>{copy('Total contractual rent')}</dt><dd>{formatPrice(quote.rental_centavos / 100)}</dd></div>
+      <div><dt>{copy('Security deposit')}</dt><dd>{formatPrice(quote.deposit_centavos / 100)}</dd></div>
+      <div className="lease-estimate__initial"><dt>{copy('Total simulated charges')}</dt><dd>{formatPrice(quote.total_centavos / 100)}</dd></div>
+    </dl>
+    <p className="detail__meta">{copy('Calculated at the current rate. Review the signed agreement before simulated funding.')}</p>
+  </section>
+}
+
 export default function RequestForm({ listing }) {
   const { locale, t } = useLocale()
   const copy = message => propertyCopy(locale, message)
@@ -86,7 +104,8 @@ export default function RequestForm({ listing }) {
   if (sent) return <p className="form-success" role="status">{t('requestSent')}{' '}<Link to="/bookings">{t('bookings')}</Link>.</p>
 
   const bounds = fixedTerm ? leaseDateBounds(form.start, listing.lease_min_months, listing.lease_max_months) : {}
-  const quote = isLeaseQuote(estimate.data, listing.id, form.start, form.end) ? estimate.data : null
+  const validQuote = fixedTerm ? isLeaseQuote : hasStandardQuote
+  const quote = validQuote(estimate.data, listing.id, form.start, form.end) ? estimate.data : null
 
   const set = (field) => (e) => {
     setForm({ ...form, [field]: e.target.value })
@@ -120,14 +139,14 @@ export default function RequestForm({ listing }) {
     const timeout = setTimeout(() => controller.abort(), 15000)
     setEstimate({ loading: true })
     try {
-      const { data, error } = await supabase.rpc('fixed_term_lease_quote', {
+      const { data, error } = await supabase.rpc(fixedTerm ? 'fixed_term_lease_quote' : 'standard_rental_quote', {
         p_listing: listing.id, p_start: form.start, p_end: form.end,
       }).abortSignal(controller.signal)
       if (controller.signal.aborted) throw Error('Quote interrupted')
-      if (error || !isLeaseQuote(data, listing.id, form.start, form.end)) throw Error('Quote unavailable')
+      if (error || !validQuote(data, listing.id, form.start, form.end)) throw Error('Quote unavailable')
       if (quoteRequest.current === controller) setEstimate({ data, loading: false })
     } catch {
-      if (quoteRequest.current === controller) setEstimate({ error: 'We couldn’t check the lease estimate. Try again.', loading: false })
+      if (quoteRequest.current === controller) setEstimate({ error: fixedTerm ? 'We couldn’t check the lease estimate. Try again.' : 'We couldn’t confirm the quote. Try again.', loading: false })
     } finally {
       clearTimeout(timeout)
     }
@@ -204,12 +223,12 @@ export default function RequestForm({ listing }) {
             <input id="end" type="date" min={bounds.min ?? (form.start || currentDay)} max={bounds.max} value={form.end} onChange={set('end')} />
           </div>
         </div>
-        {fixedTerm && (
+        {(fixedTerm || (form.start && form.end)) && (
           <div className="lease-estimate-controls">
-            {quote && <LeaseEstimate quote={quote} copy={copy} />}
+            {quote && (fixedTerm ? <LeaseEstimate quote={quote} copy={copy} /> : <StandardQuote quote={quote} copy={copy} />)}
             {estimate.loading && <p role="status">{copy('Calculating estimate…')}</p>}
             {estimate.error && <p className="form-error" role="alert">{copy(estimate.error)}</p>}
-            {!quote && <button type="button" className="btn btn-ghost" onClick={checkEstimate} disabled={estimate.loading || availability.loading || Boolean(availability.error)}>{copy('Calculate estimate')}</button>}
+            {!quote && <button type="button" className="btn btn-ghost" onClick={checkEstimate} disabled={estimate.loading || availability.loading || Boolean(availability.error)}>{copy(fixedTerm ? 'Calculate estimate' : 'Check current quote')}</button>}
           </div>
         )}
         <ScreeningQuestions mask={screening.mask} draft={answers} onChange={setAnswers} terms={screening.terms} />

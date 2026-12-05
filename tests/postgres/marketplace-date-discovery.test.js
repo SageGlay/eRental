@@ -19,6 +19,7 @@ before(async () => {
   await db.start()
   await applyLeaseChain(db.query, '20261204095252_admin_automation_overview.sql')
   await db.query(read('supabase/migrations/20261205090010_marketplace_date_discovery.sql'))
+  await db.query(read('supabase/migrations/20261205090012_standard_rental_quote.sql'))
   await db.query(`
     INSERT INTO auth.users(id) VALUES ('${owner}'), ('${renter}'), ('${otherOwner}'), ('${reviewer}');
     UPDATE public.profiles SET verified_kind='identity', verified_at=now();
@@ -112,4 +113,19 @@ test('filters only known enumerated category attributes; validates dates and doe
   assert.equal((await search("p_query => '%'")).total_count, 0)
   await assert.rejects(actorQuery(null, 'SELECT ' + call(), 'service_role'), /permission denied/)
   await assert.rejects(actorQuery(null, 'SELECT * FROM public.listing_availability_blocks', 'anon'), /permission denied/)
+})
+
+test('the standard quote returns exact cents for the listed period and rejects blocked and private results', async () => {
+  const quote = (id, actor = renter, role = 'authenticated') => actorQuery(actor,
+    "SELECT public.standard_rental_quote('" + id + "'," + start + ",(" + start + ") + 7)", role)
+  const value = JSON.parse(await quote(pending))
+  assert.equal(value.currency, 'PHP')
+  assert.equal(value.rental_centavos, 3028)
+  assert.equal(value.deposit_centavos, 725)
+  assert.equal(value.total_centavos, 3753)
+  await assert.rejects(quote(accepted), /Dates unavailable/)
+  await assert.rejects(quote(blocked), /Dates unavailable/)
+  await assert.rejects(quote(hidden), /Rental quote unavailable/)
+  await assert.rejects(quote(lease), /Rental quote unavailable/)
+  await assert.rejects(quote(pending, null, 'anon'), /permission denied/)
 })

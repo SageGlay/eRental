@@ -86,3 +86,25 @@ test('mobile Filipino results guide users through incomplete dates and category-
   await expect(page.getByText('0 listing ang nahanap')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
+
+test('checks the exact standard rental quote for selected dates and clears it when dates change', async ({ page }) => {
+  const quoteCalls = []
+  await mockMarketplace(page, async (route, { url, method, body }) => {
+    if (url.pathname !== '/rest/v1/rpc/standard_rental_quote' || method !== 'POST') return false
+    quoteCalls.push(body)
+    await json(route, {
+      listing_id: LISTING_ID, start_date: start, end_date: end, currency: 'PHP',
+      rental_centavos: 60550, deposit_centavos: 1055, total_centavos: 61605,
+    })
+    return true
+  })
+  await page.goto('/listings/' + LISTING_ID + '?start=' + start + '&end=' + end)
+  await page.getByRole('button', { name: 'Check current quote' }).click()
+  const quote = page.getByRole('region', { name: 'Current rental quote' })
+  await expect(quote).toContainText('₱605.5')
+  await expect(quote).toContainText('₱10.55')
+  await expect(quote).toContainText('₱616.05')
+  expect(quoteCalls).toEqual([{ p_listing: LISTING_ID, p_start: start, p_end: end }])
+  await page.getByLabel('Until (inclusive)', { exact: true }).fill('2094-06-17')
+  await expect(quote).toHaveCount(0)
+})
