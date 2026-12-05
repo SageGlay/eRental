@@ -70,7 +70,7 @@ export function supabaseOperation(workdir, env) {
   return (label, args) => {
     try {
       return execFileSync(bin, [...args, '--workdir', workdir], {
-        cwd: workdir, env: cliEnvironment, encoding: 'utf8', timeout: 480_000,
+        cwd: workdir, env: cliEnvironment, encoding: 'utf8', timeout: 1_800_000,
         stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 2_000_000,
       })
     } catch (error) {
