@@ -180,7 +180,7 @@ export function inspectDatabase(cli, predecessorVersions, requireComplete = fals
   }
   validateDryRun(safeJson(cli('Preview migrations without Vault writes',
     ['db', 'push', '--remote', '--dry-run', '--skip-vault', '--output-format', 'json'])), state.pending)
-  if (state.applied >= 5) validateAutomation(query(cli, afterSql))
+  if (state.applied === release.migrations.length) validateAutomation(query(cli, afterSql))
   if (requireComplete) {
     requireCondition(state.applied === release.migrations.length,
       'The complete reviewed migration chain has not been applied.')
