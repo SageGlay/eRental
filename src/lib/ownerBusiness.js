@@ -43,7 +43,7 @@ const filipino = {
   'Restored 10 saved photos from this browser.': 'Naibalik ang 10 naka-save na larawan mula sa browser na ito.',
 
   'Save private draft': 'I-save ang pribadong draft',
-  'Your draft is private. You’ll need to select any unsaved photos again after leaving.': 'Pribado ang draft. Piliin muli ang mga hindi na-save na larawan kapag bumalik ka.',
+  'Your draft is private. Selected photos are stored locally in this browser and uploaded when you publish.': 'Pribado ang draft. Naka-save nang lokal sa browser na ito ang mga napiling larawan at ia-upload kapag nag-publish ka.',
   'Draft saved. Find it under Private drafts in My listings.': 'Na-save ang draft. Makikita ito sa Mga pribadong draft sa Mga listing ko.',
   'The draft changed in another session. Reopen it from My listings before saving again.': 'Nagbago ang draft sa ibang session. Buksan ito muli mula sa Mga listing ko bago mag-save.',
   'Couldn’t confirm that the draft was saved. Retry here to keep the same draft.': 'Hindi nakumpirma ang pag-save. Subukan ulit dito para manatili ang parehong draft.',
