@@ -17,18 +17,20 @@ export function validateMigrationChain(previous, approved, changed) {
   'The release source no longer matches the reviewed migration chain.')
 }
 
-export function stageRelease(runnerTemp) {
-  requireCondition(runnerTemp?.startsWith('/'), 'The hosted runner temporary directory is missing.')
-  // This is public Git source. Execute only trusted main scripts and stage only
-  // reviewed SQL and worker files, with no config or dotenv files from the PR.
-  git('fetch', '--no-tags', 'https://github.com/' + release.repository + '.git', 'refs/pull/' + release.pullRequest + '/head')
-  requireCondition(git('rev-parse', 'FETCH_HEAD') === release.reviewedHead, 'The PR ref changed during fetch.')
-  const names = (revision) => git('ls-tree', '-r', '--name-only', revision, '--', migrationDirectory)
-    .split('\n').map(path => path.slice(migrationDirectory.length))
+export function stageRelease(runnerTemp, sourceSha = release.applicationCommit) {
+  requireCondition(runnerTemp?.startsWith('/') && /^[a-f0-9]{40}$/.test(sourceSha),
+    'The hosted runner directory or reviewed source commit is invalid.')
+  try {
+    git('merge-base', '--is-ancestor', release.applicationCommit, sourceSha)
+  } catch {
+    throw new Error('The source commit does not contain the reviewed application release.')
+  }
+  const names = revision => git('ls-tree', '-r', '--name-only', revision, '--', migrationDirectory)
+    .split('\n').filter(Boolean).map(path => path.slice(migrationDirectory.length))
   const previous = names(release.baseline)
-  const approved = names(release.reviewedHead)
-  const changed = git('diff', '--name-only', release.baseline, release.reviewedHead, '--', migrationDirectory)
-    .split('\n').map(path => path.slice(migrationDirectory.length))
+  const approved = names(sourceSha)
+  const changed = git('diff', '--name-only', release.baseline, sourceSha, '--', migrationDirectory)
+    .split('\n').filter(Boolean).map(path => path.slice(migrationDirectory.length))
   validateMigrationChain(previous, approved, changed)
 
   const workdir = mkdtempSync(join(runnerTemp, 'erental-reviewed-'))
@@ -36,15 +38,18 @@ export function stageRelease(runnerTemp) {
     for (const directory of [migrationDirectory, functionDirectory]) mkdirSync(join(workdir, directory), { recursive: true })
     for (const path of [...approved.map(name => migrationDirectory + name),
       ...release.workerFiles.map(name => functionDirectory + name)]) {
-      // Read exact blobs even if the caller's checkout or Git attributes differ.
-      const bytes = execFileSync('git', ['show', release.reviewedHead + ':' + path],
+      const bytes = execFileSync('git', ['show', sourceSha + ':' + path],
         { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 })
       writeFileSync(join(workdir, path), bytes, { mode: 0o600 })
     }
     writeFileSync(join(workdir, 'supabase/config.toml'),
       'project_id = "erental-production-release"\n[functions.erental-transactional-email]\nverify_jwt = true\n',
       { mode: 0o600 })
-    return { workdir, predecessorVersions: previous.map(name => name.slice(0, 14)) }
+    return {
+      workdir,
+      predecessorVersions: previous.map(name => name.slice(0, 14)),
+      releaseVersions: release.migrations.map(name => name.slice(0, 14)),
+    }
   } catch {
     rmSync(workdir, { recursive: true, force: true })
     throw new Error('Could not stage the verified SQL and worker files.')
@@ -119,7 +124,19 @@ function query(cli, sql) {
   return result.rows[0]
 }
 
-export function validateCatalog(catalog, expectedVersions, upgraded) {
+export function classifyMigrationState(actualVersions, baselineVersions, releaseVersions) {
+  const fullChain = [...baselineVersions, ...releaseVersions]
+  requireCondition(actualVersions.length >= baselineVersions.length &&
+    actualVersions.length <= fullChain.length &&
+    sameList(actualVersions, fullChain.slice(0, actualVersions.length)),
+  'Hosted migration history is not an exact prefix of the reviewed release chain.')
+  const applied = actualVersions.length - baselineVersions.length
+  requireCondition(release.allowedAppliedCounts.includes(applied),
+    'Hosted migration history is between approved release checkpoints. Stop for manual recovery review.')
+  return { applied, pending: release.migrations.slice(applied) }
+}
+
+export function validateCatalog(catalog, expectedVersions, hasNotificationProjection) {
   requireCondition(catalog.read_only === true && sameList(catalog.versions, expectedVersions),
     'Hosted migration history differs from the expected ordered versions.')
   requireCondition(catalog.publication_ok === true && catalog.notification_rls === true &&
@@ -127,7 +144,7 @@ export function validateCatalog(catalog, expectedVersions, upgraded) {
     catalog.old_rpc_grants_ok === true && catalog.filtered_notifications === false,
   'The Realtime, RLS or public RPC catalog differs from the reviewed baseline.')
   const columnsMatch = sameList(catalog.notification_columns, ['id', 'recipient_id', 'read_at'])
-  requireCondition(columnsMatch || (!upgraded && catalog.notification_columns === null),
+  requireCondition(hasNotificationProjection ? columnsMatch : catalog.notification_columns === null,
     'The notification Realtime column projection is unexpected.')
 }
 
@@ -145,20 +162,25 @@ export function validateAutomation(status) {
   'The upgraded database does not match disabled automation or expected access grants.')
 }
 
-export function inspectDatabase(cli, predecessorVersions, upgraded) {
+export function inspectDatabase(cli, predecessorVersions, requireComplete = false) {
   cli('List migrations on the linked production project', ['migration', 'list', '--remote'])
   const catalog = query(cli, catalogSql)
-  const releaseVersions = release.migrations.map(file => file.slice(0, 14))
-  validateCatalog(catalog, upgraded ? [...predecessorVersions, ...releaseVersions] : predecessorVersions, upgraded)
+  const state = classifyMigrationState(
+    catalog.versions, predecessorVersions, release.migrations.map(file => file.slice(0, 14)),
+  )
+  validateCatalog(catalog, catalog.versions, state.applied >= 5)
   if (catalog.has_cron) {
     requireCondition(Number(query(cli, cronSql).active_jobs) === 0,
       'A related production Cron job is active and needs a separate operator review.')
   }
   validateDryRun(safeJson(cli('Preview migrations without Vault writes',
-    ['db', 'push', '--remote', '--dry-run', '--skip-vault', '--output-format', 'json'])),
-  upgraded ? [] : release.migrations)
-  if (upgraded) validateAutomation(query(cli, afterSql))
-  return catalog
+    ['db', 'push', '--remote', '--dry-run', '--skip-vault', '--output-format', 'json'])), state.pending)
+  if (state.applied >= 5) validateAutomation(query(cli, afterSql))
+  if (requireComplete) {
+    requireCondition(state.applied === release.migrations.length,
+      'The complete reviewed migration chain has not been applied.')
+  }
+  return { ...catalog, migrationState: state }
 }
 
 export function verifyLedger(before, after) {
