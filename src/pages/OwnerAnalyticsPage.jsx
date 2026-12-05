@@ -6,6 +6,7 @@ import {useAuth} from '../context/AuthContext.jsx'
 import {supabase} from '../lib/supabaseClient.js'
 import {formatPrice,formatDate} from '../lib/format.js'
 import {analyticsData,analyticsCsv,downloadText,reportRange,manilaToday,percent} from '../lib/secureDashboard.js'
+import {ownerBusinessText} from '../lib/ownerBusiness.js'
 import PageHeading from '../components/PageHeading.jsx'
 import LoadError from '../components/LoadError.jsx'
 import InformationPanel from '../components/InformationPanel.jsx'
@@ -65,7 +66,17 @@ function Analytics({userId}){
    <section className="dashboard-section"><h2>{tr("Monthly report")}</h2><ReportsTable rows={d.months} balanced={d.balanced}/></section>
    <section className="dashboard-section"><h2>{tr("Individual listing performance")}</h2>{d.listings.length?<ReportsTable rows={d.listings} listings balanced={d.balanced}/>:<p>{tr("No listings in this report scope.")}</p>}</section>
    <button type="button" className="btn btn-primary" disabled={!d.balanced} onClick={()=>{try{downloadText(analyticsCsv(d),'erental-owner-'+d.start+'-'+d.end+'.csv','text/csv;charset=utf-8')}catch(e){setError(e.message)}}}>{tr("Download Excel-compatible CSV")}</button>
-   <section className="dashboard-section"><h2>{tr("How metrics are calculated")}</h2><p>Rent released is recorded on release date, funding on confirmed funding date, and refunds/deductions on settlement date. These are not actual cash transfers. Application conversion uses current accepted/completed status of applications submitted during the period, not historical funnel or unique people. Inquiry threads count conversation creation, not message volume. Views count at most one signed-in nonowner viewer per listing per Philippine day, with coverage starting {d.view_coverage_start?formatDate(d.view_coverage_start):'when tracking is enabled'}; incomplete periods are unavailable. Occupancy estimates reserved listing-days from current accepted/completed booking dates divided by eligible days since listing creation for currently nonremoved inventory; excludes cancelled bookings and is not actual occupancy or historical availability.</p></section>
+   <section className="dashboard-section">
+    <h2>{tr("How metrics are calculated")}</h2>
+    {[
+      'Report periods use Philippine dates. Reservation utilization divides currently reserved listing-days by eligible listing-days from creation within the selected period. It is an estimate, not verified occupancy.',
+      'The denominator includes currently nonremoved inventory. Cancelled rentals are excluded, and historical availability is not reconstructed.',
+      'Funding, releases and refunds are counted once on their recorded dates. All amounts come from the simulated ledger.',
+      'Application conversion uses the current accepted or completed share of applications submitted in the period. Inquiry threads are counted when opened.',
+      'Views count at most one signed-in nonowner viewer per listing per Philippine day. Incomplete periods are unavailable.',
+    ].map(message => <p key={message}>{ownerBusinessText(locale, message)}</p>)}
+    {d.view_coverage_start && <p>{ownerBusinessText(locale, 'View coverage started')} {formatDate(d.view_coverage_start)}.</p>}
+   </section>
   </>}
   <InformationPanel title={tr("Payment information")}>
     <p>{tr("All payments, deposits, releases, refunds and settlements on eRental are simulated for academic and testing purposes. No real money is collected, transferred or refunded. No live payment gateway is connected.")}</p>
