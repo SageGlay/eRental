@@ -158,8 +158,13 @@ export function validateDryRun(result, expectedMigrations) {
 export function validateAutomation(status) {
   requireCondition(status.reminders_enabled === false && status.delivery_mode === 'disabled' &&
     status.consent_default_off === true && status.private_tables_ok === true &&
-    status.member_rpcs_ok === true && status.operator_rpcs_ok === true,
-  'The upgraded database does not match disabled automation or expected access grants.')
+    status.member_rpcs_ok === true && status.operator_rpcs_ok === true &&
+    status.owner_drafts_private_ok === true && status.owner_drafts_policy_ok === true &&
+    status.owner_draft_rpcs_ok === true && status.support_tables_private_ok === true &&
+    status.support_policy_ok === true && status.support_rpc_ok === true &&
+    status.owner_portfolio_rpc_ok === true && status.timeline_rpc_ok === true &&
+    status.quote_rpc_ok === true,
+  'The upgraded database does not match disabled automation, private owner/support data or expected RPC grants.')
 }
 
 export function inspectDatabase(cli, predecessorVersions, requireComplete = false) {
