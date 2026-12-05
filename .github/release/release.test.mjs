@@ -34,7 +34,7 @@ test('production requires a PR review rule, a main-only environment and an appro
   const policies = { total_count: 1, branch_policies: [{ name: 'main', type: 'branch' }] }
   validateProtection(rules, environment, policies)
   assert.throws(() => validateProtection([], environment, policies), /reviewed pull request/)
-  assert.throws(() => validateProtection(rules, { ...environment, protection_rules: [] }, /required reviewers/)
+  assert.throws(() => validateProtection(rules, { ...environment, protection_rules: [] }), /required reviewers/)
   assert.throws(() => validateProtection(rules, environment, { ...policies, total_count: 2 }), /only from/)
   validateApproval([{ state: 'approved', environments: [{ id: 17, name: 'production' }] }], environment)
   assert.throws(() => validateApproval([{ state: 'pending', environments: [{ id: 17 }] }], environment))
