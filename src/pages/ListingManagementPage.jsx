@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import ActionCenter from '../components/ActionCenter.jsx'
 import Icon from '../components/Icon.jsx'
 import ListingAvailabilityBlocks from '../components/ListingAvailabilityBlocks.jsx'
 import LoadError from '../components/LoadError.jsx'
@@ -108,6 +109,7 @@ function Workspace({ listing, ownerId, onReload }) {
   const { locale, t } = useLocale()
   const tr = text => listingManagementText(locale, text)
   const [params] = useSearchParams()
+  const [actionRevision, setActionRevision] = useState(0)
   const section = sections.find(([value]) => value === params.get('section'))?.[0] || 'overview'
   const today = manilaToday()
   const id = listing.id
@@ -146,10 +148,12 @@ function Workspace({ listing, ownerId, onReload }) {
         ))}
       </nav>
 
+      {section !== 'settings' && <ActionCenter role="owner" listingId={id} surface={section} refreshKey={actionRevision} />}
       {section === 'overview' && <Overview listing={listing} activity={activity} payment={payment} today={today} tr={tr} />}
       {section === 'rentals' && <RentalViews listingId={id} ownerId={ownerId} today={today} fixed={fixed} tr={tr} />}
       {section === 'payments' && <ListingFinance listingId={id} payment={payment} />}
-      {section === 'calendar' && <Calendar listing={listing} ownerId={ownerId} editable={editable} today={today} tr={tr} />}
+      {section === 'calendar' && <Calendar listing={listing} ownerId={ownerId} editable={editable} today={today} tr={tr}
+        onBlocksChanged={() => setActionRevision(revision => revision + 1)} />}
       {section === 'settings' && <Settings listing={listing} ownerId={ownerId} editable={editable} fixed={fixed} onReload={onReload} tr={tr} />}
     </section>
   )
@@ -337,7 +341,7 @@ function RentalCards({ rows, payments, today, tr }) {
   })}</ul>
 }
 
-function Calendar({ listing, ownerId, editable, today, tr }) {
+function Calendar({ listing, ownerId, editable, today, tr, onBlocksChanged }) {
   const id = listing.id
   const loader = useCallback(signal => managementBookings(id, ownerId, 'calendar', today, 0, signal), [id, ownerId, today])
   const calendar = useManagementRead(loader)
@@ -349,7 +353,8 @@ function Calendar({ listing, ownerId, editable, today, tr }) {
   })
   return (
     <section className="managed-listing__panel">
-      {reservations ? <ListingAvailabilityBlocks listingId={id} reservations={reservations} listingAvailable={editable && listing.status === 'available'} editable={editable} /> : <>
+      {reservations ? <ListingAvailabilityBlocks listingId={id} reservations={reservations}
+        listingAvailable={editable && listing.status === 'available'} editable={editable} onBlocksChanged={onBlocksChanged} /> : <>
         <h2>{tr('Calendar')}</h2>
         {calendar.loading && <p role="status">{tr('Loading calendar…')}</p>}
         {calendar.failed && <LoadError onRetry={calendar.retry}>{tr('Could not load the calendar. Open Bookings for rental records.')}</LoadError>}

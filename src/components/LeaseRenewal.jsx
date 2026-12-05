@@ -55,7 +55,6 @@ export default function LeaseRenewal({ booking, owner }) {
 
 function RenewalWorkspace({ booking, owner, userId }) {
   const { locale, t } = useLocale()
-  const title = useId()
   const endInput = useId()
   const noteInput = useId()
   const request = useRef(null)
@@ -199,8 +198,8 @@ function RenewalWorkspace({ booking, owner, userId }) {
 
   const showForm = details?.can_request && !uncertain && !saved
   return (
-    <section className="rental-section" aria-labelledby={title}>
-      <h2 id={title}>{copy('Lease renewal')}</h2>
+    <section className="rental-section" aria-labelledby="lease-renewal">
+      <h2 id="lease-renewal">{copy('Lease renewal')}</h2>
       <p className="detail__meta">{copy('A renewed term has its own agreement, separate payments and verified handover. The current lease keeps its original terms and records.')}</p>
       {busy === 'read' && <p role="status">{copy('Loading renewal options…')}</p>}
       {busy === 'submit' && <p role="status">{copy('Submitting renewal…')}</p>}

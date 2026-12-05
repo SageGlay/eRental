@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
-import { useNotifications } from '../context/NotificationsContext.jsx'
+import { useNotificationQuery, useNotifications } from '../context/NotificationsContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
-import { notificationDisplay } from '../lib/notifications.js'
-import { formatNotificationTime, notificationEventCopy, notificationText } from '../lib/notificationCopy.js'
+import { filterNotificationCategory, notificationDisplay, NOTIFICATION_CATEGORIES } from '../lib/notifications.js'
+import { formatNotificationTime, notificationDateGroup, notificationEventCopy, notificationText } from '../lib/notificationCopy.js'
 import { supabase } from '../lib/supabaseClient.js'
 import PageHeading from '../components/PageHeading.jsx'
 import NotificationPreferences from '../components/NotificationPreferences.jsx'
@@ -18,11 +18,12 @@ import '../styles/notifications.css'
 const fields = 'id,event_type,entity_id,recipient_role,created_at,read_at'
 const pageSize = 15
 
-function dateGroup(stamp, today, yesterday) {
-  const day = new Date(stamp).toDateString()
-  if (day === today) return 'Today'
-  if (day === yesterday) return 'Yesterday'
-  return 'Earlier'
+function viewParams(unread, category, page = 1) {
+  return {
+    ...(unread ? { view: 'unread' } : {}),
+    ...(category ? { category } : {}),
+    ...(page > 1 ? { page: String(page) } : {}),
+  }
 }
 
 function NotificationCenter({ userId }) {
@@ -32,74 +33,45 @@ function NotificationCenter({ userId }) {
   const copy = (text) => notificationText(locale, text)
   const [params, setParams] = useSearchParams()
   const unreadOnly = params.get('view') === 'unread'
+  const categoryParam = params.get('category')
+  const category = Object.hasOwn(NOTIFICATION_CATEGORIES, categoryParam) ? categoryParam : ''
   const pageNumber = Number(params.get('page') ?? 1)
   const page = Number.isSafeInteger(pageNumber) && pageNumber > 0 && pageNumber <= Math.floor(Number.MAX_SAFE_INTEGER / pageSize) ? pageNumber : 1
-  const viewKey = (unreadOnly ? 'unread-' : 'all-') + page
-  const { unreadCount, countError, refreshCount } = useNotifications()
-  const [result, setResult] = useState(null)
-  const [revision, setRevision] = useState(0)
+  const viewKey = [userId, unreadOnly, category, page].join('/')
+  const { unreadCount, countError, refreshNotifications, subscribe } = useNotifications()
   const [busy, setBusy] = useState(null)
   const [actionError, setActionError] = useState(null)
   const mutation = useRef(null)
   const heading = useRef(null)
 
   useEffect(() => {
-    refreshCount()
     return () => {
       mutation.current?.abort()
       mutation.current = null
     }
-  }, [refreshCount])
+  }, [])
 
+  const readNotifications = useCallback(async (signal) => {
+    let query = supabase.from('notifications').select(fields, { count: 'exact' }).eq('recipient_id', userId)
+    if (unreadOnly) query = query.is('read_at', null)
+    const { data, count, error } = await filterNotificationCategory(query, category)
+      .order('created_at', { ascending: false }).order('id', { ascending: false })
+      .range((page - 1) * pageSize, page * pageSize - 1).abortSignal(signal)
+    // Another tab can read the last item on the final unread page.
+    if (page > 1 && (error?.code === 'PGRST103' || (!error && !data?.length))) return { invalidPage: true }
+    if (error || !Array.isArray(data) || count === null) throw new Error('Notifications unavailable')
+    return { rows: data, total: count }
+  }, [userId, unreadOnly, category, page])
+  const result = useNotificationQuery(viewKey, subscribe, readNotifications)
+  const current = result?.data
   useEffect(() => {
-    let active = true
-    let controller = null
-    async function load() {
-      if (controller) return
-      controller = new AbortController()
-      const deadline = setTimeout(() => controller.abort(), 15000)
-      try {
-        let query = supabase.from('notifications').select(fields, { count: 'exact' }).eq('recipient_id', userId)
-        if (unreadOnly) query = query.is('read_at', null)
-        const { data, count, error } = await query.order('created_at', { ascending: false })
-          .order('id', { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1).abortSignal(controller.signal)
-        if (!active) return
-        // Another tab can read the last item on the final unread page.
-        if (page > 1 && (error?.code === 'PGRST103' || (!error && !data?.length))) {
-          setParams(unreadOnly ? { view: 'unread' } : {}, { replace: true })
-          return
-        }
-        if (error || !Array.isArray(data) || count === null) throw new Error('Notifications unavailable')
-        setResult({ viewKey, rows: data, total: count })
-      } catch {
-        if (active) setResult({ viewKey, error: 'We couldn’t load your notifications. Check your connection and try again.' })
-      } finally {
-        clearTimeout(deadline)
-        controller = null
-      }
-    }
-    const refreshVisible = () => { if (!document.hidden) load() }
-    load()
-    const timer = setInterval(refreshVisible, 30000)
-    window.addEventListener('focus', refreshVisible)
-    document.addEventListener('visibilitychange', refreshVisible)
-    return () => {
-      active = false
-      clearInterval(timer)
-      window.removeEventListener('focus', refreshVisible)
-      document.removeEventListener('visibilitychange', refreshVisible)
-      controller?.abort()
-    }
-  }, [userId, unreadOnly, page, viewKey, revision, setParams])
+    if (current?.invalidPage) setParams(viewParams(unreadOnly, category), { replace: true })
+  }, [current, unreadOnly, category, setParams])
 
-  function refresh() {
-    refreshCount()
-    setRevision((previous) => previous + 1)
-  }
-
-  function showView(unread, pageToShow = 1) {
-    setParams({ ...(unread ? { view: 'unread' } : {}), ...(pageToShow > 1 ? { page: String(pageToShow) } : {}) })
+  function showView(unread, nextCategory = category, pageToShow = 1, focusActivity = false) {
+    setParams(viewParams(unread, nextCategory, pageToShow))
     setActionError(null)
+    if (focusActivity) heading.current?.focus()
   }
 
   async function markRead(id, destination = null) {
@@ -115,7 +87,7 @@ function NotificationCenter({ userId }) {
         : await supabase.rpc('mark_all_notifications_read').abortSignal(controller.signal)
       if (mutation.current !== controller) return
       if (error) throw error
-      refresh()
+      refreshNotifications({ broadcast: true })
       if (destination) navigate(destination)
       else {
         toast(copy(id ? 'Notification marked as read.' : 'Notifications marked as read.'))
@@ -124,7 +96,7 @@ function NotificationCenter({ userId }) {
     } catch {
       if (mutation.current === controller) {
         setActionError('We couldn’t confirm the read status. Check the refreshed list before trying again.')
-        refresh()
+        refreshNotifications({ broadcast: true })
       }
     } finally {
       clearTimeout(deadline)
@@ -141,17 +113,15 @@ function NotificationCenter({ userId }) {
     markRead(row.id, to)
   }
 
-  const current = result?.viewKey === viewKey ? result : null
   const rows = current?.rows ?? []
+  const loading = !result || current?.invalidPage
   const countLabel = unreadCount !== null
-    ? locale === 'fil' ? `${unreadCount} na hindi pa nababasa` : `${unreadCount} unread`
+    ? locale === 'fil' ? `${unreadCount.toLocaleString('fil-PH')} na hindi pa nababasa` : `${unreadCount.toLocaleString('en-PH')} unread`
     : copy(countError ? 'Unread count unavailable.' : 'Checking unread count…')
   const now = new Date()
-  const yesterday = new Date(now)
-  yesterday.setDate(yesterday.getDate() - 1)
   const grouped = new Map()
   for (const row of rows) {
-    const label = dateGroup(row.created_at, now.toDateString(), yesterday.toDateString())
+    const label = notificationDateGroup(row.created_at, now)
     if (!grouped.has(label)) grouped.set(label, [])
     grouped.get(label).push(row)
   }
@@ -159,7 +129,7 @@ function NotificationCenter({ userId }) {
   return (
     <section lang={locale} className="container page notifications-page">
       <PageHeading title={copy('Notifications')} actions={
-        <button type="button" className="btn" onClick={refresh}>
+        <button type="button" className="btn" onClick={() => refreshNotifications()}>
           <Icon name="refresh" size={18} />{copy('Refresh')}
         </button>
       }>
@@ -178,23 +148,39 @@ function NotificationCenter({ userId }) {
               <Icon name="check" size={16} />{copy(busy === 'all' ? 'Marking as read…' : 'Mark all as read')}
             </button>
           </div>
+          <div className="field notification-category">
+            <label htmlFor="notification-category">{copy('Category')}</label>
+            <select id="notification-category" value={category} onChange={(event) => showView(unreadOnly, event.target.value)}>
+              <option value="">{copy('All categories')}</option>
+              {Object.entries(NOTIFICATION_CATEGORIES).map(([id, item]) =>
+                <option key={id} value={id}>{copy(item.label)}</option>,
+              )}
+            </select>
+          </div>
           {actionError && <p role="alert" className="form-error">{copy(actionError)}</p>}
-          {!current && <div role="status" className="inbox-loading" aria-busy="true">
-            <span className="sr-only">{copy('Loading notifications…')}</span>
-            {[1, 2, 3].map((key) => <div key={key} className="skeleton" aria-hidden="true" />)}
+          <div role="status" className="sr-only">{loading && copy('Loading notifications…')}</div>
+          {loading && <div className="inbox-loading" aria-hidden="true">
+            {[1, 2, 3].map((key) => <div key={key} className="skeleton" />)}
           </div>}
-          {current?.error && <LoadError onRetry={refresh}>{copy(current.error)}</LoadError>}
-          {current && !current.error && !rows.length && <EmptyState
+          {result?.error && <LoadError onRetry={() => refreshNotifications()}>
+            {copy('We couldn’t load your notifications. Check your connection and try again.')}
+          </LoadError>}
+          {current?.rows && !rows.length && <EmptyState
             icon={<Icon name={unreadOnly ? 'check' : 'bell'} size={28} />}
-            title={copy(unreadOnly ? 'You’re all caught up' : 'No notifications yet')}
-            action={unreadOnly && <button type="button" className="btn" onClick={() => showView(false)}>{copy('Show all notifications')}</button>}
-          >{copy(unreadOnly ? 'You have no unread notifications.' : 'Updates about rentals, messages and account verification will appear here.')}</EmptyState>}
+            title={copy(category
+              ? (unreadOnly ? 'No unread notifications in this category' : 'No notifications in this category')
+              : (unreadOnly ? 'You’re all caught up' : 'No notifications yet'))}
+            action={category
+              ? <button type="button" className="btn" onClick={() => showView(unreadOnly, '', 1, true)}>{copy('Show all categories')}</button>
+              : unreadOnly && <button type="button" className="btn" onClick={() => showView(false, '', 1, true)}>{copy('Show all notifications')}</button>}
+          >{copy(category ? 'Choose another category to see more activity.'
+              : (unreadOnly ? 'You have no unread notifications.' : 'Updates about rentals, messages and account verification will appear here.'))}</EmptyState>}
           {[...grouped].map(([label, group]) => (
             <div className="notification-group" key={label}>
               <h3>{copy(label)}</h3>
               <ul aria-label={copy(label)}>
                 {group.map((row) => {
-                  const { icon, title, description, to } = notificationEventCopy(locale, row.event_type, notificationDisplay(row))
+                  const { icon, title, description, category, reminder, to } = notificationEventCopy(locale, row.event_type, notificationDisplay(row))
                   const markLabel = locale === 'fil' ? `Markahang nabasa ang “${title}”` : `Mark ${title} as read`
                   return (
                     <li key={row.id} className={'notification-row' + (row.read_at ? '' : ' notification-row--unread')}>
@@ -203,10 +189,14 @@ function NotificationCenter({ userId }) {
                         <div className="notification-title">
                           {to ? <Link to={to} onClick={(event) => openNotification(event, row, to)}>{title}</Link> : <strong>{title}</strong>}
                           {!row.read_at && <span className="notification-unread-dot" aria-hidden="true" />}
-                          <span className="sr-only">{copy(row.read_at ? 'Read' : 'Unread')}</span>
                         </div>
                         <p>{description}</p>
-                        <time dateTime={row.created_at}>{formatNotificationTime(locale, row.created_at)}</time>
+                        <div className="notification-meta">
+                          <span>{copy(NOTIFICATION_CATEGORIES[category].label)}</span>
+                          {reminder && <span className="notification-meta__reminder">{copy('Reminder')}</span>}
+                          <time dateTime={row.created_at}>{formatNotificationTime(locale, row.created_at)}</time>
+                          {!row.read_at && <span className="notification-meta__unread">{copy('Unread')}</span>}
+                        </div>
                       </div>
                       {!row.read_at && <div className="notification-controls">
                         <button className="btn btn-ghost" type="button" disabled={Boolean(busy)}
@@ -221,9 +211,9 @@ function NotificationCenter({ userId }) {
             </div>
           ))}
           {current?.total > pageSize && <nav className="notification-pagination" aria-label={copy('Notification pages')}>
-            <button className="btn" type="button" disabled={page === 1} onClick={() => showView(unreadOnly, page - 1)}>{t('previous')}</button>
+            <button className="btn" type="button" disabled={page === 1} onClick={() => showView(unreadOnly, category, page - 1, true)}>{t('previous')}</button>
             <span>{locale === 'fil' ? `Pahina ${page} sa ${Math.ceil(current.total / pageSize)}` : `Page ${page} of ${Math.ceil(current.total / pageSize)}`}</span>
-            <button className="btn" type="button" disabled={page * pageSize >= current.total} onClick={() => showView(unreadOnly, page + 1)}>{t('next')}</button>
+            <button className="btn" type="button" disabled={page * pageSize >= current.total} onClick={() => showView(unreadOnly, category, page + 1, true)}>{t('next')}</button>
           </nav>}
         </section>
         <NotificationPreferences key={userId} userId={userId} />

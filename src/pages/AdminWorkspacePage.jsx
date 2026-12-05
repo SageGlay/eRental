@@ -12,6 +12,7 @@ import PageHeading from '../components/PageHeading.jsx'
 import Dialog from '../components/Dialog.jsx'
 import { AdminFinancialNote, AdminQueuePagination, AdminQueuePlaceholder } from '../components/AdminQueueParts.jsx'
 import SecureTransactionAudit from '../components/SecureTransactionAudit.jsx'
+import AdminAutomationPanel from '../components/AdminAutomationPanel.jsx'
 import '../styles/admin-reports.css'
 import '../styles/user-dashboard.css'
 const names={overview:'Overview',accounts:'Accounts',listings:'Listings',reports:'User reports',catalog:'Catalog',transactions:'Transaction oversight',audit:'Activity log'}
@@ -124,7 +125,7 @@ function Workspace({actor}){
           reload={refresh}
         />
 
-        {data && isOverview && <AdministrationOverview data={data} tr={tr} />}
+        {data && isOverview && <AdministrationOverview data={data} revision={revision} tr={tr} />}
         {data && !isOverview && (
           <section aria-labelledby="admin-workspace-records">
             <div className="moderation-queue-head">
@@ -223,7 +224,7 @@ const queueLinks = [
   ['return_pending', '/admin/settlements'],
 ]
 
-function AdministrationOverview({ data, tr }) {
+function AdministrationOverview({ data, revision, tr }) {
   return (
     <>
       <p className="admin-record-meta">
@@ -254,6 +255,8 @@ function AdministrationOverview({ data, tr }) {
           ))}
         </ul>
       </section>
+
+      <AdminAutomationPanel revision={revision} />
 
       <section className="admin-overview-section" aria-labelledby="admin-rental-finance">
         <h2 id="admin-rental-finance">{tr('Rental funding and settlement')}</h2>

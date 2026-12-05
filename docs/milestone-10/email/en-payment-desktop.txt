@@ -1,0 +1,13 @@
+eRental · Simulated payment due today
+
+Simulated payment due today
+
+An installment in your agreed payment schedule is due today. Open the rental record to check its status.
+
+This is a simulation. No real money was collected or transferred.
+
+Open in eRental
+https://erental.pages.dev/rentals/884c727f-23ed-481a-b4a8-84120572f000
+
+Manage email preferences
+https://erental.pages.dev/notifications#notification-preferences

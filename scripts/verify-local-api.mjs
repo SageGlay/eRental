@@ -56,11 +56,12 @@ function client(key) {
 }
 try {
   const config = readFileSync(join(root,'supabase/config.toml'),'utf8')
-  if (!/^project_id\s*=\s*"erental-rehearsal"\s*$/m.test(config) ||
+  const project = config.match(/^project_id\s*=\s*"(erental(?:-m10)?-rehearsal)"\s*$/m)?.[1]
+  if (!project ||
       existsSync(join(root,'supabase/.temp/project-ref'))) fail('Use the unlinked dedicated rehearsal clone')
   if (process.env.DOCKER_HOST || process.env.DOCKER_CONTEXT) fail('Unset Docker host/context overrides')
   if (!/^(unix|npipe):\/\//.test(docker(['context','inspect','--format','{{.Endpoints.docker.Host}}']))) fail('Non-local Docker context refused')
-  const kong = JSON.parse(docker(['inspect','--format','{{json .NetworkSettings.Ports}}','supabase_kong_erental-rehearsal']))
+  const kong = JSON.parse(docker(['inspect','--format','{{json .NetworkSettings.Ports}}','supabase_kong_'+project]))
   if (!Object.values(kong).flat().some(p=>p?.HostPort==='54321')) fail('Expected local rehearsal gateway on port 54321')
   const status = JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,''))
   if (status.API_URL !== origin && status.API_URL !== 'http://localhost:54321') fail('Unexpected API URL; refusing credentials')

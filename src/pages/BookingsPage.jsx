@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { formatPrice, formatRate } from '../lib/format.js'
@@ -38,6 +38,7 @@ import '../styles/bookings.css'
 
 const SELECT =
   'id, status, secure_payment_required, lease_snapshot, renewal_of, start_date, end_date, message, owner_response, price, price_period, deposit, application_requirement_mask, application_answers, application_terms, simulated_payments(kind, amount, status), reviews(rating, comment), listings(id, title), renter:profiles!bookings_renter_id_fkey(display_name)'
+const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 const STATUSES = Object.keys(STATUS_LABELS)
 const CONFIRMATION = {
   accepted: {
@@ -66,7 +67,7 @@ const CONFIRMATION = {
   },
 }
 
-function useBookings(column, userId, listingId) {
+function useBookings(column, userId, listingId, selectedId) {
   const [state, setState] = useState({ rows: [], loading: true, error: null })
   const active = useRef(null)
   const load = useCallback(async () => {
@@ -75,14 +76,23 @@ function useBookings(column, userId, listingId) {
     active.current = controller
     const timeout = setTimeout(() => controller.abort(), 15_000)
     try {
-      let query = supabase.from('bookings').select(SELECT).eq(column, userId)
-      if (listingId) query = query.eq('listing_id', listingId)
-      const { data, error } = await query
+      function scopedBookings() {
+        const query = supabase.from('bookings').select(SELECT).eq(column, userId)
+        return listingId ? query.eq('listing_id', listingId) : query
+      }
+      const { data, error } = await scopedBookings()
         .order('created_at', { ascending: false })
         .abortSignal(controller.signal)
       if (error) throw error
       if (active.current !== controller) return false
-      setState({ rows: data ?? [], loading: false, error: null })
+      const rows = data ?? []
+      if (selectedId && !rows.some(row => row.id === selectedId)) {
+        const selected = await scopedBookings().eq('id', selectedId).limit(1).abortSignal(controller.signal)
+        if (selected.error) throw selected.error
+        if (active.current !== controller) return false
+        if (selected.data?.length) rows.push(selected.data[0])
+      }
+      setState({ rows, loading: false, error: null })
       return true
     } catch {
       if (active.current === controller) {
@@ -96,7 +106,7 @@ function useBookings(column, userId, listingId) {
     } finally {
       clearTimeout(timeout)
     }
-  }, [column, userId, listingId])
+  }, [column, userId, listingId, selectedId])
   useEffect(() => {
     load()
     return () => {
@@ -530,7 +540,7 @@ function Section({ title, rows, role, onChange, onResult }) {
   )
 }
 
-function Panel({ role, userId, listingId, status, onStatusChange }) {
+function Panel({ role, userId, listingId, selectedId, status, onStatusChange }) {
  const {locale}=useLocale()
  const tr=value=>translateKnown(locale,value)
   const isOwner = role === 'owner'
@@ -540,6 +550,7 @@ function Panel({ role, userId, listingId, status, onStatusChange }) {
     isOwner ? 'owner_id' : 'renter_id',
     userId,
     listingId,
+    selectedId,
   )
   function showResult(message) {
     setNotice(message)
@@ -687,12 +698,15 @@ export default function BookingsPage() {
  const tr=value=>translateKnown(locale,value)
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
+  const { hash } = useLocation()
   const tab = params.get('tab') === 'incoming' ? 'incoming' : 'mine'
   const status = STATUSES.includes(params.get('status'))
     ? params.get('status')
     : ''
   const requestedListing = params.get('listing')
-  const listingId = tab === 'incoming' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestedListing ?? '') ? requestedListing : null
+  const listingId = tab === 'incoming' && uuid.test(requestedListing ?? '') ? requestedListing : null
+  const bookingAnchor = hash.startsWith('#booking-') ? hash.slice(9) : ''
+  const selectedId = uuid.test(bookingAnchor) ? bookingAnchor.toLowerCase() : null
   const tabsRef = useRef([])
   const vertical = useSyncExternalStore(observeRail, hasRail)
 
@@ -767,6 +781,7 @@ export default function BookingsPage() {
             role={tab === 'incoming' ? 'owner' : 'renter'}
             userId={user.id}
             listingId={listingId}
+            selectedId={selectedId}
             status={status}
             onStatusChange={changeStatus}
           />

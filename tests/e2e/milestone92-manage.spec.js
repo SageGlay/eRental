@@ -15,6 +15,7 @@ const nextObligationId = '41000000-0000-4000-8000-000000000007'
 const fixtureNow = '2026-12-18T05:00:00Z'
 const financePath = '/rest/v1/rpc/secure_finance_records'
 const paymentSummaryPath = '/rest/v1/rpc/listing_payment_summary'
+const actionCenterPath = '/rest/v1/rpc/rental_action_center'
 
 const reservation = {
   id: bookingId, listing_id: LISTING_ID, owner_id: USER_ID, renter_id: OWNER_ID,
@@ -40,7 +41,7 @@ const renewal = {
 }
 
 async function seed(page, { denied = false, financeListing = LISTING_ID, lateReturn = false, interruptStatusSave = false,
-  awaitingPublication = false, paymentSummaryIssue } = {}) {
+  awaitingPublication = false, paymentSummaryIssue, actionRows = false } = {}) {
   let listingStatus = 'available'
   await page.clock.setFixedTime(new Date(fixtureNow))
   await page.addInitScript(session => {
@@ -79,6 +80,24 @@ async function seed(page, { denied = false, financeListing = LISTING_ID, lateRet
     }
     if (url.pathname === '/rest/v1/listing_availability_blocks') {
       await json(route, [])
+      return true
+    }
+    if (url.pathname === actionCenterPath && method === 'POST') {
+      const surface = body.p_surface
+      const renewalAction = {
+        kind: 'renewal_review', entity_id: renewalId, source_id: renewalId, listing_id: LISTING_ID, title: apartment,
+        due_date: null, appointment_at: null, amount_centavos: null, payment_kind: null, priority: 5, status: 'outstanding',
+      }
+      const upcomingAction = {
+        kind: surface === 'payments' ? 'payment_expected' : 'lease_expiration', entity_id: bookingId,
+        source_id: surface === 'payments' ? nextObligationId : bookingId, listing_id: LISTING_ID, title: apartment,
+        due_date: '2027-01-01', appointment_at: null, amount_centavos: surface === 'payments' ? 500000 : null,
+        payment_kind: surface === 'payments' ? 'rental' : null, priority: 4, status: 'scheduled',
+      }
+      await json(route, { role: 'owner', listing_id: LISTING_ID, as_of: '2026-12-18',
+        attention: actionRows && ['overview', 'rentals'].includes(surface) ? [renewalAction] : [],
+        upcoming: actionRows && ['payments', 'calendar'].includes(surface) ? [upcomingAction] : [],
+        recent: [], attention_has_more: false, upcoming_has_more: false, recent_has_more: false })
       return true
     }
     if (url.pathname === '/rest/v1/rpc/secure_owner_analytics') {
@@ -181,6 +200,30 @@ test('a different owner cannot open the workspace or start its private reads', a
   expect(calls(model, '/rest/v1/bookings', 'GET')).toHaveLength(0)
   expect(calls(model, financePath, 'POST')).toHaveLength(0)
   expect(calls(model, paymentSummaryPath, 'POST')).toHaveLength(0)
+  expect(calls(model, actionCenterPath, 'POST')).toHaveLength(0)
+})
+
+test('listing tabs request only their owner actions and use the existing rental workflows', async ({ page }) => {
+  const model = await seed(page, { actionRows: true })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(manage)
+  const actions = page.getByRole('region', { name: 'Action Center' })
+  await expect(actions.getByText('Review renewal request', { exact: true })).toBeVisible()
+  await expect(actions.getByRole('link', { name: /Open application/ })).toHaveAttribute('href', `/bookings?tab=incoming#booking-${renewalId}`)
+  await capture(page, 'milestone10-listing-attention', actions)
+
+  await page.getByRole('link', { name: 'Rentals', exact: true }).click()
+  await expect(actions.getByText('Review renewal request', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Payments', exact: true }).click()
+  await expect(actions.getByText('Review scheduled tenant payment')).toBeVisible()
+  await expect(actions.getByRole('link', { name: /View payment schedule/ })).toHaveAttribute('href', `/rentals/${bookingId}#secure-payment-schedule`)
+  await page.getByRole('link', { name: 'Calendar', exact: true }).click()
+  await expect(actions.getByText('Review upcoming lease expiration')).toBeVisible()
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(actions).toHaveCount(0)
+  expect(calls(model, actionCenterPath, 'POST').map(call => call.body)).toEqual(
+    ['overview', 'rentals', 'payments', 'calendar'].map(p_surface => ({ p_role: 'owner', p_listing_id: LISTING_ID, p_surface })),
+  )
 })
 
 test('payments use the reconciled ledger for this listing and open the existing receipt', async ({ page }) => {

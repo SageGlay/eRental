@@ -21,3 +21,16 @@ export function preferenceArgs(prefs){
  const p=parsePreferences(prefs)
  return {p_email:p.email_mask,p_revision:p.revision}
 }
+
+export function parseDeliveryPreferences(value, defaultLocale = 'en') {
+ const prefs = parsePreferences(value)
+ const enabled = value.email_delivery_enabled ?? false
+ const locale = value.email_locale ?? defaultLocale
+ if (typeof enabled !== 'boolean' || (locale !== 'en' && locale !== 'fil')) throw Error('Invalid email delivery preferences.')
+ return { ...prefs, email_delivery_enabled: enabled, email_locale: locale }
+}
+
+export function deliveryPreferenceArgs(value) {
+ const prefs = parseDeliveryPreferences(value)
+ return { ...preferenceArgs(prefs), p_email_delivery_enabled: prefs.email_delivery_enabled, p_email_locale: prefs.email_locale }
+}

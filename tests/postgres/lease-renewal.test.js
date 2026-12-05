@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { asUser, disposableDatabase, literal, uuid } from './helpers/disposable-database.js'
+import { asUser, disposableDatabase, literal, read, uuid } from './helpers/disposable-database.js'
 import { applyLeaseChain } from './helpers/lease-chain.js'
 
 const db = disposableDatabase('erental_lease_renewal')
@@ -20,10 +20,12 @@ const quote = (start, end) => `public.fixed_term_lease_quote('${listing}', ${sta
 const renewal = (key, terms = note, answers = '{"purpose":"personal","rules_acknowledged":true,"rules_text":"Utilities separate"}') =>
   `SELECT public.request_lease_renewal('${source}','${key}',${nextEnd},${quote(continuation, nextEnd)},${literal(terms)},${literal(answers)}::jsonb)`
 const details = actor => sql(actor, `SELECT public.lease_renewal_details('${source}')`).then(JSON.parse)
+const actions = (actor, role) => sql(actor, `SELECT public.rental_action_center('${role}')`).then(JSON.parse)
 
 before(async () => {
   await db.start()
   await applyLeaseChain(db.query, migration)
+  await db.query(read('supabase/migrations/20261204095214_rental_action_center.sql'))
   await db.query(`
     INSERT INTO auth.users(id) VALUES ('${owner}'), ('${renter}'), ('${outsider}'), ('${admin}');
     INSERT INTO auth.sessions(id, user_id) VALUES ('${session}', '${renter}');
@@ -43,6 +45,8 @@ after(db.stop)
 
 test('limits renewal to the tenant of a verified active fixed-term lease', async () => {
   assert.equal((await details(renter)).can_request, false)
+  assert.ok((await actions(owner, 'owner')).upcoming.some(row => row.kind === 'lease_expiration' && row.entity_id === source))
+  assert.ok((await actions(renter, 'renter')).upcoming.some(row => row.kind === 'lease_expiration' && row.entity_id === source))
   await assert.rejects(sql(renter, renewal(uuid(20))), /renewal unavailable/i)
   await assert.rejects(details(outsider), /renewal unavailable/i)
   await assert.rejects(sql(owner, renewal(uuid(21))), /renewal unavailable/i)
@@ -63,6 +67,7 @@ test('limits renewal to the tenant of a verified active fixed-term lease', async
   await sql(admin, `SELECT public.review_secure_handover('${source}','${evidence}','approved','Synthetic approved handover')`)
   assert.equal((await details(renter)).can_request, true)
   assert.equal((await details(owner)).can_request, false)
+  assert.deepEqual((await actions(renter, 'renter')).upcoming.filter(row => row.entity_id === source).map(row => row.kind), ['renewal_request'])
 })
 
 test('uses current screening, supports decline, and serializes concurrent linked requests', async () => {
@@ -70,7 +75,9 @@ test('uses current screening, supports decline, and serializes concurrent linked
   await assert.rejects(sql(renter, renewal(uuid(26), note, '{}')), /Select a rental purpose/i)
   await assert.rejects(sql(renter, renewal(uuid(26), note, '{"purpose":"personal","rules_acknowledged":true,"rules_text":"Old rules"}')), /current rental rules/i)
   const declined = await sql(renter, renewal(uuid(26)))
+  assert.ok((await actions(owner, 'owner')).attention.some(row => row.kind === 'renewal_review' && row.entity_id === declined))
   await sql(owner, `UPDATE public.bookings SET status='rejected' WHERE id='${declined}'`)
+  assert.equal((await actions(owner, 'owner')).attention.some(row => row.entity_id === declined), false)
   assert.equal(await sql(renter, renewal(uuid(26))), declined, 'exact replay does not create a new application after a decline')
 
   const key = uuid(27)
@@ -106,6 +113,7 @@ test('rechecks maintenance and prior-lease eligibility on approval, then keeps a
   assert.equal(await db.query(`SELECT status FROM public.bookings WHERE id='${pending}'`), 'pending')
   await sql(owner, approve)
   assert.equal((await details(renter)).successors[0].status, 'accepted')
+  assert.ok((await actions(renter, 'renter')).recent.some(row => row.kind === 'renewal_approved' && row.entity_id === pending))
   const successorAgreement = uuid(31)
   await sql(owner, `SELECT public.publish_secure_contract('${pending}','${successorAgreement}',1,'Separate renewal conditions')`)
   for (const actor of [owner, renter]) await sql(actor, `SELECT public.accept_rental_agreement('${pending}','${successorAgreement}')`)

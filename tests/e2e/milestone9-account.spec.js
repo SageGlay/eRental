@@ -58,6 +58,14 @@ test('the account disclosure supports keyboard use and keeps preferences on the 
 
 test('the dashboard keeps role, filters and payments scoped and loads real recent events', async ({ page }) => {
   const model = await mockMarketplace(page, async (route, { url, body, method }) => {
+    if (url.pathname === '/rest/v1/rpc/rental_action_center' && method === 'POST') {
+      await json(route, {
+        role: body.p_role, listing_id: null, as_of: dashboard.as_of,
+        attention: [], upcoming: [], recent: [],
+        attention_has_more: false, upcoming_has_more: false, recent_has_more: false,
+      })
+      return true
+    }
     if (url.pathname === '/rest/v1/rpc/secure_user_dashboard') {
       const owner = body.p_role === 'owner'
       const data = { ...dashboard, role: body.p_role, has_more: body.p_filter === 'active' && body.p_page === 0 }
@@ -83,6 +91,7 @@ test('the dashboard keeps role, filters and payments scoped and loads real recen
   await page.goto('/dashboard')
   const overview = page.getByRole('region', { name: 'At a glance' })
   await expect(overview).toContainText('₱500')
+  await page.getByText('Payments to handle', { exact: true }).click()
   await expect(page.getByRole('link', { name: 'View payment record' })).toHaveAttribute('href', '/rentals/' + LISTING_ID)
   await expect(page.getByRole('region', { name: 'Recent notifications' })).toContainText('Viewing confirmed')
   await expect(page.getByRole('link', { name: 'All notifications' })).toHaveAttribute('href', '/notifications')

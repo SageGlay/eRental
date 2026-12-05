@@ -388,8 +388,8 @@ export default function SecureRentalContract({booking,owner}){
       )}
      </>
     ) : (
-     <section className="rental-section">
-      <h2>{applicationLease ? leaseLabel('Digital lease agreement') : tr('Digital agreement')}</h2>
+     <section className="rental-section" aria-labelledby="secure-agreement-heading">
+      <h2 id="secure-agreement-heading">{applicationLease ? leaseLabel('Digital lease agreement') : tr('Digital agreement')}</h2>
       <p>{tr('No agreement has been published.')}</p>
       {owner && booking.status === 'accepted' && !state.settlement && !state.cancelling && !state.disputed && (
        <form onSubmit={publish}>
