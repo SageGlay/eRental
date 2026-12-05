@@ -78,6 +78,8 @@ export async function mockMarketplace(page, override = async () => false, { sign
     }
     if (url.pathname === '/rest/v1/rpc/listing_booked_ranges') return json(route, [])
     if (url.pathname === '/rest/v1/rpc/search_listings') return json(route, [])
+    if (['marketplace_listing_suggestions', 'marketplace_listing_comparison', 'marketplace_similar_listings']
+      .some(rpc => url.pathname === '/rest/v1/rpc/' + rpc) && method === 'POST') return json(route, [])
     if (url.pathname === '/rest/v1/profiles') return json(route, request.headers().accept?.includes('vnd.pgrst.object') ? profile : [profile])
     if (url.pathname === '/rest/v1/categories') return json(route, categories)
     if (url.pathname === '/rest/v1/messages') return json(route, [])

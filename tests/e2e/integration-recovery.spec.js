@@ -319,7 +319,7 @@ test('browse Back and Forward restore the committed search in the mobile form', 
   await page.setViewportSize({ width: 390, height: 780 })
   await mockMarketplace(page, undefined, { signedIn: false })
   await page.goto('/listings?q=camera')
-  const keyword = page.getByRole('searchbox', { name: 'Search', exact: true })
+  const keyword = page.getByRole('combobox', { name: 'Search', exact: true })
   await expect(keyword).toHaveValue('camera')
   await keyword.fill('tripod')
   await page.getByRole('button', { name: 'Search', exact: true }).click()

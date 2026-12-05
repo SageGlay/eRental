@@ -17,6 +17,8 @@ import RequestForm from '../components/RequestForm.jsx'
 import RequestViewingButton from '../components/RequestViewingButton.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import BookmarkButton from '../components/BookmarkButton.jsx'
+import { ListingCompareControl, ListingCompareToggle } from '../components/ListingComparison.jsx'
+import SimilarListings from '../components/SimilarListings.jsx'
 import { recordView, visibleRental } from '../lib/discovery.js'
 import LoadError from '../components/LoadError.jsx'
 import Dialog from '../components/Dialog.jsx'
@@ -177,6 +179,8 @@ function RentalDetails({ id, user, trackViews }) {
           <div className="listing-detail__actions">
             {visibleRental(listing) && <BookmarkButton listing={listing} />}
             {visibleRental(listing) && <button type="button" className="btn btn-ghost" onClick={() => setShareOpen(true)}>{locale === 'fil' ? 'Ibahagi ang listing' : 'Share listing'}</button>}
+            {visibleRental(listing) && <ListingCompareToggle listing={listing} />}
+            <ListingCompareControl />
             {user?.id === listing.owner_id && (
               <Link className="btn btn-ghost listing-detail__edit" to={`/listings/${listing.id}/edit`}>
                 {t('editThisListing')}
@@ -366,6 +370,7 @@ function RentalDetails({ id, user, trackViews }) {
           </section>
         </div>
       </div>
+      {visibleRental(listing) && <SimilarListings listing={listing} />}
     </section>
   )
 }
