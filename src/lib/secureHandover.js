@@ -1,10 +1,16 @@
+import { hasUploadSignature } from './uploadSignature.js'
+
 export const HANDOVER_BUCKET='secure-handover-photos'
 export const MAX_PHOTO_BYTES=5*1024*1024
 export const HANDOVER_CODE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export async function validateHandoverPhoto(file){
  if(!file||file.type!=='image/jpeg'||file.size<4||file.size>MAX_PHOTO_BYTES)throw Error('Choose a JPEG photograph up to 5 MB.')
- const bytes=new Uint8Array(await file.slice(0,3).arrayBuffer())
- if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error('The file does not have a recognized JPEG header.')
+ if(!await hasUploadSignature(file))throw Error('The file does not have a recognized JPEG header.')
+}
+export function isEvidencePhotoPath(path){
+ if(typeof path!=='string')return false
+ const segments=path.split('/')
+ return segments.length===2&&HANDOVER_CODE.test(segments[0])&&segments[1].endsWith('.jpg')&&HANDOVER_CODE.test(segments[1].slice(0,-4))
 }
 export function handoverStatus(row){
  if(!row)return 'not_submitted'

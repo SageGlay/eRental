@@ -6,16 +6,19 @@ export function fragmentId(hash) {
 
 export function focusDestination(target) {
   if (!target || typeof target.focus !== 'function' || typeof target.scrollIntoView !== 'function') return false
-  if (target.hidden || target.closest?.('[hidden], [inert]') || target.getClientRects?.().length === 0) return false
+  if (target.hidden || target.matches(':disabled') || target.closest('[hidden], [inert]') || target.getClientRects().length === 0) return false
   const native = target.matches('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]')
-  if (!native) {
-    target.setAttribute('tabindex', '-1')
-    target.addEventListener('blur', () => {
-      if (target.getAttribute('tabindex') === '-1') target.removeAttribute('tabindex')
-    }, { once: true })
+  const removeTemporaryTabIndex = () => {
+    if (target.getAttribute('tabindex') === '-1') target.removeAttribute('tabindex')
   }
+  if (!native) target.setAttribute('tabindex', '-1')
   target.scrollIntoView({ block: 'start', behavior: 'auto' })
   target.focus({ preventScroll: true })
+  if (target.ownerDocument.activeElement !== target) {
+    if (!native) removeTemporaryTabIndex()
+    return false
+  }
+  if (!native) target.addEventListener('blur', removeTemporaryTabIndex, { once: true })
   return true
 }
 

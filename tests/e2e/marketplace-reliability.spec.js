@@ -176,7 +176,7 @@ test('a delayed Load more response from old filters never appears in new results
   await page.goto('/listings')
   await page.getByRole('button', { name: 'Load more', exact: true }).click()
   await requested
-  await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('new')
+  await page.getByRole('combobox', { name: 'Search', exact: true }).fill('new')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'new result 0' })).toBeVisible()
   release()

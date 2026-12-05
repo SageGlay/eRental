@@ -2,6 +2,7 @@ import { useLocale } from '../context/LocaleContext.jsx'
 import { useCallback, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient.js'
+import { ownerBusinessText } from '../lib/ownerBusiness.js'
 import { CARD_FIELDS, ownerName, visibleRental } from '../lib/discovery.js'
 import { UUID_PATTERN, readReviewSummary } from '../lib/reviewTrust.js'
 import useReviewResource from '../hooks/useReviewResource.js'
@@ -54,6 +55,7 @@ function OwnerProfile({ ownerId }) {
   return (
     <section lang={locale} className="container page owner-profile-page">
       <PageHeading title={ownerName({ profiles: owner.data }) || t('marketplaceOwner')}>
+        {owner.data.account_type === 'business' && <p>{ownerBusinessText(locale, 'Business rental profile')}</p>}
         <VerifiedBadge profile={owner.data} />
       </PageHeading>
       <OwnerListings

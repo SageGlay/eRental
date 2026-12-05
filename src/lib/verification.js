@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient.js'
+import { hasUploadSignature } from './uploadSignature.js'
 
 // Contract: supabase/contracts/verification.json (exported from the existing project).
 export const VERIFICATION_BUCKET = 'verification-documents'
@@ -65,21 +66,7 @@ export function validateDocument(file) {
 export async function validateDocumentContents(file) {
   const error = validateDocument(file)
   if (error) return error
-  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
-  const text = (start, end) => String.fromCharCode(...bytes.slice(start, end))
-  const valid = {
-    'image/jpeg': bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
-    'image/png':
-      bytes[0] === 0x89 &&
-      text(1, 4) === 'PNG' &&
-      bytes[4] === 13 &&
-      bytes[5] === 10 &&
-      bytes[6] === 26 &&
-      bytes[7] === 10,
-    'image/webp': text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP',
-    'application/pdf': text(0, 5) === '%PDF-',
-  }[file.type]
-  return valid
+  return await hasUploadSignature(file)
     ? null
     : 'The file contents do not match its type. Choose a valid JPEG, PNG, WebP or PDF.'
 }

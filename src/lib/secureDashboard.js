@@ -45,12 +45,19 @@ const cell=value=>{
  if(/^[\s\u0000-\u001f\u007f]*[=+\-@]/.test(text)||/^[\t\r\n]/.test(text))text="'"+text
  return '"'+text.replaceAll('"','""')+'"'
 }
+export function spreadsheetCsv(rows) {
+ return '\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n'
+}
+function centavosAsDecimal(value) {
+ const digits = String(value).padStart(3, '0')
+ return digits.slice(0, -2) + '.' + digits.slice(-2)
+}
 export function analyticsCsv(report){
  const d=analyticsData(report,report.start,report.end)
  if(!d.balanced)throw Error('Resolve financial reconciliation before exporting.')
  const headers=['Scope','Listing ID','Listing title','From Manila','Through Manila','Daily signed-in views','New inquiry threads','Applications','Accepted or completed now','Completed now','Cancelled now','Current-cohort conversion percent','Reserved listing-days','Eligible listing-days','Reservation utilization percent','Rent funded PHP','Deposit funded PHP','Rent released PHP','Refunded PHP','Deposit compensation PHP','Financial mode','View coverage starts','Legacy booking count (report scope)']
- const rows=[d.total,...d.months,...d.listings].map(r=>[r.key,r.listing_id,r.title,r.lo,r.hi,r.views??'Unavailable',r.inquiries,r.applications,r.accepted_now,r.completed,r.cancelled,percent(r.accepted_now,r.applications)??'N/A',r.reserved_days,r.capacity_days,percent(r.reserved_days,r.capacity_days)??'N/A',...reportMoney.map(k=>(r[k]/100).toFixed(2)),'Simulated secure ledger only',d.view_coverage_start??'Unavailable',d.legacy_bookings])
- return '\uFEFF'+[headers,...rows].map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n'
+ const rows=[d.total,...d.months,...d.listings].map(r=>[r.key,r.listing_id,r.title,r.lo,r.hi,r.views??'Unavailable',r.inquiries,r.applications,r.accepted_now,r.completed,r.cancelled,percent(r.accepted_now,r.applications)??'N/A',r.reserved_days,r.capacity_days,percent(r.reserved_days,r.capacity_days)??'N/A',...reportMoney.map(k=>centavosAsDecimal(r[k])),'Simulated secure ledger only',d.view_coverage_start??'Unavailable',d.legacy_bookings])
+ return spreadsheetCsv([headers,...rows])
 }
 export function downloadText(text,name,type='text/plain;charset=utf-8'){
  const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a')

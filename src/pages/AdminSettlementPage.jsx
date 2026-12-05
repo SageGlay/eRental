@@ -1,3 +1,4 @@
+import {continuationText} from '../lib/leaseContinuationCopy.js'
 import { useToast } from '../context/ToastContext.jsx'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {useAuth} from '../context/AuthContext.jsx'
@@ -80,10 +81,12 @@ function Queue(){
        {row.return_record && <>
         {row.original_handover && (
          <details className="admin-record-details">
-          <summary>{tr('Original handover')}<Icon name="chevronDown" size={16} /></summary>
-          <p>{tr(CONDITIONS[row.original_handover.condition] || row.original_handover.condition)}</p>
-          {row.original_handover.notes && <p className="prewrap">{row.original_handover.notes}</p>}
-          <PrivateHandoverPhoto path={row.original_handover.photo_path} />
+          <summary>{row.original_handover.photo_path ? tr('Original handover') : continuationText(locale, 'Continued occupancy')}<Icon name="chevronDown" size={16} /></summary>
+          {row.original_handover.photo_path ? <>
+           <p>{tr(CONDITIONS[row.original_handover.condition] || row.original_handover.condition)}</p>
+           {row.original_handover.notes && <p className="prewrap">{row.original_handover.notes}</p>}
+           <PrivateHandoverPhoto path={row.original_handover.photo_path} />
+          </> : <p>{continuationText(locale, 'Custody continued from the prior lease without a new condition inspection.')}</p>}
          </details>
         )}
         <details className="admin-record-details">

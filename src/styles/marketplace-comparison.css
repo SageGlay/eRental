@@ -1,0 +1,53 @@
+.marketplace-suggestions {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + 0.25rem) 0 auto;
+  max-height: 14rem;
+  overflow: auto;
+  margin: 0;
+  padding: var(--s1);
+  border: 1px solid var(--input-border);
+  border-radius: var(--r-sm);
+  background: var(--surface-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.marketplace-suggestions [role='option'] {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.marketplace-suggestions [role='option']:hover,
+.marketplace-suggestions [aria-selected='true'] { background: var(--surface); color: var(--primary-dark); }
+.bookmark-card--comparison { display: flex; flex-direction: column; gap: var(--s1); }
+.bookmark-card--comparison .listing-card { flex: 1; height: auto; }
+.listing-compare-toggle--card { align-self: start; }
+.listing-compare-toggle[aria-pressed='true'] { color: var(--primary-dark); background: var(--primary-soft); }
+.listing-compare-toggle[aria-disabled='true'] { color: var(--muted); cursor: default; }
+.listing-comparison-control { margin-block: var(--s2); }
+.app-dialog.listing-comparison-dialog { width: min(56rem, calc(100% - 2rem)); }
+.listing-comparison__table { overflow-x: auto; }
+.listing-comparison__table table { width: 100%; border-collapse: collapse; }
+.listing-comparison__table th, .listing-comparison__table td {
+  min-width: 8rem;
+  padding: var(--s2);
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+.listing-comparison__table tbody th {
+  min-width: 7rem;
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--surface-elevated);
+}
+.listing-comparison__table thead button { display: flex; }
+.listing-comparison__note { margin: var(--s3) 0 0; color: var(--muted); }
+.marketplace-similar { margin-top: var(--s7); }
+.marketplace-similar__heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); }
+.marketplace-similar__heading h2 { margin: 0; }
+.marketplace-similar .listing-grid > li { min-width: 0; }

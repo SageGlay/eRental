@@ -6,10 +6,10 @@ import Dialog from './Dialog.jsx'
 import {evidenceState,reviewReason} from '../lib/secureRelease.js'
 import PrivateHandoverPhoto from './PrivateHandoverPhoto.jsx'
 import EvidenceDraftPreview from './EvidenceDraftPreview.jsx'
-import {agreementAcceptance} from '../lib/agreementPresentation.js'
 import {useLocale} from '../context/LocaleContext.jsx'
 import {rentalText} from '../lib/rentalRecordCopy.js'
 import RentalDisclosure from './RentalDisclosure.jsx'
+import RentalInspection, { RentalEvidenceProvenance } from './RentalInspection.jsx'
 import '../styles/secure-agreement.css'
 const labels={not_submitted:'No evidence submitted',awaiting_renter:'Awaiting renter acknowledgment',awaiting_owner:'Awaiting owner code confirmation',awaiting_admin:'Awaiting administrator review'}
 export default function SecureHandover({booking,owner,ready,onProgress}){
@@ -26,7 +26,7 @@ export default function SecureHandover({booking,owner,ready,onProgress}){
   setState(null);const timer=setTimeout(()=>c.abort(),15000)
   try{
    const [e,h]=await Promise.all([
-    supabase.from('secure_handover_evidence').select('id,booking_id,photo_path,condition,notes,submitted_at,renter_ack_at,owner_confirmed_at,review_status,secure_handover_decisions(decision,reason,decided_at)').eq('booking_id',id).order('submitted_at',{ascending:false}).abortSignal(c.signal),
+    supabase.from('secure_handover_evidence').select('id,booking_id,photo_path,condition,notes,submitted_at,renter_ack_at,owner_confirmed_at,review_status,secure_handover_decisions(decision,reason,decided_at)').eq('booking_id',id).eq('method','physical').order('submitted_at',{ascending:false}).abortSignal(c.signal),
     supabase.from('secure_release_holds').select('reason,requested_at').eq('booking_id',id).abortSignal(c.signal).maybeSingle()])
    if(e.error||h.error)throw Error('Unavailable')
    const {current,rejected}=evidenceState(e.data)
@@ -51,7 +51,7 @@ export default function SecureHandover({booking,owner,ready,onProgress}){
     setNotice('Remaining releases frozen. No prior release is reversed.')
    }else if(decision.kind==='submit'){
     const draft=decision.draft
-    try{await Promise.race([supabase.storage.from(HANDOVER_BUCKET).upload(handoverPath(id,draft.id),draft.file,{contentType:'image/jpeg',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('timeout')),15000)})])}catch{/* RPC verifies stable private object path. */}
+    try{await Promise.race([supabase.storage.from(HANDOVER_BUCKET).upload(handoverPath(id,draft.id),draft.file,{contentType:'image/jpeg',cacheControl:'0',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('timeout')),15000)})])}catch{/* RPC verifies stable private object path. */}
     if(!mounted.current)return
     timer=setTimeout(()=>c.abort(),15000)
     const result=await rpc('submit_secure_handover',{p_booking:id,p_evidence:draft.id,p_condition:draft.condition,p_notes:draft.notes},c.signal)
@@ -85,6 +85,7 @@ export default function SecureHandover({booking,owner,ready,onProgress}){
  }
  useEffect(()=>{onProgress?.(state)},[state,onProgress])
  const row=state?.row
+ const review=handoverReview(row)
  return <section className="rental-section" aria-labelledby="rental-handover-heading">
   <header className="rental-section__heading">
    <h2 id="rental-handover-heading">{tr('Handover verification')}</h2>
@@ -107,20 +108,24 @@ export default function SecureHandover({booking,owner,ready,onProgress}){
    </RentalDisclosure>
    {row?<><p>Condition: {CONDITIONS[row.condition]||row.condition}</p><p className="prewrap">{row.notes}</p>
     <PrivateHandoverPhoto key={row.id} path={row.photo_path}/>
-    <dl className="secure-agreement__amounts">
-     {[['Evidence submitted',row.submitted_at],['Renter acknowledgment',row.renter_ack_at],['Owner confirmation',row.owner_confirmed_at]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value?agreementAcceptance(value).timestamp||'Timestamp unavailable':'Pending'}</dd></div>)}
-    </dl>
+    <RentalEvidenceProvenance reference={row.id} records={[
+     ['submitted','owner',row.submitted_at],['renterAck','renter',row.renter_ack_at],
+     ['ownerAck','owner',row.owner_confirmed_at],['reviewed','reviewer',review?.decided_at],
+    ]}/>
     {!row.owner_confirmed_at&&booking.status==='accepted'&&ready&&(!owner?<button type="button" className="btn btn-primary" disabled={busy} onClick={()=>setDecision({kind:'issue'})}>{row.renter_ack_at?'Replace expired or lost code':'Acknowledge receipt and get code'}</button>:row.renter_ack_at&&<form onSubmit={e=>{e.preventDefault();if(!HANDOVER_CODE.test(code.trim())){setError('Enter the complete handover code.');return}setDecision({kind:'confirm',code:code.trim()})}}>
      <div className="field"><label htmlFor="handover-code">Renter's single-use code</label><input id="handover-code" autoComplete="off" spellCheck={false} autoCapitalize="none" aria-describedby="handover-code-help" value={code} maxLength={36} required disabled={busy} onChange={e=>setCode(e.target.value)}/><p id="handover-code-help" className="detail__meta">Paste the entire code provided by the renter after receipt. Do not request it before handing over the item.</p></div>
      <button className="btn btn-primary" type="submit" disabled={busy}>Confirm item transfer</button></form>)}
     {!owner&&issued&&!row.owner_confirmed_at&&<div className="booking-card__note"><p>Code valid for ten minutes from issuance. Share only with the owner, in person after receiving the item. Replacing it invalidates the previous code.</p><p style={{overflowWrap:'anywhere'}}><strong>{issued}</strong></p><button className="btn btn-ghost" type="button" onClick={()=>setIssued(null)}>Hide code</button></div>}
-    {row.review_status==='approved'&&<p>Review reason: {(Array.isArray(row.secure_handover_decisions)?row.secure_handover_decisions[0]:row.secure_handover_decisions)?.reason||'Unavailable'}</p>}
+    {row.review_status==='approved'&&<p>Review reason: {review?.reason||'Unavailable'}</p>}
     {row.owner_confirmed_at&&<p>{row.review_status==='approved'?'Handover approved; first rental payment recorded as released.':'Evidence is queued for admin review. Rental funds remain held.'}</p>}
    </>:owner&&ready&&booking.status==='accepted'?<form onSubmit={prepare}>
-    <fieldset disabled={busy}><legend>Record item handover</legend><p>Inspect the item's visible damage, functionality, and included accessories together. Record existing defects before transfer.</p><div className="field"><label htmlFor="handover-photo">Item photograph (JPEG)</label><input id="handover-photo" type="file" accept="image/jpeg" required aria-describedby="handover-photo-help" onChange={e=>setFile(e.target.files?.[0]||null)}/><p className="detail__meta" id="handover-photo-help">{tr('Use one private JPEG photograph of the actual item and its condition (up to 5 MB). Avoid faces, identity documents, addresses and other unrelated personal information.')}</p></div><EvidenceDraftPreview file={file}/>
+    <fieldset disabled={busy}><legend>Record item handover</legend><RentalInspection booking={booking} stage="handover"/><div className="field"><label htmlFor="handover-photo">Item photograph (JPEG)</label><input id="handover-photo" type="file" accept="image/jpeg" required aria-describedby="handover-photo-help" onChange={e=>setFile(e.target.files?.[0]||null)}/><p className="detail__meta" id="handover-photo-help">{tr('Use one private JPEG photograph of the actual item and its condition (up to 5 MB). Avoid faces, identity documents, addresses and other unrelated personal information.')}</p></div><EvidenceDraftPreview file={file}/>
     <div className="field"><label htmlFor="handover-condition">Item condition</label><select id="handover-condition" value={condition} onChange={e=>setCondition(e.target.value)}>{Object.entries(CONDITIONS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
     <div className="field"><label htmlFor="handover-notes">Condition and accessories</label><textarea id="handover-notes" value={notes} required maxLength={2000} onChange={e=>setNotes(e.target.value)}/></div><p className="detail__meta">{notes.length} / 2,000 characters</p><button type="submit" className="btn btn-primary">Review evidence submission</button></fieldset></form>:<p>{tr('Requires accepted contract, initial funding and required deposit. The owner submits evidence during the agreed rental dates.')}</p>}
-   {state.rejected.length>0&&<RentalDisclosure label={`${tr('Rejected evidence history')} (${state.rejected.length})`}><div className="rental-workspace__history">{state.rejected.map(h=><article key={h.id}><p>{h.condition} · {h.notes}</p><p>Decision reason: {(Array.isArray(h.secure_handover_decisions)?h.secure_handover_decisions[0]:h.secure_handover_decisions)?.reason||'Unavailable'}</p><PrivateHandoverPhoto path={h.photo_path}/></article>)}</div></RentalDisclosure>}
+   {state.rejected.length>0&&<RentalDisclosure label={`${tr('Rejected evidence history')} (${state.rejected.length})`}><div className="rental-workspace__history">{state.rejected.map(h=><article key={h.id}><p>{h.condition} · {h.notes}</p><p>Decision reason: {handoverReview(h)?.reason||'Unavailable'}</p><RentalEvidenceProvenance reference={h.id} records={[
+    ['submitted','owner',h.submitted_at],['renterAck','renter',h.renter_ack_at],
+    ['ownerAck','owner',h.owner_confirmed_at],['reviewed','reviewer',handoverReview(h)?.decided_at],
+   ]}/><PrivateHandoverPhoto path={h.photo_path}/></article>)}</div></RentalDisclosure>}
    {state.hold?<p className="rental-workspace__warning" role="status">{tr('Release hold recorded')}: {state.hold.reason}. {tr(booking.status==='completed'||booking.status==='cancelled'?'Transaction settled.':'Remaining releases stay frozen pending resolution.')}</p>:booking.status==='accepted'&&<RentalDisclosure label={tr('Report a transaction problem')}><form onSubmit={e=>{e.preventDefault();try{setDecision({kind:'hold',reason:reviewReason(holdReason)})}catch(e){setError(e.message)}}}><fieldset disabled={busy}><div className="field"><label htmlFor="release-hold">{tr('Reason to freeze remaining releases')}</label><textarea id="release-hold" required maxLength={1000} value={holdReason} onChange={e=>setHoldReason(e.target.value)}/></div><button type="submit" className="btn btn-ghost">{tr('Request release hold')}</button></fieldset></form></RentalDisclosure>}
   </>}
   {decision&&<Dialog title="Confirm handover action" busy={busy} onClose={()=>setDecision(null)}>
@@ -129,4 +134,9 @@ export default function SecureHandover({booking,owner,ready,onProgress}){
    <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setDecision(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={run}>Confirm</button>
   </Dialog>}
  </section>
+}
+
+function handoverReview(row) {
+ const review = row?.secure_handover_decisions
+ return Array.isArray(review) ? review[0] : review
 }

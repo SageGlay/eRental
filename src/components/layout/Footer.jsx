@@ -65,6 +65,7 @@ export default function Footer() {
           <nav aria-label={t('legal')}>
             <Link to="/terms">{t('terms')}</Link>
             <Link to="/privacy">{t('privacy')}</Link>
+            <Link to="/help">{t('helpAndSafety')}</Link>
           </nav>
         </div>
       </div>

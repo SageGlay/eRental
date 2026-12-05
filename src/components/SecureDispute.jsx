@@ -44,19 +44,31 @@ export default function SecureDispute({booking,closed,onProgress}){
   let timer,storageTimer
   try{
    const text=caseNote(note),kind=current?.status==='proposed'||current?.status==='appealed'?'appeal':'statement'
-   if(file&&!current)throw Error('Open the case first, then attach evidence.')
-   if(file)await validateHandoverPhoto(file)
-   const identity=current?.id||booking.id
-   if(draft.current&&(draft.current.identity!==identity||draft.current.text!==text||draft.current.file!==file||draft.current.category!==category))throw Error('Previous request unresolved. Reload before changing your statement.')
-   if(!draft.current)draft.current={id:crypto.randomUUID(),identity,text,file,category}
+   if(draft.current&&(draft.current.text!==text||draft.current.file!==file||draft.current.category!==category)){
+    setError('Retry the previous statement before editing it.')
+    return
+   }
+   if(file){
+    if(!current){setError('Open the case before attaching evidence.');return}
+    try{await validateHandoverPhoto(file)}catch{setError('Choose a valid JPEG up to 5 MB.');return}
+   }
+   if(!draft.current)draft.current={id:crypto.randomUUID(),caseId:current?.id,text,file,category,kind}
    const d=draft.current
-   if(file){try{await Promise.race([supabase.storage.from(DISPUTE_BUCKET).upload(handoverPath(current.id,d.id),file,{contentType:'image/jpeg',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('timeout')),15000)})])}catch{/* Stable path checked by RPC. */}}
+   if(file){try{await Promise.race([supabase.storage.from(DISPUTE_BUCKET).upload(handoverPath(d.caseId,d.id),file,{contentType:'image/jpeg',cacheControl:'0',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('timeout')),15000)})])}catch{/* Stable path checked by RPC. */}}
    if(write.current!==c)return
    timer=setTimeout(()=>c.abort(),15000)
-   const {error}=await supabase.rpc(current?'add_secure_dispute_statement':'open_secure_dispute',current?{p_case:current.id,p_statement:d.id,p_kind:kind,p_note:text,p_photo:Boolean(file)}:{p_booking:booking.id,p_case:d.id,p_category:category,p_note:text}).abortSignal(c.signal)
+   const {error}=await supabase.rpc(d.caseId?'add_secure_dispute_statement':'open_secure_dispute',d.caseId?{p_case:d.caseId,p_statement:d.id,p_kind:d.kind,p_note:d.text,p_photo:Boolean(file)}:{p_booking:booking.id,p_case:d.id,p_category:d.category,p_note:d.text}).abortSignal(c.signal)
    if(error)throw error
    if(write.current===c){draft.current=null;setNote('');setFile(null);await load()}
-  }catch(e){if(write.current===c){setError('Statement not confirmed. '+(e.message||'Refresh before retrying.'));await load()}}
+  }catch(e){if(write.current===c){
+   if(e.code==='P4091'){
+    draft.current=null
+    setError('A case is already open. Review it and submit your statement there.')
+   }else{
+    setError(draft.current?'Statement not confirmed. Retry with the same details.':'Enter a statement of up to 2,000 characters.')
+   }
+   await load()
+  }}
   finally{clearTimeout(timer);clearTimeout(storageTimer);if(write.current===c){write.current=null;setBusy(false)}}
  }
  const resolved=rows?.filter(row=>row.status==='resolved')||[]
@@ -79,6 +91,13 @@ export default function SecureDispute({booking,closed,onProgress}){
   {error&&<p role="alert" className="form-error">{tr(error)}</p>}
   {!rows&&!error&&<p role="status">{tr('Checking disputes…')}</p>}
   <p>{tr('Opening a case freezes remaining releases and new checkout attempts. Previous releases remain recorded. New evidence after a proposed decision requires another review.')}</p>
+  {rows&&!closed&&booking.status==='accepted'&&<RentalDisclosure label={tr('Cancellation, no-show or early end')}>
+   <ul>
+    <li><a href="#rental-return-heading">{tr('Pre-handover cancellation')}</a>. {tr('If the item never changed hands and both participants agree, request cancellation and wait for refund review.')}</li>
+    <li>{tr('If someone missed the handover or the item has not been returned, report what happened and when. Add supporting evidence to the case after it opens.')}</li>
+    <li>{tr('To request an early end after handover, explain the request in a case. Negotiated closure requires both participants to accept the same proposal and a second administrator to approve it.')}</li>
+   </ul>
+  </RentalDisclosure>}
   {current&&<p className="rental-workspace__warning" role="status">{tr('Dispute under review')}</p>}
   {rows?.filter(row=>row.status!=='resolved').map(row=><article className="rental-agreement-version" key={row.id}><DisputeHistory row={row}/></article>)}
   {proposal&&!closed&&!proposal.secure_termination_consents?.some(x=>x.participant_id===user?.id)&&<div className="secure-agreement__review"><p>{tr('By consenting, you agree to close this simulated rental, preserve prior releases and refund all remaining held funds (including deposit). This does not establish return of the item or waive external rights. You can submit an appeal before approval.')}</p><button type="button" className="btn btn-ghost" disabled={busy} onClick={consent}>{tr('Consent to this negotiated closure')}</button></div>}

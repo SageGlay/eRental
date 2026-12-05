@@ -1,0 +1,36 @@
+.support-workspace {
+  max-width: 68rem;
+}
+
+.support-workspace form,
+.support-list {
+  display: grid;
+  gap: var(--space-4, 1rem);
+}
+
+.support-list {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.support-list li,
+.support-workspace textarea {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.support-workspace fieldset {
+  min-width: 0;
+}
+
+.support-controls {
+  align-items: center;
+  display: flex;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+
+.support-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

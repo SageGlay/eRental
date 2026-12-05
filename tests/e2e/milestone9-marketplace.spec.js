@@ -17,7 +17,7 @@ test('Filipino browse filters remain usable on a phone and preserve a committed 
   const apply = form.getByRole('button', { name: 'Ilapat ang mga filter' })
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
   await expect(apply).toBeHidden()
-  await form.getByRole('searchbox', { name: 'Maghanap' }).fill('camera')
+  await form.getByRole('combobox', { name: 'Maghanap', exact: true }).fill('camera')
   await disclosure.press('Enter')
   await expect(disclosure).toHaveAttribute('aria-expanded', 'true')
   await form.getByLabel('Lokasyon', { exact: true }).fill('Tibanga')
@@ -27,7 +27,7 @@ test('Filipino browse filters remain usable on a phone and preserve a committed 
   await expect(page.getByRole('heading', { name: 'Mga resulta ng paghahanap' })).toBeFocused()
   const card = page.getByRole('heading', { name: listing.title }).locator('xpath=ancestor::li[1]')
   await expect(card.getByText('₱200', { exact: true })).toBeVisible()
-  const save = card.getByRole('button')
+  const save = card.locator('.bookmark-button')
 
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 880 })

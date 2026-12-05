@@ -24,7 +24,7 @@ test('desktop search focuses the keyword and offline feedback clears when connec
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
   await page.getByRole('banner').getByRole('link', { name: 'Search rentals' }).click()
-  await expect(page.getByRole('searchbox')).toBeFocused()
+  await expect(page.getByRole('combobox', { name: 'Search', exact: true })).toBeFocused()
   await context.setOffline(true)
   await expect(page.getByRole('status').filter({ hasText: 'You’re offline.' })).toBeVisible()
   await context.setOffline(false)

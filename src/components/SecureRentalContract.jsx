@@ -12,6 +12,8 @@ import { useLocale } from '../context/LocaleContext.jsx'
 import { rentalText } from '../lib/rentalRecordCopy.js'
 import RentalProgressGuide from './RentalProgressGuide.jsx'
 import SecureHandover from './SecureHandover.jsx'
+import LeaseContinuation from './LeaseContinuation.jsx'
+import { continuationText } from '../lib/leaseContinuationCopy.js'
 import {terminalTotals} from '../lib/secureSettlement.js'
 import SecureReturnSettlement from './SecureReturnSettlement.jsx'
 import SecureDispute from './SecureDispute.jsx'
@@ -54,7 +56,7 @@ export default function SecureRentalContract({booking,owner}){
    const [a,o,t,x,d,q,h]=await Promise.all([
     supabase.from('rental_agreements').select('id,booking_id,version,terms,secure_contract,owner_accepted_at,renter_accepted_at').eq('booking_id',id).abortSignal(c.signal).maybeSingle(),
     supabase.from('secure_payment_obligations').select('id,booking_id,agreement_id,kind,installment_no,amount_centavos,due_date,secure_funding_events(obligation_id,amount_centavos,funded_at,sandbox_reference),secure_checkout_attempts(id,request_id,status,amount_centavos,currency),secure_rental_releases(obligation_id,amount_centavos,released_at),secure_terminal_allocations(obligation_id,refund_centavos,deduction_centavos)').eq('booking_id',id).order('installment_no').abortSignal(c.signal),
-    supabase.from('secure_transaction_settlements').select('outcome,reason,settled_at,negotiated').eq('booking_id',id).maybeSingle().abortSignal(c.signal),
+    supabase.from('secure_transaction_settlements').select('outcome,reason,settled_at,negotiated,continuation_id').eq('booking_id',id).maybeSingle().abortSignal(c.signal),
     supabase.from('secure_cancellation_requests').select('booking_id').eq('booking_id',id).maybeSingle().abortSignal(c.signal),
     supabase.from('secure_dispute_cases').select('id').eq('booking_id',id).neq('status','resolved').maybeSingle().abortSignal(c.signal),
     supabase.rpc('secure_transaction_reconciliation',{p_booking:id}).abortSignal(c.signal),
@@ -201,10 +203,13 @@ export default function SecureRentalContract({booking,owner}){
   : 'Accept the digital agreement?'
  const waitingForInitialPayment = booking.status === 'accepted' && !state?.cancelling && !state?.disputed && !state?.held
  const scheduleIntroduction = s?.mutual && !state?.settlement && (s.readyForHandoverReview
-  ? 'Initial funding confirmed. Review the handover and release records below.'
+  ? (booking.renewal_of
+    ? 'Initial funding confirmed. Review the possession and release records below.'
+    : 'Initial funding confirmed. Review the handover and release records below.')
   : waitingForInitialPayment && (owner
    ? 'Waiting for the renter to complete the required initial payments.'
    : 'Agreement accepted. Review the payment schedule and available checkout actions.'))
+ const CustodyRecord = booking.renewal_of ? LeaseContinuation : SecureHandover
  const nextDeposit = checkout?.stage === 'successful' && checkout.obligation.kind !== 'deposit' && state?.obligations.find(row =>
   row.kind === 'deposit' && !fundingRows(row.secure_funding_events).length && checkoutAllowed(booking, state, row, owner))
 
@@ -232,6 +237,7 @@ export default function SecureRentalContract({booking,owner}){
      <>
       {state.disputed && <p className="rental-workspace__warning" role="status">{tr('Dispute active. New checkout requests and releases remain blocked.')}</p>}
       {state.held && !state.disputed && <p className="rental-workspace__warning" role="status">{tr('Release hold recorded')}</p>}
+      {state.settlement?.continuation_id && <p className="rental-workspace__warning">{continuationText(locale, 'The original deposit was fully refunded in the simulation. Possession continued under the linked term.')}</p>}
       {state.settlement?.negotiated && <p className="rental-workspace__warning">{tr('Negotiated closure: prior releases remain recorded, held funding refunded, unpaid obligations closed. Closure does not prove physical return.')}</p>}
       <article className="secure-agreement rental-section" aria-labelledby="secure-agreement-heading">
        <header className="secure-agreement__header">
@@ -293,7 +299,7 @@ export default function SecureRentalContract({booking,owner}){
 
       <section className="rental-section" aria-labelledby="secure-payment-schedule">
        <h2 id="secure-payment-schedule" ref={scheduleHeading} tabIndex={-1}>{tr('Payment schedule')}</h2>
-       {scheduleIntroduction && <p className="detail__meta">{tr(scheduleIntroduction)}</p>}
+       {scheduleIntroduction && <p className="detail__meta">{continuationText(locale, tr(scheduleIntroduction))}</p>}
        <ol className="secure-agreement__schedule">
         {orderedAgreementSchedule(state.obligations).map(o => {
          const billingPeriod = o.kind === 'rental' ? contractLease?.schedule[o.installment_no - 1] : null
@@ -416,7 +422,7 @@ export default function SecureRentalContract({booking,owner}){
      </section>
     )}
 
-   {state && !state.failed && <SecureHandover key={id} booking={{ ...booking, status: state.settlement?.outcome || booking.status }} owner={owner} onProgress={setHandoverProgress} ready={Boolean(s?.readyForHandoverReview) && !state.cancelling && !state.settlement} />}
+   {state && !state.failed && <CustodyRecord key={id} booking={{ ...booking, status: state.settlement?.outcome || booking.status }} owner={owner} onProgress={setHandoverProgress} ready={Boolean(s?.readyForHandoverReview) && !state.cancelling && !state.settlement} />}
    {state && !state.failed && <SecureReturnSettlement key={id + '-return'} booking={booking} owner={owner} settlement={state.settlement} onProgress={setReturnProgress} />}
    <SecureDispute booking={booking} closed={Boolean(state?.settlement)} onProgress={setDisputeProgress} />
    <RentalDisclosure className="rental-section" label={tr('Transaction history')}>

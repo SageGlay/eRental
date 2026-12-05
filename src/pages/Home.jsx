@@ -37,7 +37,12 @@ export default function Home() {
             <p>{t('heroDescription')}</p>
           </div>
           <div className="home-hero__photo" aria-hidden="true">
-            <img src="/assets/rental-counter.webp" width="1200" height="800" fetchPriority="high" alt="" />
+            <img
+              src="/assets/rental-counter.webp"
+              srcSet="/assets/rental-counter-320.webp 320w, /assets/rental-counter-480.webp 480w, /assets/rental-counter-720.webp 720w, /assets/rental-counter.webp 1200w"
+              sizes="(max-width: 419px) 42.5vw, (max-width: 767px) 47.5vw, (max-width: 1300px) 46vw, 36rem"
+              width="1200" height="800" fetchPriority="high" alt=""
+            />
           </div>
         </div>
         <SearchBar />

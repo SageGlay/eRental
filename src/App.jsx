@@ -33,6 +33,8 @@ const BrowsePage = lazy(() => import('./pages/BrowsePage.jsx'))
 const SavedListingsPage = lazy(() => import('./pages/SavedListingsPage.jsx'))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage.jsx'))
 const LegalPage = lazy(() => import('./pages/LegalPage.jsx'))
+const HelpPage = lazy(() => import('./pages/HelpPage.jsx'))
+const SupportPage = lazy(() => import('./pages/SupportPage.jsx'))
 const ViewingsPage = lazy(() => import('./pages/ViewingsPage.jsx'))
 const OwnerProfilePage = lazy(() => import('./pages/OwnerProfilePage.jsx'))
 const ReviewDisputesPage = lazy(() => import('./pages/ReviewDisputesPage.jsx'))
@@ -75,6 +77,9 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="admin/workspace" element={<RequireAdmin><AdminWorkspacePage /></RequireAdmin>} />
+        <Route path="admin/support" element={<RequireAdmin><SupportPage admin /></RequireAdmin>} />
+        <Route path="help" element={<HelpPage />} />
+        <Route path="support" element={<RequireAuth><SupportPage /></RequireAuth>} />
         <Route path="my-user-reports" element={<RequireAuth><MyUserReportsPage /></RequireAuth>} />
         <Route path="payments" element={<RequireAuth><SecureFinancePage /></RequireAuth>} />
         <Route path="dashboard" element={<RequireAuth><UserDashboardPage /></RequireAuth>} />

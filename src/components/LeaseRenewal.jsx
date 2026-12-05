@@ -12,7 +12,7 @@ import LeaseTerms from './LeaseTerms.jsx'
 
 const filipino = {
   'Lease renewal': 'Pag-renew ng lease',
-  'A renewed term has its own agreement, separate payments and verified handover. The current lease keeps its original terms and records.': 'May sariling kasunduan, hiwalay na bayad at beripikadong pag-abot ang panibagong lease. Mananatili ang orihinal na mga tuntunin at tala ng kasalukuyang lease.',
+  'A renewed term has its own agreement and separate payments. If the renter stays, both parties confirm continued occupancy for independent review. The current lease keeps its original terms and records.': 'May sariling kasunduan at hiwalay na bayad ang bagong lease. Kung mananatili ang umuupa, parehong kukumpirmahin ng mga partido ang patuloy na paninirahan para sa hiwalay na pagsusuri. Mananatili ang mga tuntunin at tala ng kasalukuyang lease.',
   'Loading renewal options…': 'Nilo-load ang mga opsyon sa pag-renew…',
   'Renewal status could not be checked.': 'Hindi masuri ang status ng pag-renew.',
   'Check renewal status': 'Suriin ang status ng pag-renew',
@@ -200,7 +200,7 @@ function RenewalWorkspace({ booking, owner, userId }) {
   return (
     <section className="rental-section" aria-labelledby="lease-renewal">
       <h2 id="lease-renewal">{copy('Lease renewal')}</h2>
-      <p className="detail__meta">{copy('A renewed term has its own agreement, separate payments and verified handover. The current lease keeps its original terms and records.')}</p>
+      <p className="detail__meta">{copy('A renewed term has its own agreement and separate payments. If the renter stays, both parties confirm continued occupancy for independent review. The current lease keeps its original terms and records.')}</p>
       {busy === 'read' && <p role="status">{copy('Loading renewal options…')}</p>}
       {busy === 'submit' && <p role="status">{copy('Submitting renewal…')}</p>}
       {busy === 'quote' && <p role="status">{copy('Checking the current lease terms…')}</p>}

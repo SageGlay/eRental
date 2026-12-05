@@ -19,6 +19,9 @@ import SecureRentalContract from '../components/SecureRentalContract.jsx'
 import LeaseRenewal from '../components/LeaseRenewal.jsx'
 import { RentalProgressSummary } from '../components/RentalProgressGuide.jsx'
 import ReportMarketplaceUser from '../components/ReportMarketplaceUser.jsx'
+import RentalTimeline from '../components/RentalTimeline.jsx'
+import RentalAmendments from '../components/RentalAmendments.jsx'
+import RentalInspection, { RentalEvidenceProvenance } from '../components/RentalInspection.jsx'
 
 const BUCKET='rental-agreements'
 // Storage calls do not reliably support cancellation. Bound the UI wait;
@@ -57,7 +60,7 @@ function RentalRecord({id}) {
    const timer=setTimeout(()=>controller.abort(),15000)
    setState({loading:true,error:'',booking:null,agreements:[],handovers:[]})
    try{
-    const {data:booking,error}=await supabase.from('bookings').select('id,listing_id,owner_id,renter_id,status,secure_payment_required,lease_snapshot,renewal_of,start_date,end_date,price,price_period,deposit,listings(title,listing_photos(storage_path,sort_order)),owner:profiles!bookings_owner_id_fkey(display_name),tenant:profiles!bookings_renter_id_fkey(display_name)').eq('id',id).abortSignal(controller.signal).maybeSingle()
+    const {data:booking,error}=await supabase.from('bookings').select('id,listing_id,owner_id,renter_id,status,secure_payment_required,lease_snapshot,renewal_of,start_date,end_date,price,price_period,deposit,listings(title,categories(slug),listing_photos(storage_path,sort_order)),owner:profiles!bookings_owner_id_fkey(display_name),tenant:profiles!bookings_renter_id_fkey(display_name)').eq('id',id).abortSignal(controller.signal).maybeSingle()
     if(error||!booking||![booking.owner_id,booking.renter_id].includes(user.id)) throw Error('Unavailable')
     const [a,h]=await Promise.all([
      supabase.from('rental_agreements').select('*').eq('booking_id',id).order('version',{ascending:false}).abortSignal(controller.signal),
@@ -94,7 +97,7 @@ function RentalRecord({id}) {
    await run(async()=>{
      if(attempt.file&&!attempt.uploaded){
        try {
-         const {error}=await boundedStorage(supabase.storage.from(BUCKET).upload(id+'/'+attempt.id+'.pdf',attempt.file,{contentType:'application/pdf',upsert:false}))
+         const {error}=await boundedStorage(supabase.storage.from(BUCKET).upload(id+'/'+attempt.id+'.pdf',attempt.file,{contentType:'application/pdf',cacheControl:'0',upsert:false}))
          if(!error)attempt.uploaded=true
        } catch { /* Publication RPC will verify the exact immutable private object. */ }
        // On uncertain/duplicate upload the RPC confirms whether that same path exists.
@@ -108,8 +111,10 @@ function RentalRecord({id}) {
    if(working.current||!a.document_path)return
    working.current=true;setBusy(true);setError('');setDownload(null)
    try{
-     const {data,error}=await boundedStorage(supabase.storage.from(BUCKET).download(a.document_path))
+     if(a.document_path!==id+'/'+a.id+'.pdf')throw Error('Unavailable')
+     const {data,error}=await boundedStorage(supabase.storage.from(BUCKET).download(a.document_path, {}, { cache: 'no-store' }))
      if(error||!data)throw Error('Unavailable')
+     await validateAgreementPdf(data)
      if(mounted.current)setDownload({id:a.id,url:URL.createObjectURL(data)})
    }catch{if(mounted.current)setError('The private PDF could not be opened.')}
    finally{working.current=false;if(mounted.current)setBusy(false)}
@@ -149,11 +154,14 @@ function RentalRecord({id}) {
    {heading}
    {lease && !owner && b.status === 'accepted' && b.listing_id && <LeaseMaintenance listingId={b.listing_id} renterId={user.id} />}
    <SecureRentalContract key={b.id+'-'+user.id} booking={b} owner={owner}/>
+   {['accepted','cancelled','completed'].includes(b.status) && <RentalAmendments key={b.id + '-' + user.id} bookingId={b.id} viewerId={user.id} onApplied={load} />}
+   <RentalTimeline bookingId={b.id} />
    {lease && <LeaseRenewal booking={b} owner={owner} />}
  </section>
  return <section lang={locale} className="container page rental-record rental-workspace">
    {heading}
    <LegacyRentalProgress booking={b} agreement={current} progress={progress} owner={owner} tr={tr} />
+   {['accepted','cancelled','completed'].includes(b.status) && <RentalAmendments key={b.id + '-' + user.id} bookingId={b.id} viewerId={user.id} onApplied={load} />}
    <p className="rental-record__rate">{formatRate(b.price,['hour','day','week','month','year'].includes(b.price_period)?tr(b.price_period):b.price_period)} · {tr('Security deposit')}: {formatPrice(b.deposit??0)}</p>
    {feedback&&<p role="status" className="form-success">{tr(feedback)}</p>}
    {error&&<p role="alert" className="form-error">{tr(error)}</p>}
@@ -180,9 +188,10 @@ function RentalRecord({id}) {
    <section className="rental-section">
     <h2>{tr("Rental handover and return")}</h2>
     {state.handovers.length===0&&<p>{tr("No condition records yet.")}</p>}
-    {state.handovers.map(h=><article key={h.id}><h3>{h.stage==='check_in'?tr("Check-in"):tr("Check-out")} · {tr(CONDITIONS[h.condition])}</h3><p>{stamp(h.recorded_at)}</p><p className="prewrap">{h.notes}</p></article>)}
+    {state.handovers.map(h=><article key={h.id}><h3>{h.stage==='check_in'?tr("Check-in"):tr("Check-out")} · {tr(CONDITIONS[h.condition])}</h3><p className="prewrap">{h.notes}</p><RentalEvidenceProvenance reference={h.id} records={[["recorded", h.recorded_by===b.owner_id?'owner':h.recorded_by===b.renter_id?'renter':null, h.recorded_at]]}/></article>)}
     {owner&&b.status==='accepted'&&progress.mutual&&!progress.checkedOut&&<form onSubmit={e=>{e.preventDefault();record(progress.checkedIn?'check_out':'check_in')}}>
       <fieldset disabled={busy}><legend>{progress.checkedIn?tr("Record check-out"):tr("Record check-in")}</legend>
+      <RentalInspection booking={b} stage={progress.checkedIn ? 'return' : 'handover'} />
       <div className="field"><label htmlFor="rental-condition">{tr("Condition")}</label><select id="rental-condition" value={condition} onChange={e=>setCondition(e.target.value)}>{Object.entries(CONDITIONS).map(([k,v])=><option key={k} value={k}>{tr(v)}</option>)}</select></div>
       <div className="field"><label htmlFor="handover-notes">{tr("Condition notes")}</label><textarea id="handover-notes" value={notes} required maxLength={2000} onChange={e=>setNotes(e.target.value)}/></div>
       <button type="submit" className="btn btn-primary" disabled={busy}>{tr("Save condition record")}</button></fieldset>
@@ -190,6 +199,7 @@ function RentalRecord({id}) {
     </form>}
     {current&&!progress.mutual&&<p>{tr("Both participants must accept the current agreement before handover.")}</p>}
    </section>
+   <RentalTimeline bookingId={b.id} />
    {confirm&&<Dialog title={tr("Accept this agreement version?")} busy={busy} onClose={()=>setConfirm(null)}>
     <p>{tr("Confirm that you reviewed the current terms and any attached PDF. This records your acknowledgment.")}</p>
     <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setConfirm(null)}>{tr("Go back")}</button>

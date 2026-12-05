@@ -17,3 +17,9 @@ const obligation=(id,kind,n,release,allocation)=>({id,booking_id:agreement.booki
 const rows=[obligation(rid,'rental',10025,true,false),obligation(did,'deposit',5000,false,true)]
 test('receipt references separate funding, release, refund and deduction events',()=>{const records=receiptRecords(agreement,rows,{outcome:'completed',settled_at:ts});assert.equal(records.length,5);assert.equal(new Set(records.map(r=>r.reference)).size,5);assert.deepEqual(receiptRecords(agreement,rows,{outcome:'completed',settled_at:ts}),records);assert.ok(receiptText(records.find(r=>r.type==='release')).includes('PHP 100.25'));assert.ok(receiptText(records[0]).includes('SIMULATED'))})
 test('receipts reject inconsistent settlement or missing event timestamp',()=>{assert.throws(()=>receiptRecords(agreement,rows,null));assert.throws(()=>receiptRecords(agreement,rows,{outcome:'completed'}));assert.throws(()=>receiptText({reference:'fake'}))})
+test('owner analytics exports exact centavos near the safe-integer limit', () => {
+  const money = 9007199254740990
+  const large = { ...report, total: { ...report.total, collected: money },
+    months: [{ ...report.months[0], collected: money }], listings: [{ ...report.listings[0], collected: money }] }
+  assert.ok(analyticsCsv(large).includes('"90071992547409.90"'))
+})
