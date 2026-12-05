@@ -169,6 +169,30 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
   }, [existing])
   const draftId = useRef(existing?.id ?? draft?.id ?? crypto.randomUUID())
   const draftRevision = useRef(draft?.revision ?? 0)
+  useEffect(() => {
+    if (!user?.id || (!existing && !draft)) {
+      setRestoringPhotos(false)
+      return
+    }
+    let active = true
+    setRestoringPhotos(true)
+    loadOwnerDraftPhotos(user.id, draftId.current)
+      .then(tasks => {
+        if (!active) return
+        const pending = tasks.filter(task => !task.removed)
+        const removed = tasks.filter(task => task.removed).map(task => ({ ...task, canRestore: false }))
+        setFiles(pending)
+        setRemovedPhotos(current => [...current, ...removed])
+        if (tasks.length) setPhotoPersistenceNotice(
+          `Restored ${tasks.length} saved photo${tasks.length === 1 ? '' : 's'} from this browser.`,
+        )
+      })
+      .catch(() => {
+        if (active) setPhotoPersistenceError('Couldn’t restore saved photos from this browser. You can select them again.')
+      })
+      .finally(() => { if (active) setRestoringPhotos(false) })
+    return () => { active = false }
+  }, [user?.id, existing?.id, draft?.id])
   const [hasDraft, setHasDraft] = useState(Boolean(draft))
   const [draftNotice, setDraftNotice] = useState('')
   const [draftProblem, setDraftProblem] = useState('')
