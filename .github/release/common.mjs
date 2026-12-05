@@ -1,13 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
-export const release = Object.freeze(JSON.parse(readFileSync(new URL('./milestone-10.json', import.meta.url))))
+export const release = Object.freeze(JSON.parse(readFileSync(new URL('./production-release.json', import.meta.url))))
 export const workflowFiles = {
   preflight: 'production-preflight.yml',
   database: 'production-database.yml',
   edge: 'production-edge.yml',
-  'premerge-smoke': 'production-smoke.yml',
-  'postmerge-smoke': 'production-smoke.yml',
+  smoke: 'production-smoke.yml',
 }
 export const shaPattern = /^[a-f0-9]{40}$/
 
