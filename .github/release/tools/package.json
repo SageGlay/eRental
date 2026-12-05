@@ -1,0 +1,7 @@
+{
+  "name": "erental-production-tools",
+  "private": true,
+  "dependencies": {
+    "supabase": "3.5.0"
+  }
+}
