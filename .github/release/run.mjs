@@ -79,6 +79,7 @@ async function main() {
     }
 
     if (stage === 'database') {
+      await validateGitHub(api, stage, env)
       cli('Apply the exact reviewed migrations without Vault updates', ['db', 'push', '--remote', '--skip-vault', '--yes'])
       const after = inspectDatabase(cli, staged.predecessorVersions, true)
       verifyLedger(before.ledger, after.ledger)
@@ -87,6 +88,7 @@ async function main() {
     }
 
     if (stage === 'edge') {
+      await validateGitHub(api, stage, env)
       await deployWorker(cli, management, anon, staged.workdir)
       return
     }
