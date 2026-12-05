@@ -1,0 +1,87 @@
+name: Protected eRental release runner
+
+on:
+  workflow_call:
+    inputs:
+      stage:
+        required: true
+        type: string
+      release_sha:
+        required: true
+        type: string
+      predecessor_run_id:
+        type: string
+      recovery_point:
+        type: string
+      restore_verified:
+        default: false
+        type: boolean
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  deployments: read
+  pull-requests: read
+
+concurrency:
+  group: erental-production
+  cancel-in-progress: false
+
+env:
+  RELEASE_STAGE: ${{ inputs.stage }}
+  RELEASE_SHA: ${{ inputs.release_sha }}
+  PREDECESSOR_RUN_ID: ${{ inputs.predecessor_run_id }}
+  REF_IS_PROTECTED: ${{ github.ref_protected }}
+
+jobs:
+  guard:
+    name: Verify trusted release and production protections
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: github.repository == 'SageGlay/eRental' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Check dispatch provenance and production policy
+        run: node .github/release/run.mjs guard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  production:
+    name: Production release stage
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: production
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Install the locked official CLI
+        run: npm ci --prefix .github/release/tools --ignore-scripts --no-audit --no-fund
+      - name: Execute protected release stage
+        run: node .github/release/run.mjs execute
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          ERENTAL_SMOKE_ACCOUNTS: ${{ inputs.stage == 'smoke' && secrets.ERENTAL_SMOKE_ACCOUNTS || '' }}
+          ERENTAL_SMOKE_FIXTURES: ${{ vars.ERENTAL_SMOKE_FIXTURES }}
+          RECOVERY_POINT: ${{ inputs.recovery_point }}
+          RESTORE_VERIFIED: ${{ inputs.restore_verified }}

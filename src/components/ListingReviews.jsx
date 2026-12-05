@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import useReviewResource from '../hooks/useReviewResource.js'
@@ -15,14 +15,21 @@ function ReviewList({ listingId, userId }) {
   const [action, setAction] = useState(null)
   const [notice, setNotice] = useState('')
   const heading = useRef(null)
+  const focusAfterRefresh = useRef(false)
   const load = useCallback(signal => readListingReviews(listingId, page, signal), [listingId, page])
   const reviews = useReviewResource(load)
 
+  useEffect(() => {
+    if (!focusAfterRefresh.current || reviews.loading) return
+    focusAfterRefresh.current = false
+    heading.current?.focus()
+  }, [reviews.loading, reviews.data, reviews.error])
+
   function finish(message) {
+    focusAfterRefresh.current = true
     setAction(null)
     setNotice(message)
     reviews.refresh()
-    requestAnimationFrame(() => heading.current?.focus())
   }
 
   function navigate(nextPage) {
