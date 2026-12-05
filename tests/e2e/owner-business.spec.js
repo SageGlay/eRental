@@ -74,6 +74,7 @@ test('a saved private draft restores selected photos after leaving and reopening
   expect(model.calls.some(call => call.path.startsWith('/storage/v1/object/listing-photos/'))).toBe(false)
 
   await page.getByRole('main').getByRole('link', { name: 'My listings', exact: true }).click()
+  await page.getByRole('button', { name: 'Leave page' }).click()
   await page.getByRole('link', { name: 'Private drafts' }).click()
   await page.reload()
   await page.getByRole('link', { name: 'Resume draft' }).click()
