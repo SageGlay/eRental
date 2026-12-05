@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { jsonRequest, release, request, requireCondition, sameList } from './common.mjs'
+import { git, jsonRequest, release, request, requireCondition, sameList } from './common.mjs'
 
 const supabaseOrigin = 'https://' + release.projectRef + '.supabase.co'
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
@@ -28,16 +28,27 @@ export function siteAssets(html) {
 }
 
 export async function checkLiveSite(api, sha, compatibleBaseline) {
-  const checks = async commit => (await api('/commits/' + commit + '/check-runs?filter=latest&per_page=100')).check_runs
-  const preview = deploymentPreview(await checks(sha), Boolean(compatibleBaseline)) ??
-    deploymentPreview(await checks(compatibleBaseline))
+  const commits = git('log', '--first-parent', '--format=%H', '-n', '30', sha).split(/\r?\n/).filter(Boolean)
+  let preview = null
+  for (const commit of commits) {
+    const { check_runs: checks } = await api('/commits/' + commit + '/check-runs?filter=latest&per_page=100')
+    const relevant = checks.filter(check =>
+      check.app?.slug === 'cloudflare-workers-and-pages' && check.name === 'Cloudflare Pages')
+    if (!relevant.length) continue
+    preview = deploymentPreview(checks)
+    break
+  }
+  if (!preview) {
+    const { check_runs: checks } = await api('/commits/' + compatibleBaseline + '/check-runs?filter=latest&per_page=100')
+    preview = deploymentPreview(checks)
+  }
   const [live, pinned] = await Promise.all([
     request('Canonical Cloudflare origin', release.productionOrigin + '/'),
-    request('Cloudflare deployment for the verified main commit', preview + '/'),
+    request('Cloudflare deployment for the latest verified main revision', preview + '/'),
   ])
   const assets = siteAssets(await live.text())
   requireCondition(sameList(assets, siteAssets(await pinned.text())),
-    'The production origin does not have the same entry assets as the verified deployment.')
+    'The production origin does not have the same entry assets as the latest verified main deployment.')
   const digest = async (origin, path) => {
     const response = await request('Public Cloudflare entry asset', origin + path)
     return createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex')
