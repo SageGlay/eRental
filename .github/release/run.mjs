@@ -41,7 +41,7 @@ async function main() {
   await validatePredecessor(api, stage, env)
   if (mode === 'guard') return
 
-  requireCondition(/^[1-9]\\d{0,19}$/.test(env.GITHUB_RUN_ID ?? ''), 'The release run ID is missing.')
+  requireCondition(/^[1-9]\d{0,19}$/.test(env.GITHUB_RUN_ID ?? ''), 'The release run ID is missing.')
   validateApproval(await api('/actions/runs/' + env.GITHUB_RUN_ID + '/approvals'), environment)
   const assets = await checkLiveSite(api, env.GITHUB_SHA, release.frontendBaseline)
   const management = managementClient(env)
