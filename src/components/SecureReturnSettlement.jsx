@@ -7,11 +7,11 @@ import {RETURN_BUCKET,claimAmount} from '../lib/secureSettlement.js'
 import {reviewReason} from '../lib/secureRelease.js'
 import PrivateHandoverPhoto from './PrivateHandoverPhoto.jsx'
 import EvidenceDraftPreview from './EvidenceDraftPreview.jsx'
-import {agreementAcceptance} from '../lib/agreementPresentation.js'
 import '../styles/secure-agreement.css'
 import {depositProposal} from '../lib/depositProposal.js'
 import Dialog from './Dialog.jsx'
 import RentalDisclosure from './RentalDisclosure.jsx'
+import RentalInspection, { RentalEvidenceProvenance } from './RentalInspection.jsx'
 import {useLocale} from '../context/LocaleContext.jsx'
 import {rentalText} from '../lib/rentalRecordCopy.js'
 const money=n=>formatPrice(Number(n)/100)
@@ -92,13 +92,16 @@ export default function SecureReturnSettlement({booking,owner,settlement,onProgr
   {settlement&&<div className="secure-agreement__review"><h3>{tr(settlement.outcome==='completed'?'Rental settled and completed':'Cancellation settled')}</h3><p>{settlement.reason}</p></div>}
   {!state?<p role="status">{tr('Checking return records…')}</p>:state.failed?<p>{tr('Records unavailable.')}</p>:<>
    {r?<><h3>Return evidence</h3><p>Condition: {CONDITIONS[r.condition]||r.condition}</p><p className="prewrap">{r.notes}</p><PrivateHandoverPhoto key={r.id} path={r.photo_path} bucket={RETURN_BUCKET} alt="Submitted condition of the returned item"/>
+    <RentalEvidenceProvenance reference={r.id} records={[
+     ['submitted','owner',r.submitted_at],['response','renter',r.responded_at],
+    ]}/>
     <DepositBreakdown proposal={proposed}/>
     {r.claim_reason&&<p className="prewrap">Deduction justification: {r.claim_reason}</p>}
     <p>Renter response: {r.renter_response==='accept'?'Accepted':r.renter_response==='dispute'?'Disputed':'Awaiting response'}{r.response_note?' — '+r.response_note:''}</p>
     {!owner&&open&&!r.renter_response&&<><button className="btn btn-primary" type="button" disabled={busy} onClick={()=>choose('accept')}>Confirm return and accept condition/claim</button><form onSubmit={e=>{e.preventDefault();choose('dispute',response)}}><div className="field"><label htmlFor="return-dispute">Dispute condition or deduction (confirm item was returned)</label><textarea id="return-dispute" value={response} required maxLength={1000} onChange={e=>setResponse(e.target.value)}/></div><button type="submit" className="btn btn-ghost" disabled={busy}>Confirm return and dispute claim</button></form></>}
     {r.renter_response&&!settlement&&<p className="rental-workspace__warning" role="status">{tr('Awaiting administrator settlement. Disputed claims cannot be deducted without agreement.')}</p>}
-   </>:owner&&open&&state.approved&&!x?<form onSubmit={prepare}><fieldset disabled={busy}><legend>Document returned item</legend><p>Confirm the actual item is back with you. Compare its condition and accessories against the handover record before making a claim.</p>
-    <div className="field"><label htmlFor="return-photo">Private JPEG photograph (up to 5 MB)</label><input id="return-photo" type="file" accept="image/jpeg" required onChange={e=>setFile(e.target.files?.[0]||null)}/></div><EvidenceDraftPreview file={file}/>
+   </>:owner&&open&&state.approved&&!x?<form onSubmit={prepare}><fieldset disabled={busy}><legend>Document returned item</legend><RentalInspection booking={booking} stage="return"/>
+    <div className="field"><label htmlFor="return-photo">Private JPEG photograph (up to 5 MB)</label><input id="return-photo" type="file" accept="image/jpeg" required aria-describedby="return-photo-help" onChange={e=>setFile(e.target.files?.[0]||null)}/><p className="detail__meta" id="return-photo-help">{tr('Use one private JPEG photograph of the actual item and its condition (up to 5 MB). Avoid faces, identity documents, addresses and other unrelated personal information.')}</p></div><EvidenceDraftPreview file={file}/>
     <div className="field"><label htmlFor="return-condition">Condition</label><select id="return-condition" value={condition} onChange={e=>setCondition(e.target.value)}>{Object.entries(CONDITIONS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
     <div className="field"><label htmlFor="return-notes">Condition and accessories</label><textarea id="return-notes" required maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)}/></div>
     <div className="field"><label htmlFor="return-claim">Proposed deduction (PHP; zero for full refund)</label><input id="return-claim" type="number" min="0" max={Number(booking.deposit||0)} step=".01" value={claim} onChange={e=>setClaim(e.target.value)} required/></div>

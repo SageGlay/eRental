@@ -52,7 +52,7 @@ const tasks = {
   viewing_confirmed: ['calendar', 'viewing', ['Confirmed viewing', 'Kumpirmadong pagbisita'], ['Check the appointment time and meeting details.', 'Tingnan ang oras at mga detalye ng pagkikita.']],
   viewing_complete: ['check', 'viewing', ['Review past viewing', 'Suriin ang nakaraang pagbisita'], ['Record completion if the appointment took place.', 'Itala ang pagkumpleto kung natuloy ang pagbisita.']],
   viewing_completed: ['check', 'viewing', ['Viewing completed', 'Natapos ang pagbisita'], ['The viewing record shows the completed appointment.', 'Naitala na tapos na ang pagbisita.']],
-  handover_scheduled: ['key', 'handover', ['Upcoming handover', 'Paparating na pag-abot'], ['Review the rental dates and handover details.', 'Suriin ang mga petsa ng pagrenta at mga detalye ng pag-abot.']],
+  handover_scheduled: ['key', 'handover', ['Upcoming rental start', 'Paparating na simula ng rental'], ['Review the agreed dates and the steps in the rental record.', 'Suriin ang mga napagkasunduang petsa at mga hakbang sa tala ng rental.']],
   handover_prepare: ['key', 'handover', ['Prepare handover', 'Ihanda ang pag-abot'], ['Record the condition and submit evidence through handover verification.', 'Itala ang kondisyon at isumite ang katibayan sa pagberipika ng pag-abot.']],
   handover_resubmit: ['key', 'handover', ['Resubmit handover evidence', 'Muling magsumite ng katibayan ng pag-abot'], ['Review the rejection reason before submitting a new version.', 'Basahin ang dahilan ng pagtanggi bago magsumite ng bagong bersiyon.']],
   handover_acknowledge: ['key', 'handover', ['Acknowledge handover', 'Kilalanin ang pagtanggap'], ['Review the evidence and acknowledge after receiving the rental.', 'Suriin ang katibayan at kilalanin ang pagtanggap kapag nakarating na sa iyo ang nirentahan.']],
@@ -114,7 +114,8 @@ const fragments = {
 
 export function actionPresentation(locale, row, role) {
   const [icon, destination, title, detail] = tasks[row.kind]
-  const action = role === 'owner' && destination === 'reviewPayment' ? 'paymentSchedule' : destination
+  const action = row.kind === 'handover_scheduled' ? 'record'
+    : role === 'owner' && destination === 'reviewPayment' ? 'paymentSchedule' : destination
   const rental = `/rentals/${row.entity_id}`
   const link = {
     application: `/bookings?tab=incoming#booking-${row.entity_id}`,

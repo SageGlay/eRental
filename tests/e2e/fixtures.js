@@ -49,6 +49,9 @@ export async function mockMarketplace(page, override = async () => false, { sign
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
     if (url.pathname === '/auth/v1/logout') return json(route, {})
     if (url.pathname === '/rest/v1/rpc/is_admin') return json(route, false)
+    if (url.pathname === '/rest/v1/rpc/rental_amendments' && method === 'POST') {
+      return json(route, { booking_id: body.p_booking, start_date: '2026-01-01', end_date: '2026-01-02', can_propose: false, has_more: false, proposals: [] })
+    }
     // Match the newer marketplace API contracts explicitly. Overrides above
     // can exercise denied/failed/invalid responses. Unknown endpoints still fail.
     if (url.pathname === '/rest/v1/rpc/my_marketplace_restriction' && method === 'POST') return json(route, false)
