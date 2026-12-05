@@ -1,0 +1,21 @@
+{
+  "repository": "SageGlay/eRental",
+  "projectRef": "bxduvuhplhjznddieacr",
+  "pullRequest": 22,
+  "reviewedHead": "3629b4b71687fa1e54e22497796023b512196685",
+  "baseline": "257012e04a1b056b57dc98049b16f9c3e7204f05",
+  "baselineMigrationCount": 36,
+  "productionOrigin": "https://erental.pages.dev",
+  "migrations": [
+    "20261204095212_rental_reminder_automation.sql",
+    "20261204095214_rental_action_center.sql",
+    "20261204095216_notification_realtime.sql",
+    "20261204095217_transactional_email_outbox.sql",
+    "20261204095252_admin_automation_overview.sql"
+  ],
+  "workerFiles": [
+    "index.ts",
+    "templates.mjs",
+    "worker.mjs"
+  ]
+}

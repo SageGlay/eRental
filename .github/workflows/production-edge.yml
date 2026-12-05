@@ -1,0 +1,40 @@
+name: Deploy production Edge Function
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Reviewed release head (full SHA)
+        required: true
+        default: '3629b4b71687fa1e54e22497796023b512196685'
+        type: string
+      predecessor_run_id:
+        description: Successful prerequisite workflow run ID
+        required: true
+        type: string
+      recovery_point:
+        description: Completed backup ID or PITR timestamp from preflight
+        required: true
+        type: string
+      restore_verified:
+        description: I verified restore access and accept the data-loss window
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  deployments: read
+  pull-requests: read
+
+jobs:
+  release:
+    uses: ./.github/workflows/production-runner.yml
+    with:
+      stage: edge
+      release_sha: ${{ inputs.release_sha }}
+      predecessor_run_id: ${{ inputs.predecessor_run_id }}
+      recovery_point: ${{ inputs.recovery_point }}
+      restore_verified: ${{ inputs.restore_verified }}

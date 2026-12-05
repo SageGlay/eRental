@@ -1,0 +1,37 @@
+name: Production smoke testing
+run-name: Production smoke (${{ inputs.stage }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Reviewed release head (full SHA)
+        required: true
+        default: '3629b4b71687fa1e54e22497796023b512196685'
+        type: string
+      predecessor_run_id:
+        description: Successful prerequisite workflow run ID
+        required: true
+        type: string
+      stage:
+        description: Check the old frontend before merge, or the new frontend after merge
+        required: true
+        type: choice
+        options:
+          - premerge-smoke
+          - postmerge-smoke
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  deployments: read
+  pull-requests: read
+
+jobs:
+  release:
+    uses: ./.github/workflows/production-runner.yml
+    with:
+      stage: ${{ inputs.stage }}
+      release_sha: ${{ inputs.release_sha }}
+      predecessor_run_id: ${{ inputs.predecessor_run_id }}
