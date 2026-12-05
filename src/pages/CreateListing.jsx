@@ -943,7 +943,7 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
                     cover. Photos are public.
                   </span>
                   {restoringPhotos && <p className="field__hint" role="status">{copy('Restoring saved photos…')}</p>}
-                  {(existing || draft || hasDraft) && <p className="field__hint">{copy('Photos are kept in this browser for this draft and uploaded when you save. Clearing browser data removes these local copies.')}</p>}
+                  {(existing || draft || hasDraft) && <p className="field__hint">{copy('Selected photos are kept in this browser for this editor and uploaded when you save. Clearing browser data removes these local copies.')}</p>}
                   {photoPersistenceNotice && <p className="field__hint" role="status">{copy(photoPersistenceNotice)}</p>}
                   {photoPersistenceError && <p className="form-error" role="alert">{copy(photoPersistenceError)}</p>}
                 </div>
