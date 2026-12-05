@@ -28,7 +28,7 @@ export function siteAssets(html) {
 }
 
 export async function checkLiveSite(api, sha, compatibleBaseline) {
-  const commits = git('log', '--first-parent', '--format=%H', '-n', '30', sha).split(/\r?\n/).filter(Boolean)
+  const commits = git('log', '--topo-order', '--format=%H', '-n', '50', sha).split(/\r?\n/).filter(Boolean)
   let preview = null
   for (const commit of commits) {
     const { check_runs: checks } = await api('/commits/' + commit + '/check-runs?filter=latest&per_page=100')
