@@ -8,6 +8,7 @@ const migrationDirectory = 'supabase/migrations/'
 const functionDirectory = 'supabase/functions/erental-transactional-email/'
 const catalogSql = readFileSync(new URL('./catalog.sql', import.meta.url), 'utf8')
 const afterSql = readFileSync(new URL('./post-migration.sql', import.meta.url), 'utf8')
+const securitySql = readFileSync(new URL('./post-release.sql', import.meta.url), 'utf8')
 const cronSql = "SELECT count(*) AS active_jobs FROM cron.job WHERE active AND database = current_database() AND (jobname = 'erental-rental-reminders' OR command ~* '(enqueue_secure_payment_reminders|run_rental_reminders|erental-transactional-email)');"
 
 export function validateMigrationChain(previous, approved, changed) {
@@ -158,13 +159,17 @@ export function validateDryRun(result, expectedMigrations) {
 export function validateAutomation(status) {
   requireCondition(status.reminders_enabled === false && status.delivery_mode === 'disabled' &&
     status.consent_default_off === true && status.private_tables_ok === true &&
-    status.member_rpcs_ok === true && status.operator_rpcs_ok === true &&
-    status.owner_drafts_private_ok === true && status.owner_drafts_policy_ok === true &&
+    status.member_rpcs_ok === true && status.operator_rpcs_ok === true,
+  'The upgraded database does not match disabled automation or expected access grants.')
+}
+
+export function validateReleaseSecurity(status) {
+  requireCondition(status.owner_drafts_private_ok === true && status.owner_drafts_policy_ok === true &&
     status.owner_draft_rpcs_ok === true && status.support_tables_private_ok === true &&
     status.support_policy_ok === true && status.support_rpc_ok === true &&
     status.owner_portfolio_rpc_ok === true && status.timeline_rpc_ok === true &&
     status.quote_rpc_ok === true,
-  'The upgraded database does not match disabled automation, private owner/support data or expected RPC grants.')
+  'The upgraded database does not match private owner/support data or expected RPC grants.')
 }
 
 export function inspectDatabase(cli, predecessorVersions, requireComplete = false) {
@@ -180,7 +185,8 @@ export function inspectDatabase(cli, predecessorVersions, requireComplete = fals
   }
   validateDryRun(safeJson(cli('Preview migrations without Vault writes',
     ['db', 'push', '--remote', '--dry-run', '--skip-vault', '--output-format', 'json'])), state.pending)
-  if (state.applied === release.migrations.length) validateAutomation(query(cli, afterSql))
+  if (state.applied >= 5) validateAutomation(query(cli, afterSql))
+  if (state.applied === release.migrations.length) validateReleaseSecurity(query(cli, securitySql))
   if (requireComplete) {
     requireCondition(state.applied === release.migrations.length,
       'The complete reviewed migration chain has not been applied.')
