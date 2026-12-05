@@ -8,6 +8,7 @@ function browserStorage() {
 
 export function LocaleProvider({ children }) {
   const [locale, setLocaleState] = useState(() => readLocale(browserStorage()))
+  useEffect(() => { document.documentElement.lang = locale }, [locale])
   const setLocale = useCallback(value => {
     const next = normalizeLocale(value)
     saveLocale(browserStorage(), next)

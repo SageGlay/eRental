@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { matchPath, Outlet, useLocation } from 'react-router-dom'
 import { useLocale } from '../../context/LocaleContext.jsx'
+import { translateKnown } from '../../lib/localization.js'
 import Navbar from './Navbar.jsx'
 import MarketplaceRestrictionNotice from '../MarketplaceRestrictionNotice.jsx'
 import Footer from './Footer.jsx'
@@ -25,6 +26,9 @@ export default function Layout() {
     const titles = {
       '/': 'Rent locally in Iligan City',
       '/listings': 'Browse rentals',
+      '/listings/:id': 'Rental details',
+      '/listings/:id/edit': 'Edit listing',
+      '/listings/:id/manage': 'Manage listing',
       '/list': 'Create listing',
       '/bookings': 'Bookings',
       '/dashboard': 'Dashboard',
@@ -34,12 +38,17 @@ export default function Layout() {
       '/admin/settlements': 'Return and refund review',
       '/admin/transactions/disputes': 'Transaction disputes',
       '/messages': 'Messages',
+      '/messages/:id': 'Conversation',
+      '/owners/:id': 'Rental owner',
+      '/rentals/:id': 'Rental record',
       '/viewings': 'Viewings',
       '/review-disputes': 'Review disputes',
       '/saved': 'Saved listings',
       '/notifications': 'Notifications',
       '/terms': 'Terms and conditions',
       '/privacy': 'Privacy notice',
+      '/help': 'Help and safety',
+      '/support': 'Support tickets',
       '/my-listings': 'My listings',
       '/login': 'Log in',
       '/register': 'Create account',
@@ -49,24 +58,15 @@ export default function Layout() {
       '/verification': 'Account verification',
       '/admin': 'Listing reports',
       '/admin/workspace': 'Platform administration',
+      '/admin/support': 'Support queue',
       '/my-user-reports': 'My account reports',
       '/admin/verification': 'Verification review',
       '/admin/conversation-reports': 'Conversation reports',
       '/admin/review-disputes': 'Review dispute moderation',
     }
-    const title =
-      titles[pathname] ||
-      (pathname.startsWith('/listings/')
-        ? pathname.endsWith('/edit')
-          ? 'Edit listing'
-          : 'Rental details'
-        : pathname.startsWith('/messages/')
-          ? 'Conversation'
-          : pathname.startsWith('/owners/')
-            ? 'Rental owner'
-            : pathname.startsWith('/rentals/') ? 'Rental record' : 'Page not found')
-    document.title = `${title} · eRental`
-  }, [pathname])
+    const title = Object.entries(titles).find(([pattern]) => matchPath(pattern, pathname))?.[1] ?? 'Page not found'
+    document.title = `${translateKnown(locale, title)} · eRental`
+  }, [locale, pathname])
 
   // On a new route, move keyboard focus out of the collapsed navigation.
   // Query-only filter changes must not interrupt typing or move focus.
@@ -92,7 +92,7 @@ export default function Layout() {
     }
     const observer = new MutationObserver(() => { if (reachFragment(document, hash)) stop() })
     const timer = setTimeout(stop, 10000)
-    observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'class', 'style'] })
+    observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'inert', 'disabled', 'class', 'style'] })
     document.addEventListener('pointerdown', stop, true)
     document.addEventListener('keydown', stop, true)
     return stop

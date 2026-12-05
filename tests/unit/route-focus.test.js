@@ -2,18 +2,22 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fragmentId, focusDestination, reachFragment } from '../../src/lib/routeFocus.js'
 
-function element({ native = false, hidden = false, inert = false, visible = true, tabindex } = {}) {
+function element({ native = false, hidden = false, inert = false, disabled = false, visible = true, canFocus = true, tabindex } = {}) {
   const calls = [], attrs = new Map(), listeners = new Map()
   if (tabindex !== undefined) attrs.set('tabindex', tabindex)
-  return { calls, attrs, listeners, hidden,
+  const target = { calls, attrs, listeners, hidden, ownerDocument: { activeElement: null },
     closest: () => inert ? {} : null,
     getClientRects: () => visible ? [{}] : [],
-    matches: () => native || attrs.has('tabindex'),
+    matches: selector => selector === ':disabled' ? disabled : native || attrs.has('tabindex'),
     setAttribute: (k, v) => attrs.set(k, v), getAttribute: k => attrs.get(k), removeAttribute: k => attrs.delete(k),
     addEventListener: (k, fn) => listeners.set(k, fn),
     scrollIntoView: options => calls.push(['scroll', options]),
-    focus: options => calls.push(['focus', options]),
+    focus: options => {
+      calls.push(['focus', options])
+      if (canFocus) target.ownerDocument.activeElement = target
+    },
   }
+  return target
 }
 
 test('fragment decoding handles spaces, Unicode, malformed encoding and empty input', () => {
@@ -37,12 +41,18 @@ test('existing focusable controls and explicit tabindex remain unchanged', () =>
     assert.equal(el.listeners.size, 0)
   }
 })
-test('hidden, inert and nonrendered targets are never focused', () => {
-  for (const el of [element({ hidden: true }), element({ inert: true }), element({ visible: false })]) {
+test('hidden, inert, disabled and nonrendered targets are never focused', () => {
+  for (const el of [element({ hidden: true }), element({ inert: true }), element({ disabled: true }), element({ visible: false })]) {
     assert.equal(focusDestination(el), false)
     assert.equal(el.calls.length, 0)
   }
   assert.equal(focusDestination(null), false)
+})
+test('failed focus restores a static target and allows later attempts', () => {
+  const el = element({ canFocus: false })
+  assert.equal(focusDestination(el), false)
+  assert.equal(el.attrs.has('tabindex'), false)
+  assert.equal(el.listeners.size, 0)
 })
 test('fragment lookup uses literal IDs and tolerates missing targets', () => {
   const el = element(), ids = []
