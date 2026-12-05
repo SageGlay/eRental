@@ -1,54 +1,87 @@
-# eRental production releases through GitHub Actions
+# eRental production release controller
 
-This release controller is separate from the application and its existing CI. The initial manifest pins PR #22 at `3629b4b71687fa1e54e22497796023b512196685`, the Milestone 9.2 baseline `257012e04a1b056b57dc98049b16f9c3e7204f05`, production Supabase project `bxduvuhplhjznddieacr`, and the five reviewed migration filenames. Future releases update the manifest, expected contracts, and deployment procedure through a reviewed infrastructure PR. [Release manifest](.github/release/milestone-10.json) · [Pending application PR](https://github.com/SageGlay/eRental/pull/22)
+This controller provides a manual, approval-gated release path for the current eRental application and hosted Supabase project. It is deliberately separate from normal application CI and does not deploy on every push.
 
-## Enable the protection gates
+## Current release scope
 
-1. Review and merge the infrastructure PR into `main` first. Verify the four workflow files appear in GitHub Actions with **Run workflow** on `main`. GitHub requires the workflow definitions on the default branch before dispatch can work. The infrastructure commit leaves the Milestone 9.2 application in service. [Repository Actions](https://github.com/SageGlay/eRental/actions) · [Manual workflow documentation](https://docs.github.com/actions/using-workflows/manually-running-a-workflow)
-2. Create an active branch ruleset targeting `main`. Require pull requests and at least one approval. Require the existing browser and database checks. For infrastructure PRs, verify the credential-free workflow validation check during review since it runs only for workflow changes. Review the ruleset bypass list and remove unnecessary bypass access. The runner verifies the review rule through the GitHub rules API. [Rulesets](https://github.com/SageGlay/eRental/settings/rules)
-3. Create a GitHub environment named `production`. Add required reviewers. Choose **Selected branches and tags** with one **branch** rule named `main`. Clear **Allow administrators to bypass configured protection rules**. Enable **Prevent self-review** if another reviewer can approve operator-dispatched runs. The runner checks the main-only policy, required reviewers, and a recorded approval on each fresh run. [Environments](https://github.com/SageGlay/eRental/settings/environments) · [GitHub environment documentation](https://docs.github.com/actions/deployment/targeting-different-environments/managing-environments-for-deployment)
-4. Put `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` into **production environment secrets**, and set the environment variable `SUPABASE_PROJECT_REF` to the manifest project ref. Choose an operator identity that can read project, pooler, backup, and function metadata and can deploy the approved database and Edge Function. Keep these bindings at environment scope so a PR or topic branch cannot use them. Run the preflight to verify the identity's effective read access.
-5. For authenticated smoke, add an environment secret `ERENTAL_SMOKE_ACCOUNTS` containing JSON with distinct `owner` and `renter` objects, each with `email` and `password`. Add an environment variable `ERENTAL_SMOKE_FIXTURES` with the `listing_id` and `booking_id` for one existing discoverable fixed-term test rental belonging to those accounts. Verify that the rental is reconciled before using the fixture. If the Supabase metadata endpoint suppresses the public legacy anon JWT, set the environment secret `SUPABASE_ANON_KEY` to that project's public anon JWT. The workflow validates its role and project and uses no supplied service-role key.
+The application release is already on `main`. This is therefore a backend catch-up procedure, not a database-first gate before an application merge. The Cloudflare Pages Git integration may already have deployed the current frontend. The controller does not pause or change Cloudflare Pages settings; confirm the actual live deployment state before starting. If the current frontend is live while the hosted database is behind, treat that as an active release risk and complete the approved database catch-up promptly.
 
-At implementation audit, this public repository had no environments and GitHub reported `main` unprotected. Both conditions block the production runner. The repository-wide Actions permissions endpoint denied access to the connector, but the connector successfully dispatched the credential-free **Validate production workflows without credentials** workflow on the infrastructure branch. Production workflows still require the reviewed definitions and protections on `main`. [Credential-free dispatch evidence](https://github.com/SageGlay/eRental/actions/runs/47481334632)
+The manifest pins the application source commit `ab1ba8347785bacd574eae85fbba51e6b8529512`, the 36-migration predecessor `257012e04a1b056b57dc98049b16f9c3e7204f05`, the Supabase project `bxduvuhplhjznddieacr`, and the 15 forward migrations that bring the repository schema to 51 versions. The production database's current migration state has not been assumed. Preflight accepts only these exact checkpoints:
 
-## Execute the database-first sequence
+| Hosted state | Migrations already applied from this release | Expected pending |
+| --- | ---: | ---: |
+| 36-version predecessor | 0 | 15 |
+| Milestone 10 checkpoint | 5 | 10 |
+| Current repository schema | 15 | 0 |
 
-Each production stage uses a fresh manual dispatch from `main`, reviewed release SHA, and a recorded `production` approval. Open the run, wait for the trust gate, and have an authorized reviewer review the deployment before it continues. All four workflows share one production concurrency group. Active runs finish without cancellation from another release dispatch. Start the next stage only when the preceding run succeeds.
+Any partial or unexpected migration history stops the workflow for manual recovery review. The database stage applies only the exact pending suffix. It never edits migration history, runs seed files, or changes Vault settings.
 
-| Order | Workflow and inputs | Success evidence |
+## Required GitHub protection
+
+The runner refuses to execute unless these controls are active:
+
+1. Protect `main` with a branch ruleset that requires pull requests and at least one approving review. Review the ruleset bypass list and remove unnecessary bypass access.
+2. Create a GitHub environment named `production`.
+3. Configure **Required reviewers** for that environment. Keep self-review disabled where another authorized reviewer can approve.
+4. Set deployment branches to **Selected branches and tags**, with exactly one **branch** rule named `main`. Do not allow arbitrary branches or tags.
+5. Do not permit administrators to bypass the environment protection rules.
+
+The runner checks the active main ruleset, the production environment, the main-only deployment policy, the approval recorded for each run, the exact current main SHA, and the successful browser and database checks for that SHA. If main advances between stages, the next stage rejects the old prerequisite run; restart from preflight using the new main SHA.
+
+## Required production environment variables and secrets
+
+Set these on the GitHub **production environment**, not at repository-wide scope:
+
+| Name | Type | Purpose |
 | --- | --- | --- |
-| 1 | **Hosted Supabase preflight** with `release_sha`. | Canonical Cloudflare entry assets match the verified `main` deployment or the unchanged Milestone 9.2 build if Pages skipped infrastructure-only changes. Git and Supabase agree on the 36 predecessor migrations. The read-only catalog matches legacy RLS and Realtime. The Vault-skipping dry run returns exactly the five migration files. Managed recovery candidates and DDL table sizes appear in the run summary. |
-| 2 | **Deploy production database** with `release_sha`, the preflight run ID as `predecessor_run_id`, and an approved `recovery_point` plus `restore_verified`. | The live recovery point, exact pending order, and catalog are checked again after approval. CLI 3.5.0 applies the reviewed five migrations with `--skip-vault`. The workflow independently verifies all 41 versions, no pending work, expected grants, notification projection, preserved immutable ledger counts, and disabled automation. |
-| 3 | **Deploy production Edge Function** with `release_sha`, the successful database run ID, and the verified recovery inputs. | The database and recovery checks are repeated. The workflow installs a generated independent worker token and disabled delivery mode and deploys only `erental-transactional-email`. Supabase metadata shows JWT verification enabled. Gateway and worker denials and one authorized disabled response with zero claims are verified. |
-| 4 | **Production smoke testing** with `stage=premerge-smoke`, `release_sha`, and the successful Edge run ID. | The still-live Milestone 9.2 frontend and prior API contracts work against the upgraded database. New deployment, scheduler, and consent gates are verified. |
-| 5 | Owner reviews results, marks PR #22 ready and uses the guarded merge described below. | GitHub merges the exact approved application head. Its existing Cloudflare Pages Git integration builds and deploys `main`. |
-| 6 | **Production smoke testing** with `stage=postmerge-smoke`, `release_sha`, and the successful **pre-merge smoke** run ID. | GitHub reports PR #22 merged at the tip of `main`. The public site serves the same entry asset bytes as Cloudflare's successful build for that commit. The smoke checks repeat with Action Center role checks. |
+| `SUPABASE_PROJECT_REF` | Variable | Must equal `bxduvuhplhjznddieacr`. |
+| `SUPABASE_ACCESS_TOKEN` | Secret | Supabase operator access token with the required project, backup, function and deployment permissions. |
+| `SUPABASE_DB_PASSWORD` | Secret | Database password used by the official Supabase CLI. |
+| `SUPABASE_ANON_KEY` | Optional secret | Public legacy anon JWT for this project, only if the Supabase API metadata endpoint does not return it. Never use a service-role key here. |
+| `ERENTAL_SMOKE_ACCOUNTS` | Secret | JSON containing separate `owner` and `renter` objects, each with `email` and `password`. Use dedicated synthetic accounts. |
+| `ERENTAL_SMOKE_FIXTURES` | Variable | JSON containing an existing `listing_id` and `booking_id` for a fixed-term rental owned by the smoke owner and rented by the smoke renter. |
 
-For database and Edge approval, enter `backup:<id>` for a completed backup in the preflight summary, or `pitr:YYYY-MM-DDTHH:MM:SSZ` for a point within the currently available window. Check provider restore access for this project, recovery coverage, and acceptable loss of writes after that point before setting `restore_verified=true`. A backup status is metadata, and the approval records the operator's recovery verification. If recovery is insufficient, keep the release paused and establish an approved recoverable backup. A schema-only export does not cover data. Validate any alternate encrypted backup outside Git in an isolated restore target before using it in a recovery decision. Storage objects have separate recovery requirements. [Supabase backup and recovery documentation](https://supabase.com/docs/guides/platform/backups)
+The smoke accounts must be distinct and must already have the appropriate access to the fixed-term rental fixture. Do not use personal accounts or real customer credentials. The smoke process signs in and signs out both accounts and performs read-only participant and ledger checks. It does not create or modify bookings.
 
-The operator can use the Actions page, select the workflow, choose **Run workflow**, leave the branch at **main**, and fill the inputs above. The first dispatch can also be sent with GitHub CLI once the files and protections are present on `main`:
+The release runner installs the locked official Supabase CLI version 3.5.0. Tokens, database passwords, smoke credentials and the generated worker token are never written to the repository or printed in workflow summaries.
 
-```sh
-gh workflow run production-preflight.yml --repo SageGlay/eRental --ref main   -f release_sha=3629b4b71687fa1e54e22497796023b512196685
-```
+## Release sequence
 
-Then monitor the run in **Actions**. Use a fresh dispatch after an interrupted or rejected run to get fresh checks and approval. A successful prerequisite ID belongs to this same release code on `main`. The runner refuses a stale revision, unrelated run, or skipped production stage.
+Each stage is a separate **Run workflow** dispatch from `main`. Every stage enters the protected `production` environment and requires approval.
 
-After the compatible frontend smoke passes and the owner authorizes the application merge:
+| Order | Workflow | Inputs | What it verifies or changes |
+| --- | --- | --- | --- |
+| 1 | **Hosted Supabase preflight** | `release_sha` = exact current full main SHA | Read-only project and frontend checks; current migration checkpoint; exact CLI dry-run pending order; managed backup/PITR candidates; table-size summary; inactive related Cron jobs. No database write. |
+| 2 | **Deploy production database** | `release_sha`, successful preflight `predecessor_run_id`, selected `recovery_point`, `restore_verified=true` | Rechecks the recovery point and dry run; applies only pending reviewed migrations with `--skip-vault`; verifies all 51 versions, no pending migrations, automation still disabled, private owner/support data policies, RPC grants, and non-decreasing immutable ledger counts. |
+| 3 | **Deploy production Edge Function** | `release_sha`, successful database `predecessor_run_id`, the same approved recovery point and attestation | Rechecks the complete database and recovery point; deploys only `erental-transactional-email` with gateway JWT verification, a newly generated independent worker token and delivery mode set to disabled; verifies unauthorized requests are rejected and the authorized disabled response claims zero messages. |
+| 4 | **Production smoke testing** | `release_sha`, successful Edge deployment `predecessor_run_id` | Checks the live frontend assets and routes, public listing discovery, Auth sign-in/out, owner/renter rental scope, notification recipient isolation, ledger reconciliation, Action Center role scope, owner-only finance summary and read-only renewal details. |
 
-```sh
-gh pr ready 22 --repo SageGlay/eRental
-gh pr merge 22 --repo SageGlay/eRental --merge   --match-head-commit 3629b4b71687fa1e54e22497796023b512196685
-```
+To start, open the repository's **Actions** tab, select **Hosted Supabase preflight**, choose **Run workflow**, leave the branch as `main`, and enter the exact full SHA shown at the top of the current `main` branch. Approve the production environment deployment when the guard succeeds.
 
-Production smoke uses public HTTP route checks, real Auth sign-in and sign-out with the designated accounts, scoped rental and notification queries, ledger reconciliation, and listing and renewal reads. It verifies the deployed worker metadata and denial behavior. It leaves actual payments, email, scheduler activation, and real-time write-trigger tests outside this workflow. Cloudflare account settings should be reviewed separately in the Cloudflare dashboard. GitHub check metadata and asset comparison verify the public build without creating a separate deployment integration. [Cloudflare Pages Git integration](https://developers.cloudflare.com/pages/configuration/git-integration/)
+Use the successful preflight run ID as the database stage's predecessor. Select one recovery point from that run's summary:
 
-## Recover and monitor
+- `backup:<id>` for a completed managed backup.
+- `pitr:YYYY-MM-DDTHH:MM:SSZ` for a UTC timestamp inside the currently reported PITR window.
 
-- For a failed history check or migration push, keep the application PR open. Read the linked migration list and identify which reviewed versions committed. Use the sanitized workflow error, approved SQL, and current catalog to plan recovery. An interrupted batch can contain some committed migrations. A fresh dispatch refuses partial or unexpected histories. A reviewed recovery change and approval are required before editing migration history.
-- For an Edge failure, keep the old frontend in service. Check the Supabase function's current version and JWT setting and confirm delivery is disabled in both places. A fresh approved Edge run can redeploy the same reviewed source and rotate the independent secret. The generated token is supplied only to the approved runner's disabled-response check and Supabase secret store. Establish separately approved secret ownership before a future invoker or real delivery is enabled.
-- If the post-merge site fails, use Cloudflare's verified previous deployment under the recovery procedure. Keep the backend in its compatible disabled state and preserve live data. Any database restore is a separate authorized operation. Restore first into an isolated target and reconcile writes since the recovery point.
-- The public run summaries contain release versions, safe recovery metadata and operational results. Access tokens, database passwords, account credentials, and worker secret values stay out of the logs, artifacts, and repository.
+Before setting `restore_verified=true`, an authorized operator must verify restore access, the restore procedure, recovery coverage, and the acceptable data-loss window. A completed-backup status is metadata, not proof of a successful restore. Storage objects have separate backup and recovery requirements; verify those independently. A schema-only export is not a data backup. If there is no suitable recoverable point, stop and establish and verify one before any database write.
 
-Local and pull-request validation use actionlint, the pinned CLI, release guard tests and PostgreSQL fixtures with no hosted credentials. The existing `eRental checks` workflow stays in place. [Credential-free validation](.github/workflows/production-validation.yml)
+After the database stage succeeds, use its run ID for the Edge Function stage. After that succeeds, use its run ID for smoke testing. Each prerequisite must be a successful first-attempt workflow run from the exact same current main commit and must have completed the protected release step.
+
+## Safety boundaries
+
+- Preflight is read-only. The database stage is the only stage that applies SQL migrations.
+- The database stage uses the official CLI with `--remote --skip-vault`. It does not push Vault settings, seed data, roles, or unrelated project configuration.
+- The runner accepts only the exact ordered 15-migration release chain and only the 36, 41, or 51 migration checkpoints. A partial chain is a hard stop, not an automatic repair.
+- Existing immutable funding and release row counts must not decrease.
+- Rental reminders and transactional email remain disabled. User email consent defaults off. No scheduler is activated and no real email is sent.
+- Payments remain simulated. No payment provider, payout, or live charge is invoked.
+- The Edge Function stage deploys only the named function and keeps its delivery mode disabled.
+- Smoke checks are read-only apart from temporary Auth sessions, which are explicitly signed out.
+- The controller does not pause/resume Cloudflare Pages, restore a database, restore Storage, alter GitHub settings, or activate reminders or email. Those remain explicit operator actions.
+- A failed migration or partial application requires investigation and a separately reviewed recovery plan. Do not manually delete migration history or rerun arbitrary SQL to make the checks pass.
+
+## Credential-free validation
+
+The **Validate production workflows without credentials** workflow runs actionlint, verifies the locked CLI version, and runs the release guard and disposable PostgreSQL contract tests. It does not connect to hosted Supabase and does not need production secrets. The normal eRental browser and database CI workflows remain required.
+
+No hosted migration, Edge Function deployment, production smoke run, backup restore, or production setting change is performed by creating or reviewing this infrastructure PR.
