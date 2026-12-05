@@ -132,6 +132,8 @@ test('production site evidence trusts the eRental Cloudflare check and relative 
   }
   assert.equal(deploymentPreview([success]), 'https://aabbccdd.erental.pages.dev')
   assert.throws(() => deploymentPreview([{ ...success, app: { slug: 'unknown' } }]))
+  assert.equal(deploymentPreview([], true), null)
+  assert.throws(() => deploymentPreview([{ ...success, conclusion: 'failure' }], true))
   assert.throws(() => deploymentPreview([{ ...success, output: { summary: 'https://aabbccdd.erental.pages.dev.example.com' } }]))
   assert.deepEqual(siteAssets('<script type="module" crossorigin src="/assets/index-A.js"></script><link rel="stylesheet" href="/assets/index-B.css">'),
     ['/assets/index-A.js', '/assets/index-B.css'])
