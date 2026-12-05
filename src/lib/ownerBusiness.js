@@ -19,7 +19,7 @@ const filipino = {
   'Edit listing draft': 'I-edit ang draft ng listing',
   'Review the copied details before publishing. Add only photos you have permission to use.': 'Suriin ang kinopyang detalye bago mag-publish. Magdagdag lang ng mga larawang may pahintulot kang gamitin.',
   'Restoring saved photos…': 'Ibinabalik ang mga naka-save na larawan…',
-  'Photos are kept in this browser for this draft and uploaded when you save. Clearing browser data removes these local copies.': 'Nananatili ang mga larawan sa browser na ito para sa draft at ia-upload kapag nag-save ka. Mabubura ang mga lokal na kopya kapag nilinis ang browser data.',
+  'Selected photos are kept in this browser for this editor and uploaded when you save. Clearing browser data removes these local copies.': 'Nananatili ang mga napiling larawan sa browser na ito para sa editor at ia-upload kapag nag-save ka. Mabubura ang mga lokal na kopya kapag nilinis ang browser data.',
   'Photos are saved on this device and will be restored when you reopen this draft in this browser.': 'Naka-save ang mga larawan sa device na ito at maibabalik kapag binuksan muli ang draft sa browser na ito.',
   'Selected photos are saved on this device.': 'Naka-save ang mga napiling larawan sa device na ito.',
   'Restored 1 saved photo from this browser.': 'Naibalik ang 1 naka-save na larawan mula sa browser na ito.',
