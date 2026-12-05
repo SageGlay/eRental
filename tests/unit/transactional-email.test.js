@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createEmailHandler, resendTransport } from '../../supabase/functions/erental-transactional-email/worker.mjs'
 import { escapeHtml, renderEmail } from '../../supabase/functions/erental-transactional-email/templates.mjs'
+import { notificationDisplay } from '../../src/lib/notifications.js'
+import { notificationEventCopy } from '../../src/lib/notificationCopy.js'
 
 const id = '00000000-0000-4000-8000-000000000001'
 const token = 'synthetic-email-worker-token-for-tests'
@@ -139,5 +141,16 @@ test('the final lease reminder reads correctly on the last day and during the da
     assert.ok(text.includes(title))
     assert.ok(html.includes(title))
     assert.doesNotMatch(text, /\b(tomorrow|bukas)\b/i)
+  }
+})
+
+test('rental-start reminders cover physical handover and continued occupancy in both channels', () => {
+  const template = 'rental_handover_evidence_required'
+  const notification = notificationDisplay({ event_type: template, recipient_role: 'owner', entity_id: id })
+  for (const [locale, phrase] of [['en', 'continued occupancy'], ['fil', 'pagpapatuloy ng paninirahan']]) {
+    const email = renderEmail({ ...mail, locale, template })
+    const copy = notificationEventCopy(locale, template, notification)
+    assert.ok(email.text.includes(phrase))
+    assert.ok(copy.description.includes(phrase))
   }
 })

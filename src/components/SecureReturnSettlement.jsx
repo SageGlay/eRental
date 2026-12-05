@@ -63,7 +63,7 @@ export default function SecureReturnSettlement({booking,owner,settlement,onProgr
    let name,args
    if(decision.kind==='return'){
     const d=decision.draft
-    try{await Promise.race([supabase.storage.from(RETURN_BUCKET).upload(handoverPath(id,d.id),d.file,{contentType:'image/jpeg',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('Timeout')),15000)})])}catch{/* Stable object path verified by RPC. */}
+    try{await Promise.race([supabase.storage.from(RETURN_BUCKET).upload(handoverPath(id,d.id),d.file,{contentType:'image/jpeg',cacheControl:'0',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('Timeout')),15000)})])}catch{/* Stable object path verified by RPC. */}
     if(working.current!==c)return
     name='submit_secure_return';args={p_booking:id,p_return:d.id,p_condition:d.condition,p_notes:d.notes,p_claim:d.amount,p_reason:d.reason}
    }else if(decision.kind==='cancel'){

@@ -15,7 +15,7 @@ const bootstrap = `
   CREATE TABLE auth.users (id uuid PRIMARY KEY, raw_user_meta_data jsonb, email text, email_confirmed_at timestamptz);
   CREATE TABLE auth.sessions (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES auth.users (id), not_after timestamptz);
   CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL, name text NOT NULL, metadata jsonb, owner_id text);
+  CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL, name text NOT NULL, metadata jsonb, owner_id text, created_at timestamptz NOT NULL DEFAULT now());
   ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
   ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;
   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
@@ -29,7 +29,7 @@ const bootstrap = `
 export async function applyLeaseChain(query, through) {
   await query(bootstrap)
   const migrations = readdirSync(new URL('../../../supabase/migrations', import.meta.url))
-    .filter(name => /^\d{14}_.+\.sql$/.test(name) && name <= through).sort()
+    .filter(name => /^\d{14}_.+\.sql$/.test(name) && (through === undefined || name <= through)).sort()
   for (const name of migrations) {
     const sql = read(`supabase/migrations/${name}`)
     await query('SET search_path = public, extensions;\n' + sql)

@@ -51,7 +51,7 @@ export default function SecureHandover({booking,owner,ready,onProgress}){
     setNotice('Remaining releases frozen. No prior release is reversed.')
    }else if(decision.kind==='submit'){
     const draft=decision.draft
-    try{await Promise.race([supabase.storage.from(HANDOVER_BUCKET).upload(handoverPath(id,draft.id),draft.file,{contentType:'image/jpeg',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('timeout')),15000)})])}catch{/* RPC verifies stable private object path. */}
+    try{await Promise.race([supabase.storage.from(HANDOVER_BUCKET).upload(handoverPath(id,draft.id),draft.file,{contentType:'image/jpeg',cacheControl:'0',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('timeout')),15000)})])}catch{/* RPC verifies stable private object path. */}
     if(!mounted.current)return
     timer=setTimeout(()=>c.abort(),15000)
     const result=await rpc('submit_secure_handover',{p_booking:id,p_evidence:draft.id,p_condition:draft.condition,p_notes:draft.notes},c.signal)

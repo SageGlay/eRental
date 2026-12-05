@@ -1,6 +1,12 @@
 import { translateKnown } from './localization.js'
 
 const filipino = Object.freeze({
+  'Submitted item condition at handover': 'Isinumiteng kondisyon ng item noong pag-abot',
+  'Private dispute evidence': 'Pribadong ebidensya ng dispute',
+  'Private photograph could not be opened.': 'Hindi mabuksan ang pribadong larawan.',
+  'Close photograph': 'Isara ang larawan',
+  'View private photograph': 'Tingnan ang pribadong larawan',
+  'Opening…': 'Binubuksan…',
   'Rental record': 'Talaan ng rental',
   'Owner view': 'Bilang may-ari',
   'Renter view': 'Bilang umuupa',

@@ -1,3 +1,5 @@
+import { hasUploadSignature } from './uploadSignature.js'
+
 // Keep IDs stable for the lifetime of a form. Retrying a request whose response
 // was lost must target the same records, never create another listing or photo.
 export async function saveListingRecord(client, { id, ownerId, fields, saved, openingStatus }) {
@@ -39,6 +41,11 @@ export async function savePhotoChanges(client, { listingId, uploads, removals, o
     task.error = ''
     try {
       if (!task.uploaded) {
+        if (!await hasUploadSignature(task.file)) {
+          task.error = 'The photo contents do not match the selected file type.'
+          onChange()
+          continue
+        }
         task.attempted = true
         const { error } = await bucket.upload(task.storage_path, task.file, { contentType: task.file.type, upsert: true })
         if (error) throw error

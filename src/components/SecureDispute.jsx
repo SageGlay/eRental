@@ -54,7 +54,7 @@ export default function SecureDispute({booking,closed,onProgress}){
    }
    if(!draft.current)draft.current={id:crypto.randomUUID(),caseId:current?.id,text,file,category,kind}
    const d=draft.current
-   if(file){try{await Promise.race([supabase.storage.from(DISPUTE_BUCKET).upload(handoverPath(d.caseId,d.id),file,{contentType:'image/jpeg',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('timeout')),15000)})])}catch{/* Stable path checked by RPC. */}}
+   if(file){try{await Promise.race([supabase.storage.from(DISPUTE_BUCKET).upload(handoverPath(d.caseId,d.id),file,{contentType:'image/jpeg',cacheControl:'0',upsert:false}),new Promise((_,reject)=>{storageTimer=setTimeout(()=>reject(Error('timeout')),15000)})])}catch{/* Stable path checked by RPC. */}}
    if(write.current!==c)return
    timer=setTimeout(()=>c.abort(),15000)
    const {error}=await supabase.rpc(d.caseId?'add_secure_dispute_statement':'open_secure_dispute',d.caseId?{p_case:d.caseId,p_statement:d.id,p_kind:d.kind,p_note:d.text,p_photo:Boolean(file)}:{p_booking:booking.id,p_case:d.id,p_category:d.category,p_note:d.text}).abortSignal(c.signal)

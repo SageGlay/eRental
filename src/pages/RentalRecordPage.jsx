@@ -97,7 +97,7 @@ function RentalRecord({id}) {
    await run(async()=>{
      if(attempt.file&&!attempt.uploaded){
        try {
-         const {error}=await boundedStorage(supabase.storage.from(BUCKET).upload(id+'/'+attempt.id+'.pdf',attempt.file,{contentType:'application/pdf',upsert:false}))
+         const {error}=await boundedStorage(supabase.storage.from(BUCKET).upload(id+'/'+attempt.id+'.pdf',attempt.file,{contentType:'application/pdf',cacheControl:'0',upsert:false}))
          if(!error)attempt.uploaded=true
        } catch { /* Publication RPC will verify the exact immutable private object. */ }
        // On uncertain/duplicate upload the RPC confirms whether that same path exists.
@@ -111,8 +111,10 @@ function RentalRecord({id}) {
    if(working.current||!a.document_path)return
    working.current=true;setBusy(true);setError('');setDownload(null)
    try{
-     const {data,error}=await boundedStorage(supabase.storage.from(BUCKET).download(a.document_path))
+     if(a.document_path!==id+'/'+a.id+'.pdf')throw Error('Unavailable')
+     const {data,error}=await boundedStorage(supabase.storage.from(BUCKET).download(a.document_path, {}, { cache: 'no-store' }))
      if(error||!data)throw Error('Unavailable')
+     await validateAgreementPdf(data)
      if(mounted.current)setDownload({id:a.id,url:URL.createObjectURL(data)})
    }catch{if(mounted.current)setError('The private PDF could not be opened.')}
    finally{working.current=false;if(mounted.current)setBusy(false)}
