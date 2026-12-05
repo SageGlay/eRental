@@ -615,7 +615,7 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
             {!existing && !savedId && (
               <section className="owner-editor__section" aria-label={copy('Private drafts')}>
                 {draft?.source_listing_id && <p>{copy('Review the copied details before publishing. Add only photos you have permission to use.')}</p>}
-                <p className="detail__meta">{copy('Your draft is private. You’ll need to select any unsaved photos again after leaving.')}</p>
+                <p className="detail__meta">{copy('Your draft is private. Selected photos are stored locally in this browser and uploaded when you publish.')}</p>
                 <button type="button" className="btn" disabled={busy} onClick={handleDraftSave}>{copy('Save private draft')}</button>
                 {draftNotice && <p role="status">{copy(draftNotice)}</p>}
                 {draftProblem && <p role="alert" className="form-error">{copy(draftProblem)}</p>}
