@@ -10,8 +10,8 @@ const originalAgreement = uuid(114), newAgreement = uuid(115), physicalEvidence 
 const continuity = uuid(118)
 const today = "(now() AT TIME ZONE 'Asia/Manila')::date"
 const sql = (actor, statement, role) => db.query(asUser(actor, statement, role))
-const status = actor => sql(actor, "SELECT public.lease_continuation_status('" + successor + "')").then(JSON.parse)
-const confirm = evidence => "SELECT public.acknowledge_lease_continuation('" + successor + "','" + evidence + "')"
+const status = (actor, booking = successor) => sql(actor, "SELECT public.lease_continuation_status('" + booking + "')").then(JSON.parse)
+const confirm = (evidence, booking = successor) => "SELECT public.acknowledge_lease_continuation('" + booking + "','" + evidence + "')"
 const review = "SELECT public.review_secure_handover('" + successor + "','" + continuity + "','approved','Both confirmations verified')"
 const reconciliation = booking => sql(renter, "SELECT public.secure_transaction_reconciliation('" + booking + "')").then(JSON.parse)
 
@@ -152,4 +152,66 @@ test('approval rechecks holds and atomically closes the prior ledger without a f
   assert.equal(await sql(outsider, "SELECT count(*) FROM public.secure_handover_evidence WHERE id='" + continuity + "'"), '0')
   assert.equal((await status(owner)).evidence.review_status, 'approved')
   assert.equal(await sql(owner, "SELECT public.can_upload_secure_return('" + successor + '/' + uuid(119) + ".jpg')"), 't')
+})
+
+test('independent late review honors in-term confirmations but a new late confirmation is unavailable', async () => {
+  const historicalListing = uuid(300), prior = uuid(301), renewed = uuid(302)
+  const priorAgreement = uuid(303), renewedAgreement = uuid(304), priorEvidence = uuid(305), confirmation = uuid(306)
+  const monthStart = "date_trunc('month', now() AT TIME ZONE 'Asia/Manila')::date"
+  const renewedStart = "((" + monthStart + ") - interval '1 month')::date"
+  const priorStart = "((" + monthStart + ") - interval '2 months')::date"
+  const leaseRow = (booking, start, end, predecessor, request) =>
+    "SELECT '" + booking + "',l.id,l.owner_id,'" + renter + "'," + start + ',' + end +
+    ",l.price,l.price_period,l.deposit,'accepted',true,erental_events.fixed_term_offer(l," + start + ',' + end +
+    '),' + predecessor + ',' + request + " FROM public.listings l WHERE l.id='" + historicalListing + "';"
+  const insert = 'INSERT INTO public.bookings(id,listing_id,owner_id,renter_id,start_date,end_date,price,price_period,deposit,' +
+    'status,secure_payment_required,lease_snapshot,renewal_of,renewal_request_id) '
+  await db.query(
+    'INSERT INTO public.listings(id,owner_id,category_id,title,description,price,price_period,deposit,location_text,rental_arrangement) ' +
+    "SELECT '" + historicalListing + "',owner_id,category_id,'Historical residence',description,price,price_period,deposit,location_text," +
+    "rental_arrangement FROM public.listings WHERE id='" + listing + "';" +
+    // Seed the archived dates. All agreements and financial events use normal RPCs.
+    'SET session_replication_role = replica;' + insert + leaseRow(prior, priorStart, renewedStart + '-1', 'NULL', 'NULL') +
+    insert + leaseRow(renewed, renewedStart, monthStart + '-1', "'" + prior + "'", "'" + uuid(307) + "'") +
+    'RESET session_replication_role;'
+  )
+  await contract(prior, priorAgreement)
+  await fund(prior, 320)
+  await db.query(
+    'INSERT INTO public.secure_handover_evidence(id,booking_id,agreement_id,photo_path,condition,notes,renter_ack_at,owner_confirmed_at,review_status) ' +
+    "VALUES ('" + priorEvidence + "','" + prior + "','" + priorAgreement + "','" + prior + '/' + priorEvidence +
+    ".jpg','good','Fixture historical condition'," + priorStart + '::timestamptz,' + priorStart + "::timestamptz,'approved');" +
+    "INSERT INTO public.secure_handover_decisions(evidence_id,reviewer_id,decision,reason) VALUES ('" +
+    priorEvidence + "','" + admin + "','approved','Fixture historical review');"
+  )
+  const priorRent = await db.query("SELECT id FROM public.secure_payment_obligations WHERE booking_id='" + prior + "' AND kind='rental'")
+  await sql(admin, "SELECT public.release_secure_installment('" + prior + "','" + priorRent + "','" + priorEvidence + "','Reconciled historical rent')")
+  await contract(renewed, renewedAgreement)
+  await fund(renewed, 330, true)
+  assert.equal((await status(owner, renewed)).eligible, false)
+  await assert.rejects(sql(owner, confirm(confirmation, renewed)), /Both leases must qualify/i)
+
+  // In Manila, the owner confirmed on day one and the renter on the day before the term ended.
+  const consentDate = "::timestamp AT TIME ZONE 'Asia/Manila'"
+  const ownerAt = '(' + renewedStart + consentDate + ')'
+  const renterAt = '((' + monthStart + '-2)' + consentDate + ')'
+  await db.query(
+    'INSERT INTO public.secure_handover_evidence(id,booking_id,agreement_id,notes,method,continuation_from,submitted_at,owner_confirmed_at,renter_ack_at) ' +
+    "VALUES ('" + confirmation + "','" + renewed + "','" + renewedAgreement + "','Fixture continued possession','continued_occupancy','" +
+    priorEvidence + "'," + ownerAt + ',' + ownerAt + ',' + renterAt + ')'
+  )
+  const before = (await status(renter, renewed)).evidence
+  const queue = JSON.parse(await sql(admin, 'SELECT public.secure_handover_queue(0)'))
+  assert.equal(queue.find(row => row.id === confirmation).continuation_eligible, true)
+  assert.equal((await status(renter, renewed)).eligible, true)
+  await sql(admin, "SELECT public.review_secure_handover('" + renewed + "','" + confirmation + "','approved','In-term confirmations reviewed after end')")
+  const afterReview = (await status(renter, renewed)).evidence
+  assert.deepEqual(afterReview, { ...before, review_status: 'approved' })
+  const priorLedger = await reconciliation(prior)
+  const renewedLedger = await reconciliation(renewed)
+  assert.equal(priorLedger.funded_centavos, priorLedger.released_centavos + priorLedger.refunded_centavos)
+  assert.equal(priorLedger.refunded_centavos, 420000)
+  assert.equal(renewedLedger.funded_centavos, renewedLedger.released_centavos + renewedLedger.held_centavos)
+  assert.equal(renewedLedger.held_centavos, 420000)
+  assert.equal(await db.query("SELECT count(*) FROM public.secure_returns WHERE booking_id IN ('" + prior + "','" + renewed + "')"), '0')
 })

@@ -42,8 +42,8 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   );
 $$;
 
--- The two bookings are locked by callers during every write. Keep this read
--- predicate identical for presentation, acknowledgment and independent review.
+-- The two bookings are locked by callers during every write. Eligibility
+-- and financial checks are shared, while review uses stored consent times.
 CREATE FUNCTION erental_events.lease_continuation_basis(next_term public.bookings, prior public.bookings)
 RETURNS uuid LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT h.id
@@ -58,7 +58,6 @@ RETURNS uuid LANGUAGE sql STABLE SET search_path = '' AS $$
     AND (prior.listing_id, prior.owner_id, prior.renter_id, prior.end_date + 1)
         = (next_term.listing_id, next_term.owner_id, next_term.renter_id, next_term.start_date)
     AND next_term.lease_snapshot->>'pricing_version' = 'calendar_month_v1'
-    AND (now() AT TIME ZONE 'Asia/Manila')::date BETWEEN next_term.start_date AND next_term.end_date
     AND erental_events.lease_renewal_source_eligible(prior, false)
     AND erental_events.secure_handover_funded(next_term.id)
     AND erental_events.secure_recovery_balanced(prior.id)
@@ -74,6 +73,17 @@ RETURNS uuid LANGUAGE sql STABLE SET search_path = '' AS $$
         OR (o.kind = 'rental' AND NOT EXISTS (SELECT FROM public.secure_rental_releases l WHERE l.obligation_id = o.id))))
     AND NOT EXISTS (SELECT FROM public.bookings b WHERE b.listing_id = next_term.listing_id AND b.id <> next_term.id
       AND b.status = 'accepted' AND b.stay && next_term.stay);
+$$;
+
+CREATE FUNCTION erental_events.lease_continuation_confirmed_in_term(
+  term public.bookings, evidence public.secure_handover_evidence
+) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT coalesce(
+    evidence.method = 'continued_occupancy'
+    AND (evidence.owner_confirmed_at AT TIME ZONE 'Asia/Manila')::date BETWEEN term.start_date AND term.end_date
+    AND (evidence.renter_ack_at AT TIME ZONE 'Asia/Manila')::date BETWEEN term.start_date AND term.end_date,
+    false
+  );
 $$;
 
 CREATE FUNCTION public.lease_continuation_status(p_booking uuid)
@@ -95,7 +105,9 @@ BEGIN
       WHEN EXISTS (SELECT FROM public.secure_transaction_settlements s
         WHERE s.booking_id = prior.id AND s.outcome = 'completed' AND s.return_id IS NOT NULL) THEN 'physical'
       ELSE 'continued_occupancy' END,
-    'eligible', erental_events.lease_continuation_basis(next_term, prior) IS NOT NULL,
+    'eligible', erental_events.lease_continuation_basis(next_term, prior) IS NOT NULL
+      AND ((now() AT TIME ZONE 'Asia/Manila')::date BETWEEN next_term.start_date AND next_term.end_date
+        OR erental_events.lease_continuation_confirmed_in_term(next_term, evidence)),
     'hold', EXISTS (SELECT FROM public.secure_release_holds x WHERE x.booking_id = next_term.id),
     'deposit_centavos', (coalesce(prior.deposit, 0) * 100)::bigint,
     'evidence', CASE WHEN evidence.method = 'continued_occupancy' THEN jsonb_build_object(
@@ -114,6 +126,7 @@ DECLARE
   evidence public.secure_handover_evidence;
   prior_evidence uuid;
   next_agreement uuid;
+  acknowledged_at timestamptz;
   actor uuid := auth.uid();
 BEGIN
   SELECT * INTO next_term FROM public.bookings b
@@ -131,7 +144,9 @@ BEGIN
     RAISE EXCEPTION 'The prior lease is being updated. Refresh and try again.' USING ERRCODE = '40001';
   END;
   prior_evidence := erental_events.lease_continuation_basis(next_term, prior);
-  IF prior_evidence IS NULL THEN
+  acknowledged_at := clock_timestamp();
+  IF prior_evidence IS NULL OR (acknowledged_at AT TIME ZONE 'Asia/Manila')::date
+    NOT BETWEEN next_term.start_date AND next_term.end_date THEN
     RAISE EXCEPTION 'Both leases must qualify and the original term must be fully reconciled.' USING ERRCODE = '22023';
   END IF;
 
@@ -141,17 +156,17 @@ BEGIN
       RAISE EXCEPTION 'An acknowledgment already exists. Refresh the rental record.' USING ERRCODE = '40001';
     END IF;
     SELECT a.id INTO STRICT next_agreement FROM public.rental_agreements a WHERE a.booking_id = next_term.id;
-    INSERT INTO public.secure_handover_evidence (id, booking_id, agreement_id, notes, method, continuation_from)
+    INSERT INTO public.secure_handover_evidence (id, booking_id, agreement_id, notes, method, continuation_from, submitted_at)
     VALUES (p_evidence, next_term.id, next_agreement,
       'The renter retains possession. Both participants must agree to a full simulated refund of the original deposit. The successor deposit remains separate.',
-      'continued_occupancy', prior_evidence);
+      'continued_occupancy', prior_evidence, acknowledged_at);
   ELSE
     IF evidence.id IS NULL OR evidence.review_status <> 'pending' OR evidence.continuation_from <> prior_evidence THEN
       RAISE EXCEPTION 'Review the current acknowledgment before confirming.' USING ERRCODE = '40001';
     END IF;
     -- The owner gave consent at submission. This records renter consent and
     -- makes the existing independent review queue eligible in the same write.
-    UPDATE public.secure_handover_evidence SET renter_ack_at = clock_timestamp(), owner_confirmed_at = submitted_at
+    UPDATE public.secure_handover_evidence SET renter_ack_at = acknowledged_at, owner_confirmed_at = submitted_at
     WHERE id = evidence.id;
   END IF;
   RETURN p_evidence;
@@ -197,6 +212,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION erental_events.lease_continuation_basis(public.bookings, public.bookings),
+  erental_events.lease_continuation_confirmed_in_term(public.bookings, public.secure_handover_evidence),
   erental_events.settle_continued_predecessor(uuid, uuid, text),
   public.lease_continuation_status(uuid), public.acknowledge_lease_continuation(uuid, uuid)
 FROM PUBLIC, anon, authenticated, service_role;
@@ -224,7 +240,8 @@ BEGIN
  IF h.review_status<>'pending' THEN RAISE EXCEPTION 'Evidence is no longer pending.'; END IF;
  IF p_decision='approved' THEN
   IF NOT erental_events.secure_handover_funded(b.id)
-   OR (greatest(h.owner_confirmed_at, h.renter_ack_at) AT TIME ZONE 'Asia/Manila')::date NOT BETWEEN b.start_date AND b.end_date
+   OR (CASE WHEN h.method = 'continued_occupancy' THEN NOT erental_events.lease_continuation_confirmed_in_term(b,h)
+     ELSE (greatest(h.owner_confirmed_at, h.renter_ack_at) AT TIME ZONE 'Asia/Manila')::date NOT BETWEEN b.start_date AND b.end_date END)
    OR EXISTS(SELECT FROM public.secure_release_holds WHERE booking_id=b.id)
    OR EXISTS(SELECT FROM public.secure_payment_obligations o WHERE o.booking_id=b.id AND (o.kind='deposit' OR o.installment_no=1)
      AND NOT EXISTS(SELECT FROM public.secure_funding_events f JOIN public.secure_checkout_attempts t ON t.id=f.sandbox_reference
@@ -256,7 +273,8 @@ BEGIN
  SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.owner_confirmed_at,q.id),'[]'::jsonb) INTO result FROM (
  SELECT h.id,h.booking_id,h.photo_path,h.condition,h.notes,h.submitted_at,h.renter_ack_at,h.owner_confirmed_at,h.review_status,
  h.method,h.continuation_from,prior.start_date AS prior_start_date,prior.end_date AS prior_end_date,
- CASE WHEN h.method='continued_occupancy' THEN erental_events.lease_continuation_basis(b,prior) = h.continuation_from END AS continuation_eligible,
+ CASE WHEN h.method='continued_occupancy' THEN erental_events.lease_continuation_confirmed_in_term(b,h)
+   AND erental_events.lease_continuation_basis(b,prior) = h.continuation_from END AS continuation_eligible,
  CASE WHEN h.method='continued_occupancy' THEN (coalesce(prior.deposit,0)*100)::bigint END AS prior_deposit_centavos,
  a.secure_contract->>'listing_title' AS title,b.start_date,b.end_date,
  EXISTS(SELECT FROM public.secure_release_holds x WHERE x.booking_id=b.id) AS frozen,
