@@ -73,7 +73,7 @@ export async function validateGitHub(api, stage, env) {
 export async function validatePredecessor(api, stage, env) {
   const priorStage = { database: 'preflight', edge: 'database', smoke: 'edge' }[stage]
   if (!priorStage) return
-  requireCondition(/^[1-9]\\d{0,19}$/.test(env.PREDECESSOR_RUN_ID ?? ''),
+  requireCondition(/^[1-9]\d{0,19}$/.test(env.PREDECESSOR_RUN_ID ?? ''),
     'Enter a successful prerequisite run ID.')
   const id = env.PREDECESSOR_RUN_ID
   const workflow = await api('/actions/workflows/' + workflowFiles[priorStage])
