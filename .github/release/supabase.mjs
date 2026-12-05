@@ -14,6 +14,7 @@ const cronSql = "SELECT count(*) AS active_jobs FROM cron.job WHERE active AND d
 export function validateMigrationChain(previous, approved, changed) {
   requireCondition(previous.length === release.baselineMigrationCount &&
     previous.every(file => /^\d{14}_[a-z0-9_]+\.sql$/.test(file)) &&
+    release.migrations.every(file => /^\d{14}_[a-z0-9_]+\.sql$/.test(file)) &&
     sameList(approved, [...previous, ...release.migrations]) && sameList(changed, release.migrations),
   'The release source no longer matches the reviewed migration chain.')
 }
@@ -126,6 +127,9 @@ function query(cli, sql) {
 }
 
 export function classifyMigrationState(actualVersions, baselineVersions, releaseVersions) {
+  requireCondition(Array.isArray(actualVersions) && baselineVersions.length === release.baselineMigrationCount &&
+    releaseVersions.length === release.migrations.length,
+    'The hosted or reviewed migration version list is incomplete.')
   const fullChain = [...baselineVersions, ...releaseVersions]
   requireCondition(actualVersions.length >= baselineVersions.length &&
     actualVersions.length <= fullChain.length &&
@@ -178,7 +182,9 @@ export function inspectDatabase(cli, predecessorVersions, requireComplete = fals
   const state = classifyMigrationState(
     catalog.versions, predecessorVersions, release.migrations.map(file => file.slice(0, 14)),
   )
-  validateCatalog(catalog, catalog.versions, state.applied >= 5)
+  const expectedVersions = [...predecessorVersions, ...release.migrations
+    .slice(0, state.applied).map(file => file.slice(0, 14))]
+  validateCatalog(catalog, expectedVersions, state.applied >= 5)
   if (catalog.has_cron) {
     requireCondition(Number(query(cli, cronSql).active_jobs) === 0,
       'A related production Cron job is active and needs a separate operator review.')
