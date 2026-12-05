@@ -11,6 +11,8 @@ import { useToast } from '../context/ToastContext.jsx'
 import { accountText } from '../lib/accountLocale.js'
 import PageHeading from '../components/PageHeading.jsx'
 import BlockedAccounts from '../components/BlockedAccounts.jsx'
+import AccountSessions from '../components/AccountSessions.jsx'
+import { supportText } from '../lib/support.js'
 import Icon from '../components/Icon.jsx'
 import UnsavedChangesGuard from '../components/UnsavedChangesGuard.jsx'
 import '../styles/profile.css'
@@ -271,6 +273,7 @@ export default function ProfilePage() {
                 {t('resetPassword')}
               </Link>
             </div>
+            <AccountSessions key={user.id} />
             <div className="profile-settings__row">
               <div>
                 <h3>{text('appearance')}</h3>
@@ -288,7 +291,8 @@ export default function ProfilePage() {
             <div className="profile-settings__row">
               <div>
                 <h3>{text('marketplaceInfo')}</h3>
-                <p><Link to="/terms">{t('terms')}</Link> · <Link to="/privacy">{t('privacy')}</Link></p>
+                <p><Link to="/terms">{t('terms')}</Link> · <Link to="/privacy">{t('privacy')}</Link> · <Link to="/help">{supportText(locale, 'Help and safety')}</Link></p>
+                <p><Link to="/support?category=privacy_access">{supportText(locale, 'Personal information requests')}</Link></p>
               </div>
             </div>
             <BlockedAccounts key={user.id} userId={user.id} />

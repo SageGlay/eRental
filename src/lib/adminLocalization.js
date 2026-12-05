@@ -1,6 +1,7 @@
 import { translateKnown } from './localization.js'
 
 const authoredFilipino = {
+  'Support queue': 'Mga ticket na susuriin',
   'Automation monitoring': 'Pagsubaybay sa awtomasyon',
   'Checking automation status…': 'Sinusuri ang katayuan ng awtomasyon…',
   'Automation status unavailable.': 'Hindi makita ang katayuan ng awtomasyon.',

@@ -1,4 +1,5 @@
 import { useLocale } from '../../context/LocaleContext.jsx'
+import { supportText } from '../../lib/support.js'
 import { Link } from 'react-router-dom'
 import Brand from '../Brand.jsx'
 export default function Footer() {
@@ -65,6 +66,7 @@ export default function Footer() {
           <nav aria-label={t('legal')}>
             <Link to="/terms">{t('terms')}</Link>
             <Link to="/privacy">{t('privacy')}</Link>
+            <Link to="/help">{supportText(locale, 'Help and safety')}</Link>
           </nav>
         </div>
       </div>

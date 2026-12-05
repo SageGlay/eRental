@@ -7,7 +7,7 @@ import '../styles/admin-workspace.css'
 const groups = [
   {
     name: 'Marketplace management',
-    links: [['/admin/workspace', 'Management workspace', 'grid']],
+    links: [['/admin/workspace', 'Management workspace', 'grid'], ['/admin/support', 'Support queue', 'message']],
   },
   {
     name: 'Safety and moderation',
