@@ -11,7 +11,7 @@ export function deploymentPreview(checks, allowAbsent = false) {
   requireCondition(relevant.length === 1 && relevant[0].conclusion === 'success',
     'The exact main revision needs one successful eRental Cloudflare deployment.')
   const urls = new Set()
-  for (const match of (relevant[0].output?.summary ?? '').matchAll(/https:\/\/[a-f0-9]{8,32}\.erental\.pages\.dev(?=['"/\\s<]|$)/g)) {
+  for (const match of (relevant[0].output?.summary ?? '').matchAll(/https:\/\/[a-f0-9]{8,32}\.erental\.pages\.dev(?=['"/\s<]|$)/g)) {
     urls.add(match[0])
   }
   requireCondition(urls.size === 1, 'The successful Cloudflare check did not identify one exact eRental deployment.')
