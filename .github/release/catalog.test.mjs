@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { disposableDatabase } from '../../tests/postgres/helpers/disposable-database.js'
 import { applyLeaseChain } from '../../tests/postgres/helpers/lease-chain.js'
 import { release } from './common.mjs'
-import { stageRelease, validateAutomation, validateCatalog, verifyLedger } from './supabase.mjs'
+import { stageRelease, validateAutomation, validateCatalog, validateReleaseSecurity, verifyLedger } from './supabase.mjs'
 
 test('the read-only catalog gates accept the exact old and upgraded disposable schemas', async () => {
   const db = disposableDatabase('erental_production_contract')
@@ -30,6 +30,7 @@ test('the read-only catalog gates accept the exact old and upgraded disposable s
     const after = await readOnly('./catalog.sql')
     validateCatalog(after, [...predecessorVersions, ...release.migrations.map(file => file.slice(0, 14))], true)
     validateAutomation(await readOnly('./post-migration.sql'))
+    validateReleaseSecurity(await readOnly('./post-release.sql'))
     verifyLedger(before.ledger, after.ledger)
   } finally {
     await db.stop()
