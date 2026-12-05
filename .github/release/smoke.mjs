@@ -5,16 +5,16 @@ const supabaseOrigin = 'https://' + release.projectRef + '.supabase.co'
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 
 export function deploymentPreview(checks, allowAbsent = false) {
+  const relevant = checks.filter(check =>
+    check.app?.slug === 'cloudflare-workers-and-pages' && check.name === 'Cloudflare Pages')
+  if (allowAbsent && relevant.length === 0) return null
+  requireCondition(relevant.length === 1 && relevant[0].conclusion === 'success',
+    'The exact main revision needs one successful eRental Cloudflare deployment.')
   const urls = new Set()
-  for (const check of checks) {
-    if (check.app?.slug !== 'cloudflare-workers-and-pages' || check.name !== 'Cloudflare Pages' ||
-      check.conclusion !== 'success') continue
-    for (const match of (check.output?.summary ?? '').matchAll(/https:\/\/[a-f0-9]{8,32}\.erental\.pages\.dev(?=['"/\s<]|$)/g)) {
-      urls.add(match[0])
-    }
+  for (const match of (relevant[0].output?.summary ?? '').matchAll(/https:\/\/[a-f0-9]{8,32}\.erental\.pages\.dev(?=['"/\\s<]|$)/g)) {
+    urls.add(match[0])
   }
-  if (allowAbsent && urls.size === 0) return null
-  requireCondition(urls.size === 1, 'The exact main revision needs one successful eRental Cloudflare deployment.')
+  requireCondition(urls.size === 1, 'The successful Cloudflare check did not identify one exact eRental deployment.')
   return [...urls][0]
 }
 
