@@ -91,6 +91,10 @@ test('the inventory uses exact owner totals and keeps reservation, availability 
   await page.getByLabel('Reservation', { exact: true }).selectOption('current')
   await expect(table.getByRole('row')).toHaveCount(2)
   await expect(table).toContainText('Apartment near campus')
+  // The same rows can match the reservation filter alone; assert both URL
+  // values independently before reload so a lost arrangement cannot hide.
+  await expect.poll(() => new URL(page.url()).searchParams.get('arrangement')).toBe('fixed_term')
+  await expect.poll(() => new URL(page.url()).searchParams.get('reservation')).toBe('current')
   await page.reload()
   await expect(table.getByRole('row')).toHaveCount(2)
   await expect(page.getByLabel('Rental arrangement', { exact: true })).toHaveValue('fixed_term')

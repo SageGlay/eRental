@@ -410,7 +410,9 @@ function OwnerCollection({ ownerId }) {
     const next = new URLSearchParams(params)
     if (!value || value === 'all') next.delete(key)
     else next.set(key, value)
-    setParams(next, { replace: key === 'q' })
+    // These controls compose URL filters. Commit this synchronous, loader-free
+    // navigation before the next input event can read an older params snapshot.
+    setParams(next, { replace: key === 'q', flushSync: true })
   }
 
   function changeView(value) {
