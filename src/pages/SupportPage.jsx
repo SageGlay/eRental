@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { supabase } from '../lib/supabaseClient.js'
-import { categoryLabels, PAGE_SIZE, statusLabels, supportError, supportText } from '../lib/support.js'
+import { categoryLabels, PAGE_SIZE, statusLabels, SUPPORT_MESSAGE_LIMIT, supportError, supportText } from '../lib/support.js'
 import AdminNavigation from '../components/AdminNavigation.jsx'
 import LoadError from '../components/LoadError.jsx'
 import PageHeading from '../components/PageHeading.jsx'
@@ -13,7 +13,7 @@ import '../styles/support.css'
 const ticketFields = 'id,requester_id,subject,category,status,created_at,updated_at'
 const isTicketId = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
 
-function TicketForm({ action, ticket, admin, defaultCategory = 'account', onSaved, tr }) {
+function TicketForm({ action, ticket, admin, terminalOnly = false, defaultCategory = 'account', onSaved, tr }) {
   const draft = useRef(null)
   const active = useRef(null)
   const [subject, setSubject] = useState('')
@@ -31,8 +31,9 @@ function TicketForm({ action, ticket, admin, defaultCategory = 'account', onSave
   async function send(event) {
     event.preventDefault()
     if (active.current) return
+    const disposition = terminalOnly ? 'closed' : status
     const payload = ticket
-      ? { p_ticket: ticket.id, p_body: body.trim(), p_status: admin ? status : null }
+      ? { p_ticket: ticket.id, p_body: body.trim(), p_status: admin ? disposition : null }
       : { p_category: category, p_subject: subject.trim(), p_body: body.trim() }
     const signature = JSON.stringify(payload)
     if (draft.current && draft.current.signature !== signature) {
@@ -55,10 +56,11 @@ function TicketForm({ action, ticket, admin, defaultCategory = 'account', onSave
       setUncertain(false)
       setBody('')
       setSubject('')
-      onSaved(ticket?.id || id)
+      onSaved(ticket?.id || id, payload.p_status)
     } catch (failure) {
       if (active.current !== controller) return
-      const message = supportError(failure.code)
+      const replyRole = ticket && (admin ? 'administrator' : 'requester')
+      const message = supportError(failure.code, replyRole)
       const knownRejection = ['22023', '42501', '23505', '54000'].includes(failure.code)
       if (knownRejection) draft.current = null
       setUncertain(!knownRejection)
@@ -88,17 +90,17 @@ function TicketForm({ action, ticket, admin, defaultCategory = 'account', onSave
         </div>
       </>}
       <div className="field">
-        <label htmlFor="support-message">{tr('Message')}</label>
+        <label htmlFor="support-message">{tr(terminalOnly ? 'Final reply' : 'Message')}</label>
         <textarea id="support-message" required readOnly={uncertain} maxLength={2000} value={body} onChange={event => setBody(event.target.value)} />
       </div>
-      {admin && <div className="field">
+      {admin && !terminalOnly && <div className="field">
         <label htmlFor="support-response-status">{tr('Response status')}</label>
         <select id="support-response-status" disabled={uncertain} value={status} onChange={event => setStatus(event.target.value)}>
           <option value="awaiting_customer">{tr('Reply and wait for customer')}</option>
           <option value="closed">{tr('Reply and close')}</option>
         </select>
       </div>}
-      <button className="btn btn-primary" type="submit">{tr(busy ? 'Saving…' : ticket ? 'Send reply' : 'Send ticket')}</button>
+      <button className="btn btn-primary" type="submit">{tr(busy ? 'Saving…' : terminalOnly ? 'Close ticket' : ticket ? 'Send reply' : 'Send ticket')}</button>
     </fieldset>
     {error && <p className="form-error" role="alert">{tr(error)}</p>}
   </form>
@@ -117,6 +119,9 @@ function SupportWorkspace({ admin, userId }) {
   const [snapshot, setSnapshot] = useState(null)
   const requestKey = [ticketId, status, page, revision].join('|')
   const result = snapshot?.key === requestKey ? snapshot : null
+  const ticketOpen = result?.ticket && result.ticket.status !== 'closed'
+  const messageLimitReached = ticketOpen && result.messages.length >= SUPPORT_MESSAGE_LIMIT
+  const canReply = ticketOpen && (admin ? result.ticket.requester_id !== userId : !messageLimitReached)
   const path = admin ? '/admin/support' : '/support'
   const stamp = new Intl.DateTimeFormat(locale === 'fil' ? 'fil-PH' : 'en-PH', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila',
@@ -144,7 +149,7 @@ function SupportWorkspace({ admin, userId }) {
           }
           const { data: messages, error: messageError } = await supabase.from('support_ticket_messages')
             .select('id,author_role,body,resulting_status,created_at').eq('ticket_id', ticketId)
-            .order('created_at').order('id').limit(100).abortSignal(controller.signal)
+            .order('created_at').order('id').limit(SUPPORT_MESSAGE_LIMIT + 1).abortSignal(controller.signal)
           if (messageError) throw messageError
           if (current) setSnapshot({ key: requestKey, ticket, messages })
         } else {
@@ -162,8 +167,8 @@ function SupportWorkspace({ admin, userId }) {
     return () => { current = false; clearTimeout(timer); controller.abort() }
   }, [admin, userId, page, requestKey, status, ticketId])
 
-  function saved(id) {
-    toast(tr(ticketId ? 'Reply saved.' : 'Ticket saved.'))
+  function saved(id, disposition) {
+    toast(tr(disposition === 'closed' ? 'Ticket closed.' : ticketId ? 'Reply saved.' : 'Ticket saved.'))
     if (!ticketId) setParams({ ticket: id })
     refresh(previous => previous + 1)
   }
@@ -210,8 +215,11 @@ function SupportWorkspace({ admin, userId }) {
           <p><time dateTime={message.created_at}>{stamp.format(new Date(message.created_at))}</time> · {statusText(message.resulting_status)}</p>
           <p className="support-message">{message.body}</p>
         </li>)}</ol>
-        {result.ticket.status !== 'closed' && (!admin || result.ticket.requester_id !== userId) &&
-          <TicketForm key={result.ticket.id} ticket={result.ticket} tr={tr} admin={admin} action="reply_to_support_ticket" onSaved={saved} />}
+        {messageLimitReached && <p role="status">{tr(canReply
+          ? 'The message limit was reached. You can add a final reply and close this ticket.'
+          : 'The message limit was reached. Support can still close this ticket.')}</p>}
+        {canReply && <TicketForm key={result.ticket.id} ticket={result.ticket} tr={tr} admin={admin}
+          terminalOnly={messageLimitReached} action="reply_to_support_ticket" onSaved={saved} />}
       </article>}
     </div>
   </section>

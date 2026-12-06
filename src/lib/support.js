@@ -1,4 +1,5 @@
 export const PAGE_SIZE = 20
+export const SUPPORT_MESSAGE_LIMIT = 100
 
 export const categoryLabels = {
   account: 'Account access',
@@ -26,7 +27,7 @@ const filipino = {
   'Verify my account': 'Iberipika ang aking account',
   'Open verification to check the identity requirements for your account and track your submission.': 'Buksan ang beripikasyon para suriin ang mga kinakailangan sa pagkakakilanlan at subaybayan ang iyong isinumite.',
   'Manage notification preferences': 'Pamahalaan ang mga kagustuhan sa abiso',
-  'Choose which account and rental updates appear in your notification inbox.': 'Piliin kung aling mga update sa account at rental ang lalabas sa iyong inbox ng mga abiso.',
+  'Inbox category filters change which in-app notifications you see. Use Email preferences to choose email alert categories, delivery and language. Email delivery depends on the service. In-app notifications stay available with either email setting.': 'Sa inbox, piliin ang uri ng mga abisong makikita sa app. Sa mga kagustuhan sa email, piliin ang mga abiso sa email, pagpapadala at wika. Nakadepende sa serbisyo ang pagpapadala. Mananatiling available ang mga abiso sa app kahit naka-on o naka-off ang email.',
   'Manage your profile, language, appearance and notification preferences in your account.': 'Pamahalaan ang profile, wika, hitsura at mga abiso sa iyong account.',
   'Handle unsafe messages': 'Asikasuhin ang hindi ligtas na mensahe',
   'Use the report or block controls in the conversation. Never share a password or agree to payment outside the platform.': 'Gamitin ang pag-uulat o pag-block sa usapan. Huwag magbahagi ng password o sumang-ayon sa bayad sa labas ng platform.',
@@ -66,6 +67,13 @@ const filipino = {
   'Reply and close': 'Sumagot at isara',
   'Reply and wait for customer': 'Sumagot at hintayin ang customer',
   'Response status': 'Status ng sagot',
+  'Final reply': 'Huling sagot',
+  'Close ticket': 'Isara ang ticket',
+  'Ticket closed.': 'Naisara ang ticket.',
+  'The message limit was reached. You can add a final reply and close this ticket.': 'Naabot na ang limitasyon ng mensahe. Maaari kang magdagdag ng huling sagot at isara ang ticket na ito.',
+  'The message limit was reached. Support can still close this ticket.': 'Naabot na ang limitasyon ng mensahe. Maaari pa ring isara ng suporta ang ticket na ito.',
+  'The message limit was reached. Choose Reply and close to send a final reply.': 'Naabot na ang limitasyon ng mensahe. Piliin ang Sumagot at isara upang magpadala ng huling sagot.',
+  'Message limit reached. You can still read ticket updates.': 'Naabot na ang limitasyon ng mensahe. Maaari mo pa ring basahin ang mga update sa ticket.',
   'Previous': 'Nakaraan',
   'Next': 'Susunod',
   'Saving…': 'Nagse-save…',
@@ -80,6 +88,9 @@ const filipino = {
   'Confirm sign out': 'Kumpirmahin ang pag-sign out',
   'Other sessions were revoked.': 'Binawi ang ibang mga session.',
   'Could not revoke the other sessions. Try again.': 'Hindi mabawi ang ibang mga session. Subukang muli.',
+  'Signing out other devices…': 'Sina-sign out ang ibang device…',
+  'We haven’t received confirmation. You can keep using eRental while this request finishes.': 'Wala pang kumpirmasyon. Maaari mo pa ring gamitin ang eRental habang hinihintay ang resulta.',
+  'Could not confirm sign-out. Check your other devices before trying again.': 'Hindi nakumpirma ang pag-sign out. Suriin ang iba mong device bago muling subukan.',
   'Cancel': 'Kanselahin',
 }
 
@@ -90,7 +101,7 @@ export const helpTopics = [
   ['/bookings', 'Review my rental', 'Open the rental record to review agreement terms, handover, return or a transaction dispute. Keep your evidence in the rental record.'],
   ['/profile#account-settings', 'Account and preferences', 'Manage your profile, language, appearance and notification preferences in your account.'],
   ['/verification', 'Verify my account', 'Open verification to check the identity requirements for your account and track your submission.'],
-  ['/notifications', 'Manage notification preferences', 'Choose which account and rental updates appear in your notification inbox.'],
+  ['/notifications#notification-preferences', 'Manage notification preferences', 'Inbox category filters change which in-app notifications you see. Use Email preferences to choose email alert categories, delivery and language. Email delivery depends on the service. In-app notifications stay available with either email setting.'],
   ['/messages', 'Handle unsafe messages', 'Use the report or block controls in the conversation. Never share a password or agree to payment outside the platform.'],
   ['/listings', 'Report an unsafe listing', 'Open the listing and use Report this listing. Keep verification documents in the verification workflow.'],
   ['/support?category=privacy_access', 'Personal information requests', 'Request access, correction or deletion through a private ticket. An administrator reviews identity and applicable record retention before taking action.'],
@@ -104,8 +115,12 @@ export function matchingHelpTopics(locale, input) {
   })
 }
 
-export function supportError(code) {
-  if (code === '54000') return 'Ticket limit reached. Try again later.'
+export function supportError(code, replyRole) {
+  if (code === '54000') {
+    if (replyRole === 'administrator') return 'The message limit was reached. Choose Reply and close to send a final reply.'
+    if (replyRole === 'requester') return 'Message limit reached. You can still read ticket updates.'
+    return 'Ticket limit reached. Try again later.'
+  }
   if (['22023', '42501', '23505'].includes(code)) return 'This request was rejected. Refresh the ticket before retrying.'
   return 'Could not confirm the request. Retry with the same details.'
 }
