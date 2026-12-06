@@ -84,6 +84,10 @@ test('owner calendar and history scope records through the date RPC on mobile in
   await page.addInitScript(() => localStorage.setItem('erental-locale', 'fil'))
   const scheduleCalls = []
   await mockMarketplace(page, async (route, { url, body, method }) => {
+    if (url.pathname === rpc('owner_portfolio_listing_choices') && method === 'POST') {
+      await json(route, { rows: [{ id: LISTING_ID, title: 'Portfolio camera', can_manage: true }], has_more: false })
+      return true
+    }
     if (url.pathname !== rpc('owner_portfolio_schedule') || method !== 'POST') return false
     scheduleCalls.push(body)
     await json(route, {

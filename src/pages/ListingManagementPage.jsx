@@ -10,6 +10,8 @@ import { useLocale } from '../context/LocaleContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { formatRange } from '../lib/bookings.js'
 import { formatDate, formatPrice, formatRate } from '../lib/format.js'
+import { listingPricingErrors } from '../lib/listingLease.js'
+import { propertyCopy } from '../lib/propertyCopy.js'
 import { agreementState, managementBookings, managementListing, managementOccupancy, managementPageSize, managementRentalState } from '../lib/listingManagement.js'
 import { listingManagementText } from '../lib/listingManagementCopy.js'
 import { photoUrl, sortedPhotos } from '../lib/photos.js'
@@ -365,9 +367,11 @@ function Calendar({ listing, ownerId, editable, today, tr, onBlocksChanged }) {
 
 function Settings({ listing, ownerId, editable, fixed, onReload, tr }) {
   const toast = useToast()
+  const { locale } = useLocale()
   const active = useRef(null)
   const [busy, setBusy] = useState(false)
   const [uncertain, setUncertain] = useState(false)
+  const [problem, setProblem] = useState('')
   useEffect(() => () => { active.current?.abort(); active.current = null }, [])
   const available = listing.status === 'available'
 
@@ -378,9 +382,14 @@ function Settings({ listing, ownerId, editable, fixed, onReload, tr }) {
     const timer = setTimeout(() => controller.abort(), 15000)
     const status = available ? 'unavailable' : 'available'
     setBusy(true)
+    setProblem('')
     try {
       const { data, error } = await supabase.from('listings').update({ status }).eq('id', listing.id)
         .eq('owner_id', ownerId).eq('status', listing.status).select('id,status').maybeSingle().abortSignal(controller.signal)
+      if (active.current === controller && listingPricingErrors.includes(error?.message)) {
+        setProblem(error.message)
+        return
+      }
       if (error || data?.id !== listing.id || data.status !== status) throw Error('Availability unconfirmed')
       if (active.current === controller) { toast(tr('Availability updated.')); onReload() }
     } catch {
@@ -411,6 +420,7 @@ function Settings({ listing, ownerId, editable, fixed, onReload, tr }) {
         {editable && <button type="button" className="btn" disabled={busy || uncertain} onClick={changeAvailability}>
           {tr(available ? 'Pause new requests' : 'Allow new requests')}
         </button>}
+        {problem && <p className="form-error" role="alert">{propertyCopy(locale, problem)}</p>}
         {uncertain && <><p className="form-error" role="alert">{tr('Availability could not be confirmed. Refresh before trying again.')}</p>
           <button type="button" className="btn btn-ghost" onClick={onReload}>{tr('Refresh listing')}</button></>}
       </div>

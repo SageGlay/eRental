@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { release, safeJson } from './common.mjs'
 import { validateApproval, validateDispatch, validatePredecessor, validateProtection } from './github.mjs'
-import { availableRecovery, classifyMigrationState, confirmRecovery, validateDryRun, validateMigrationChain, verifyLedger } from './supabase.mjs'
-import { deploymentPreview, legacyAnonKey, siteAssets } from './smoke.mjs'
+import { availableRecovery, classifyMigrationState, confirmRecovery, validateDryRun, validateMigrationChain, validateMigrationContents, verifyLedger } from './supabase.mjs'
+import { checkLiveSite, deploymentPreview, legacyAnonKey, siteAssets, verifyDeploymentOrder } from './smoke.mjs'
 
 const dispatch = {
   GITHUB_REPOSITORY: release.repository, GITHUB_REF: 'refs/heads/main',
   GITHUB_WORKFLOW_REF: release.repository + '/.github/workflows/production-preflight.yml@refs/heads/main',
   GITHUB_EVENT_NAME: 'workflow_dispatch', REF_IS_PROTECTED: 'true', GITHUB_RUN_ATTEMPT: '1',
-  GITHUB_SHA: release.applicationCommit, RELEASE_SHA: release.applicationCommit,
+  GITHUB_SHA: release.baseline, RELEASE_SHA: release.baseline,
 }
 
 test('only the exact current protected-main commit and matching workflow can dispatch', () => {
@@ -85,32 +86,30 @@ test('approved recovery requires completed managed data and a verified restore p
 })
 
 test('migration gates enforce immutable history, exact target, approved checkpoints and ordered pending migrations', () => {
-  const previous = Array.from({ length: 36 }, (_, i) => String(i).padStart(14, '0') + '_previous.sql')
+  const previous = Array.from({ length: 51 }, (_, i) => String(i).padStart(14, '0') + '_previous.sql')
+  const existing = previous.map(file => file.slice(0, 14))
   const versions = release.migrations.map(file => file.slice(0, 14))
+  assert.equal(versions.length, 4)
   validateMigrationChain(previous, [...previous, ...release.migrations], release.migrations)
   assert.throws(() => validateMigrationChain(previous, [...previous, ...release.migrations],
     [...previous.slice(0, 1), ...release.migrations]))
 
-  const old = classifyMigrationState(previous.map(file => file.slice(0, 14)), previous.map(file => file.slice(0, 14)), versions)
-  const firstMilestone = classifyMigrationState([...previous.map(file => file.slice(0, 14)), ...versions.slice(0, 5)],
-    previous.map(file => file.slice(0, 14)), versions)
-  const complete = classifyMigrationState([...previous.map(file => file.slice(0, 14)), ...versions],
-    previous.map(file => file.slice(0, 14)), versions)
+  const old = classifyMigrationState(existing, existing, versions)
+  const complete = classifyMigrationState([...existing, ...versions], existing, versions)
   assert.equal(old.applied, 0)
-  assert.equal(old.pending.length, 15)
-  assert.equal(firstMilestone.applied, 5)
-  assert.deepEqual(firstMilestone.pending, release.migrations.slice(5))
-  assert.equal(complete.applied, 15)
+  assert.deepEqual(old.pending, release.migrations)
+  assert.equal(complete.applied, 4)
   assert.deepEqual(complete.pending, [])
-  for (const count of [1, 4, 6, 14]) {
+  for (const count of [1, 2, 3]) {
     assert.throws(() => classifyMigrationState(
-      [...previous.map(file => file.slice(0, 14)), ...versions.slice(0, count)],
-      previous.map(file => file.slice(0, 14)), versions,
+      [...existing, ...versions.slice(0, count)], existing, versions,
     ), /release checkpoints/)
   }
+  for (const count of [36, 41, 50]) {
+    assert.throws(() => classifyMigrationState(existing.slice(0, count), existing, versions), /exact prefix/)
+  }
   assert.throws(() => classifyMigrationState(
-    [...previous.map(file => file.slice(0, 14)), '99999999999999_unexpected'],
-    previous.map(file => file.slice(0, 14)), versions,
+    [...existing, '99999999999999_unexpected'], existing, versions,
   ), /exact prefix/)
 
   const valid = { dryRun: true, target: { kind: 'linked', project_ref: release.projectRef },
@@ -123,6 +122,50 @@ test('migration gates enforce immutable history, exact target, approved checkpoi
   }
   verifyLedger({ funding: 5, releases: 2 }, { funding: 6, releases: 2 })
   assert.throws(() => verifyLedger({ funding: 5, releases: 2 }, { funding: 4, releases: 2 }))
+})
+
+test('a reviewed migration filename cannot be reused with different SQL', () => {
+  for (const file of release.migrations) {
+    const reviewed = readFileSync(new URL('../../supabase/migrations/' + file, import.meta.url))
+    validateMigrationContents(file, reviewed)
+    assert.throws(() => validateMigrationContents(file, Buffer.concat([reviewed, Buffer.from('\n')])),
+      /SQL contents differ/)
+  }
+})
+
+test('database stages allow the verified prior frontend and smoke requires the exact new frontend', async () => {
+  const sha = 'a'.repeat(40)
+  const preview = {
+    [release.frontendBaseline]: 'https://aabbccdd.erental.pages.dev',
+    [sha]: 'https://ddeeffaa.erental.pages.dev',
+  }
+  const api = async path => {
+    const revision = path.split('/')[2]
+    assert.ok(preview[revision])
+    return { check_runs: [{ name: 'Cloudflare Pages', app: { slug: 'cloudflare-workers-and-pages' },
+      conclusion: 'success', output: { summary: '<' + preview[revision] + '>' } }] }
+  }
+  let active = release.frontendBaseline
+  let corrupt = false
+  const get = async (_, url) => {
+    const { origin, pathname } = new URL(url)
+    const revision = origin === release.productionOrigin ? active : Object.keys(preview).find(key => preview[key] === origin)
+    assert.ok(revision)
+    if (pathname === '/') return new Response('<script src="/assets/index-' + revision + '.js"></script>')
+    return new Response(revision + (corrupt && origin === release.productionOrigin ? 'modified' : ''))
+  }
+  const before = await checkLiveSite(api, sha, { allowBaseline: true, get })
+  assert.equal(before.revision, release.frontendBaseline)
+  verifyDeploymentOrder(before.revision, release.migrations)
+  await assert.rejects(checkLiveSite(api, sha, { get }), /approved Cloudflare deployment/)
+
+  active = sha
+  const after = await checkLiveSite(api, sha, { get })
+  assert.equal(after.revision, sha)
+  assert.throws(() => verifyDeploymentOrder(after.revision, release.migrations), /baseline frontend/)
+  verifyDeploymentOrder(after.revision, [])
+  corrupt = true
+  await assert.rejects(checkLiveSite(api, sha, { get }), /asset content differs/)
 })
 
 test('production site evidence trusts the eRental Cloudflare check and relative assets', () => {

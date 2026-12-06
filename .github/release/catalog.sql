@@ -32,5 +32,6 @@ SELECT
     'releases', (SELECT count(*) FROM public.secure_rental_releases)
   ) AS ledger,
   (SELECT jsonb_object_agg(relname, pg_total_relation_size(relid)) FROM pg_stat_user_tables
-    WHERE schemaname = 'public' AND relname IN ('bookings', 'notifications', 'notification_preferences',
-      'rental_agreements', 'secure_payment_obligations', 'viewing_appointments')) AS ddl_target_bytes;
+    WHERE schemaname = 'public' AND relname IN ('listings', 'owner_listing_drafts', 'bookings', 'notifications',
+      'notification_preferences', 'rental_agreements', 'secure_payment_obligations', 'secure_handover_evidence',
+      'support_tickets', 'support_ticket_messages', 'viewing_appointments')) AS ddl_target_bytes;

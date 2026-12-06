@@ -502,7 +502,7 @@ test('the email preference link opens consent settings and saves explicit opt-in
   await page.setViewportSize({ width: 1440, height: 960 })
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
   let prefs = { email_mask: 0, revision: 0, email_delivery_enabled: false, email_locale: 'en' }
-  const { model } = await fixture(page, [], {
+  const { model } = await fixture(page, [row(1, 'rental_agreement_published'), row(2, 'simulated_payment_recorded')], {
     override: async (route, { url, body }) => {
       if (url.pathname === '/rest/v1/notification_preferences') {
         await json(route, [prefs])
@@ -541,4 +541,32 @@ test('the email preference link opens consent settings and saves explicit opt-in
     { p_email: 8, p_revision: 0, p_email_delivery_enabled: true, p_email_locale: 'fil' },
     { p_email: 8, p_revision: 1, p_email_delivery_enabled: false, p_email_locale: 'fil' },
   ])
+  const agreementNotice = page.getByRole('link', { name: 'Rental agreement available' })
+  const paymentNotice = page.getByRole('link', { name: 'Simulated payment recorded' })
+  await expect(agreementNotice).toBeVisible()
+  await expect(paymentNotice).toBeVisible()
+  await page.getByLabel('Category', { exact: true }).selectOption('agreements')
+  await expect(agreementNotice).toBeVisible()
+  await expect(paymentNotice).toHaveCount(0)
 })
+
+for (const [locale, search, title, serviceCopy] of [
+  ['en', 'email preferences', 'Manage notification preferences', 'Email delivery depends on the service.'],
+  ['fil', 'mga abiso sa email', 'Pamahalaan ang mga kagustuhan sa abiso', 'Nakadepende sa serbisyo ang pagpapadala.'],
+]) {
+  test('notification help explains and opens email settings in ' + locale, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('erental-locale', value), locale)
+    await fixture(page, [])
+    await page.goto('/help')
+    await page.getByRole('searchbox').fill(search)
+    const link = page.getByRole('link', { name: title })
+    await expect(link).toHaveAttribute('href', '/notifications#notification-preferences')
+    await expect(page.getByText(serviceCopy, { exact: false })).toBeVisible()
+    await link.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/notifications#notification-preferences$/)
+    const summary = page.locator('#notification-preferences')
+    await expect(summary).toBeFocused()
+    await expect(summary.locator('..')).toHaveJSProperty('open', true)
+  })
+}

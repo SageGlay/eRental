@@ -2,7 +2,8 @@ import { useLocale } from '../context/LocaleContext.jsx'
 import { translateKnown } from '../lib/localization.js'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatRange, today } from '../lib/bookings.js'
+import { formatRange } from '../lib/bookings.js'
+import { useManilaDay } from '../hooks/useManilaDay.js'
 import { shiftMonth } from '../lib/availabilityCalendar.js'
 import { ownerMonthSchedule } from '../lib/rentalSchedule.js'
 import '../styles/availability-calendar.css'
@@ -12,7 +13,7 @@ export default function OwnerRentalSchedule({rows}) {
  const tr=value=>translateKnown(locale,value)
  const label = new Intl.DateTimeFormat(locale==='fil'?'fil-PH':'en-PH',{month:'long',year:'numeric',timeZone:'UTC'})
   const [offset,setOffset]=useState(0)
-  const month=shiftMonth(today().slice(0,7),offset)
+  const month=shiftMonth(useManilaDay().slice(0,7),offset)
   const scheduled=ownerMonthSchedule(rows,month)
   return <section lang={locale} className="availability-calendar" aria-label={tr("Owner rental schedule")}>
     <h3>{tr("Rental schedule")}</h3>

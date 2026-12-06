@@ -4,15 +4,21 @@ This controller provides a manual, approval-gated release path for the current e
 
 ## Current release scope
 
-The application release is already on `main`. This is therefore a backend catch-up procedure, not a database-first gate before an application merge. The Cloudflare Pages Git integration may already have deployed the current frontend. The controller does not pause or change Cloudflare Pages settings; confirm the actual live deployment state before starting. If the current frontend is live while the hosted database is behind, treat that as an active release risk and complete the approved database catch-up promptly.
+The QA frontend calls RPCs introduced by this release. Before an authorized merge, arrange to keep the verified baseline frontend live through the database stage. This can require a separately authorized hold on the Cloudflare production deployment. The runner verifies the served assets against the reviewed deployments. It stops when the new frontend is live and migrations are pending. If that happens, arrange an authorized rollback to the verified frontend, then run preflight again. Preserve the release branch and existing data during recovery.
 
-The manifest pins the application source commit `ab1ba8347785bacd574eae85fbba51e6b8529512`, the 36-migration predecessor `257012e04a1b056b57dc98049b16f9c3e7204f05`, the Supabase project `bxduvuhplhjznddieacr`, and the 15 forward migrations that bring the repository schema to 51 versions. The production database's current migration state has not been assumed. Preflight accepts only these exact checkpoints:
+The manifest pins the 51-version predecessor and compatible frontend `fd5fa61a6d2161dd7a00175aa1e73f52d48fdfb4`, the Supabase project `bxduvuhplhjznddieacr`, and the names and SHA-256 digests of the four reviewed forward migrations. Preflight confirms the current hosted state against these exact checkpoints.
 
 | Hosted state | Migrations already applied from this release | Expected pending |
 | --- | ---: | ---: |
-| 36-version predecessor | 0 | 15 |
-| Milestone 10 checkpoint | 5 | 10 |
-| Current repository schema | 15 | 0 |
+| 51-version predecessor | 0 | 4 |
+| Completed QA schema | 4 | 0 |
+
+The runner applies these four migrations in order.
+
+- `20261206090000_authoritative_rental_pricing.sql`
+- `20261206090001_secure_handover_eligibility.sql`
+- `20261206090002_owner_portfolio_listing_choices.sql`
+- `20261206090003_support_ticket_closure.sql`
 
 Any partial or unexpected migration history stops the workflow for manual recovery review. The database stage applies only the exact pending suffix. It never edits migration history, runs seed files, or changes Vault settings.
 
@@ -52,9 +58,9 @@ Each stage is a separate **Run workflow** dispatch from `main`. Every stage ente
 | Order | Workflow | Inputs | What it verifies or changes |
 | --- | --- | --- | --- |
 | 1 | **Hosted Supabase preflight** | `release_sha` = exact current full main SHA | Read-only project and frontend checks; current migration checkpoint; exact CLI dry-run pending order; managed backup/PITR candidates; table-size summary; inactive related Cron jobs. No database write. |
-| 2 | **Deploy production database** | `release_sha`, successful preflight `predecessor_run_id`, selected `recovery_point`, `restore_verified=true` | Rechecks the recovery point and dry run; applies only pending reviewed migrations with `--skip-vault`; verifies all 51 versions, no pending migrations, automation still disabled, private owner/support data policies, RPC grants, and non-decreasing immutable ledger counts. |
+| 2 | **Deploy production database** | `release_sha`, successful preflight `predecessor_run_id`, selected `recovery_point`, `restore_verified=true` | Rechecks the recovery point, prior live frontend and dry run. Applies the reviewed migrations with `--skip-vault` and verifies all 55 versions, disabled automation, private owner/support policies, RPC grants and non-decreasing immutable ledger counts. |
 | 3 | **Deploy production Edge Function** | `release_sha`, successful database `predecessor_run_id`, the same approved recovery point and attestation | Rechecks the complete database and recovery point; deploys only `erental-transactional-email` with gateway JWT verification, a newly generated independent worker token and delivery mode set to disabled; verifies unauthorized requests are rejected and the authorized disabled response claims zero messages. |
-| 4 | **Production smoke testing** | `release_sha`, successful Edge deployment `predecessor_run_id` | Checks the live frontend assets and routes, public listing discovery, Auth sign-in/out, owner/renter rental scope, notification recipient isolation, ledger reconciliation, Action Center role scope, owner-only finance summary and read-only renewal details. |
+| 4 | **Production smoke testing** | `release_sha`, successful Edge deployment `predecessor_run_id` | Verifies the exact new frontend assets and routes, public discovery, Auth sign-in/out, owner/renter scope, notification isolation, ledger reconciliation, Action Center scope, finance and renewal details. |
 
 To start, open the repository's **Actions** tab, select **Hosted Supabase preflight**, choose **Run workflow**, leave the branch as `main`, and enter the exact full SHA shown at the top of the current `main` branch. Approve the production environment deployment when the guard succeeds.
 
@@ -65,13 +71,13 @@ Use the successful preflight run ID as the database stage's predecessor. Select 
 
 Before setting `restore_verified=true`, an authorized operator must verify restore access, the restore procedure, recovery coverage, and the acceptable data-loss window. A completed-backup status is metadata, not proof of a successful restore. Storage objects have separate backup and recovery requirements; verify those independently. A schema-only export is not a data backup. If there is no suitable recoverable point, stop and establish and verify one before any database write.
 
-After the database stage succeeds, use its run ID for the Edge Function stage. After that succeeds, use its run ID for smoke testing. Each prerequisite must be a successful first-attempt workflow run from the exact same current main commit and must have completed the protected release step.
+After the database stage succeeds, use its run ID for the Edge Function stage. After Edge verification, allow the authorized Cloudflare deployment of the new frontend. Wait for a successful Cloudflare check on the exact release SHA before running smoke testing with the Edge run ID. Each prerequisite must be a successful first-attempt workflow run from the exact same current main commit and must have completed the protected release step.
 
 ## Safety boundaries
 
 - Preflight is read-only. The database stage is the only stage that applies SQL migrations.
 - The database stage uses the official CLI with `--remote --skip-vault`. It does not push Vault settings, seed data, roles, or unrelated project configuration.
-- The runner accepts only the exact ordered 15-migration release chain and only the 36, 41, or 51 migration checkpoints. A partial chain is a hard stop, not an automatic repair.
+- The runner accepts the exact 51-version predecessor and the complete 55-version chain. A partial chain stops for operator investigation and a separately reviewed recovery plan.
 - Existing immutable funding and release row counts must not decrease.
 - Rental reminders and transactional email remain disabled. User email consent defaults off. No scheduler is activated and no real email is sent.
 - Payments remain simulated. No payment provider, payout, or live charge is invoked.

@@ -1,3 +1,5 @@
+import { handoverEligibilityNotice } from './secureHandover.js'
+
 // Presentation only. Never infer physical possession or authorize a mutation
 // from this summary; the server and detailed handover/return records decide.
 export function rentalNextStep(booking, state, owner, selfService=false, lifecycle=null) {
@@ -8,6 +10,7 @@ export function rentalNextStep(booking, state, owner, selfService=false, lifecyc
   : {stage:'closed',title:state.settlement.outcome==='completed'?'Settlement recorded':'Cancellation settlement recorded',detail:'Review the financial records and any available settlement review.'}
  if (state.disputed || lifecycle?.disputes?.some(d=>d.status!=='resolved') || state.cancelling || lifecycle?.returns?.cancellation) return {stage:'review',title:state.disputed||lifecycle?.disputes?.some(d=>d.status!=='resolved')?'Dispute under review':'Cancellation under review',detail:'Check the case or cancellation details below. Do not initiate another checkout while review is pending.'}
  if (booking.status!=='accepted') return {stage:'booking',title:'Booking decision',detail:booking.status==='pending'?(owner?'Review the rental request in Bookings.':'The owner needs to decide your rental request.'):'Check the recorded booking status. No new checkout is indicated.'}
+ if (!state.agreement && lifecycle?.invalidRentalCharge) return {stage:'review',title:'Review the recorded rental price',detail:'The recorded price cannot be used for a secure agreement. Open the rental record to request cancellation if no handover occurred. Use the dispute section if review is needed.'}
  if (!state.agreement) return {stage:'agreement',title:'Agreement preparation',detail:owner?'Prepare and publish the digital agreement below.':'The owner needs to publish the digital agreement.'}
  if (!state.summary) return {stage:'unavailable',title:'Progress not confirmed',detail:'Refresh the secure records before taking another action.'}
  if (!state.summary.mutual) {
@@ -43,8 +46,10 @@ export function rentalNextStep(booking, state, owner, selfService=false, lifecyc
   return {stage:'handover',title:'Continued occupancy confirmation',detail:'Check both lease records and confirm the transition before any settlement.'}
  }
  if(r.approved)return {stage:'active',title:'Handover approved',detail:owner?'Monitor the payment schedule and document the returned item when received.':'Check the agreed rental dates and payment schedule. Arrange the item return with the owner.'}
+ if(row?.owner_confirmed_at&&row.renter_ack_at)return {stage:'handover',title:'Awaiting handover review',detail:'Both acknowledgments are recorded. An administrator must review the evidence before the first release.'}
+ const availability=handoverEligibilityNotice(h.eligibility)
+ if(availability)return {stage:h.eligibility?.status==='paused'?'review':'handover',...availability}
  if(!row)return {stage:'handover',title:h.rejected?.length?'Handover evidence needs resubmission':'Handover evidence required',detail:owner?'Record the item condition and submit the required handover photo.':'The owner needs to submit handover evidence. Acknowledge receipt only after actually receiving the item.'}
- if(row.owner_confirmed_at&&row.renter_ack_at)return {stage:'handover',title:'Awaiting handover review',detail:'Both acknowledgments are recorded. An administrator must review the evidence before the first release.'}
  if(row.renter_ack_at)return {stage:'handover',title:'Awaiting owner confirmation',detail:owner?'Confirm the handover using the code supplied by the renter.':'Provide the handover code to the owner only after receiving the item.'}
  return {stage:'handover',title:'Awaiting renter acknowledgment',detail:owner?'The renter must acknowledge actual receipt.':'Review the evidence and acknowledge receipt only after receiving the item.'}
 }

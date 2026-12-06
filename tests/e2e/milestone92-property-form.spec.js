@@ -190,6 +190,7 @@ test('the public lease shows the exact server estimate, discards a stale quote a
   await expect(page.locator('.form-success')).toContainText('Request sent')
   expect(calls(model, applyPath, 'POST')).toHaveLength(1)
   expect(calls(model, '/rest/v1/bookings', 'POST')).toHaveLength(0)
+  expect(calls(model, '/rest/v1/rpc/request_standard_rental', 'POST')).toHaveLength(0)
 })
 
 test('the public property flow fits seven widths and names the optional viewing in Filipino', async ({ page }) => {

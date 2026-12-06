@@ -62,7 +62,7 @@ export async function validateGitHub(api, stage, env) {
   validateProtection(rules, environment, policies)
   requireCondition(ref.object?.sha === env.GITHUB_SHA, 'Main advanced. Dispatch from its current revision.')
   try {
-    git('merge-base', '--is-ancestor', release.applicationCommit, env.GITHUB_SHA)
+    git('merge-base', '--is-ancestor', release.baseline, env.GITHUB_SHA)
   } catch {
     throw new Error('Main no longer contains the reviewed application release baseline.')
   }

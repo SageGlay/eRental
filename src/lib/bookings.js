@@ -1,5 +1,8 @@
 import { supabase } from './supabaseClient.js'
 import { formatDate } from './format.js'
+import { isLeaseDay, leasePriceInCentavos, MAX_RENTAL_CENTAVOS } from './listingLease.js'
+
+export { manilaToday as today } from './businessDate.js'
 
 export const STATUS_LABELS = {
   pending: 'Pending',
@@ -12,8 +15,6 @@ export const formatRange = (start, end) =>
   start === end
     ? formatDate(start)
     : `${formatDate(start)} – ${formatDate(end)}`
-export const today = () => new Date().toLocaleDateString('en-CA') // YYYY-MM-DD in the user's own time zone
-
 // The database raises clear messages for most rules; this only rewrites the technical ones.
 export function friendlyBookingError(error) {
   const message = error?.message ?? ''
@@ -56,16 +57,32 @@ function bookingActionError(error, status) {
 }
 
 // Display-only estimate. The database calculates the real simulated amounts when the renter pays.
-export function estimateAmounts(b) {
+function rentalUnits(b) {
   const days =
     Math.round((new Date(b.end_date) - new Date(b.start_date)) / 86400000) + 1
-  const units =
+  return {
+    days,
+    units:
     {
       hour: days * 24,
       day: days,
       week: Math.ceil(days / 7),
       month: Math.ceil(days / 30),
-    }[b.price_period] ?? Math.ceil(days / 365)
+    }[b.price_period] ?? Math.ceil(days / 365),
+  }
+}
+
+export function hasSupportedStandardCharge(b) {
+  if (!isLeaseDay(b.start_date) || !isLeaseDay(b.end_date)) return false
+  if (!['hour', 'day', 'week', 'month', 'year'].includes(b.price_period)) return false
+  const rental = leasePriceInCentavos(String(b.price))
+  const deposit = leasePriceInCentavos(String(b.deposit ?? 0))
+  const { days, units } = rentalUnits(b)
+  return rental > 0 && deposit !== null && days >= 1 && days <= 366 && rental * units <= MAX_RENTAL_CENTAVOS
+}
+
+export function estimateAmounts(b) {
+  const { units } = rentalUnits(b)
   const rental = Number(b.price) * units
   const deposit = Number(b.deposit ?? 0)
   return { rental, deposit, total: rental + deposit }

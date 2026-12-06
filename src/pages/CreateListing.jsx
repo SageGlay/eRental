@@ -14,7 +14,7 @@ import {
 } from '../lib/photos.js'
 import { formatPrice, formatRate } from '../lib/format.js'
 import { saveListingRecord, savePhotoChanges } from '../lib/listingSave.js'
-import { LEASE_LISTING_FIELDS, isPropertyCategory, leasePriceInCentavos } from '../lib/listingLease.js'
+import { LEASE_LISTING_FIELDS, MAX_RENTAL_CENTAVOS, isPropertyCategory, leasePriceInCentavos, listingPricingErrors } from '../lib/listingLease.js'
 import { ownerBusinessText } from '../lib/ownerBusiness.js'
 import { UUID_PATTERN } from '../lib/reviewTrust.js'
 import { propertyCopy } from '../lib/propertyCopy.js'
@@ -262,10 +262,12 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
     form.categoryId &&
     form.title.trim().length >= 3 &&
     form.description.trim().length >= 10
-  const validAmount = (value) =>
-    value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0
-  const rateReady = validAmount(form.price)
-  const depositReady = form.deposit === '' || validAmount(form.deposit)
+  const rent = leasePriceInCentavos(form.price)
+  const deposit = form.deposit === '' ? 0 : leasePriceInCentavos(form.deposit)
+  const minimumUnits = fixedTerm ? Number(form.leaseMinimum) : form.period === 'hour' ? 24 : 1
+  const minimumTooHigh = rent * minimumUnits > MAX_RENTAL_CENTAVOS
+  const rateReady = rent > 0 && !minimumTooHigh
+  const depositReady = deposit !== null
   const handoverReady =
     rateReady && depositReady && form.location.trim().length >= 2
   const photos = sortedPhotos([
@@ -342,13 +344,8 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
       ]
     if (form.description.trim().length > 5000)
       return ['description', 'Description must be 5,000 characters or fewer.']
-    if (!rateReady) return ['price', 'Enter a rental price of 0 or more.']
-    if (!depositReady)
-      return ['deposit', 'Deposit must be a number of 0 or more.']
-    if (hasDraft && leasePriceInCentavos(form.price) === null)
-      return ['price', copy('Use a price and deposit with up to two decimal places.')]
-    if (hasDraft && form.deposit && leasePriceInCentavos(form.deposit) === null)
-      return ['deposit', copy('Use a price and deposit with up to two decimal places.')]
+    if (!(rent > 0)) return ['price', fixedTerm ? 'Enter a positive monthly rent with up to two decimal places.' : listingPricingErrors[0]]
+    if (!depositReady) return ['deposit', listingPricingErrors[1]]
     if (fixedTerm) {
       const min = Number(form.leaseMinimum)
       const max = Number(form.leaseMaximum)
@@ -357,12 +354,9 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
       if (!Number.isInteger(max) || max < 1 || max > 12) return ['leaseMaximum', 'Choose 1 to 12 months.']
       if (max < min) return ['leaseMaximum', 'Enter a maximum at least as long as the minimum.']
       if (!Number.isInteger(advance) || advance < 1 || advance > Math.min(min, advanceLimit)) return ['leaseAdvance', 'Enter the allowed advance count within the minimum term.']
-      const monthly = leasePriceInCentavos(form.price)
-      const deposit = form.deposit ? leasePriceInCentavos(form.deposit) : 0
-      if (!monthly) return ['price', 'Enter a positive monthly rent with up to two decimal places.']
-      if (deposit === null) return ['deposit', 'Enter a security deposit with up to two decimal places.']
-      if (category?.slug === 'residential-properties' && deposit > monthly * 2) return ['deposit', 'For residential leases, enter a deposit of up to two months’ rent.']
+      if (category?.slug === 'residential-properties' && deposit > rent * 2) return ['deposit', 'For residential leases, enter a deposit of up to two months’ rent.']
     }
+    if (minimumTooHigh) return ['price', listingPricingErrors[2]]
     if (form.location.trim().length < 2 || form.location.trim().length > 160)
       return [
         'location',
@@ -506,7 +500,8 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
         )
       navigate(`/listings/${listing.id}`)
     } catch (problem) {
-      if (hasDraft && !saved.current) setDraftProblem(draftError(problem))
+      if (listingPricingErrors.includes(problem?.message)) showFieldError(problem.message === listingPricingErrors[1] ? 'deposit' : 'price', problem.message)
+      else if (hasDraft && !saved.current) setDraftProblem(draftError(problem))
       else setError('We couldn’t confirm your changes were saved. Try saving again here to keep the same listing.')
     } finally {
       submitting.current = false
@@ -734,8 +729,9 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
                       id="price"
                       required
                       type="number"
-                      min="0"
-                      step={fixedTerm ? '0.01' : 'any'}
+                      min="0.01"
+                      max={MAX_RENTAL_CENTAVOS / 100}
+                      step="0.01"
                       inputMode="decimal"
                       placeholder="0.00"
                       value={form.price}
@@ -767,7 +763,8 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
                     id="deposit"
                     type="number"
                     min="0"
-                    step={fixedTerm ? '0.01' : 'any'}
+                    max={MAX_RENTAL_CENTAVOS / 100}
+                    step="0.01"
                     inputMode="decimal"
                     placeholder="Leave empty if no deposit is needed"
                     value={form.deposit}

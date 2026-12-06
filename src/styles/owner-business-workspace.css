@@ -19,6 +19,18 @@
   align-items: end;
 }
 
+.owner-business__listing-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 0.5rem);
+  align-items: end;
+}
+
+.owner-business__listing-search .field {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
 .owner-business__rows {
   margin: 0;
   padding: 0;

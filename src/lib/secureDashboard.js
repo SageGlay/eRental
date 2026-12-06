@@ -1,7 +1,9 @@
+import { manilaToday } from './businessDate.js'
+
 const count=n=>Number.isSafeInteger(n)&&n>=0
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const validDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s
-export const manilaToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+export { manilaToday }
 export const percent=(n,d)=>d===0?null:Math.round(n/d*1000)/10
 export const moneyKeys=['funded','released','refunded','deducted','held','outstanding','overdue','due_soon','deposit_held','rental_held']
 export function dashboardData(d,role){
