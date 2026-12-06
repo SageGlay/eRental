@@ -176,6 +176,7 @@ test('direct access to admin routes still requires the administrator role', asyn
 })
 
 test('settlement keeps a disputed deduction locked to zero', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-09T01:00:00Z') })
   let recorded = false
   const settlement = '/rest/v1/rpc/finalize_secure_transaction'
   const model = await adminFixture(page, {
@@ -229,4 +230,42 @@ test('dispute proposals require another administrator and the elapsed appeal win
   await expect(dialog).toContainText('All operations remain simulated.')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   expect(calls(model, '/rest/v1/rpc/review_secure_dispute_resolution', 'POST')).toHaveLength(0)
+})
+
+test('settlement waits for Manila midnight while keeping return evidence available', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-08T15:59:10Z') })
+  const mutation = '/rest/v1/rpc/finalize_secure_transaction'
+  const model = await adminFixture(page, {
+    '/rest/v1/rpc/secure_settlement_queue': route => json(route, [{
+      booking_id: BOOKING, title: 'Weekend camera kit', end_date: '2026-12-09',
+      funded: 50000, released: 25000, pending_attempts: 0,
+      return_record: { condition: 'good', notes: 'Camera returned.', claim_centavos: 0, renter_response: 'accept' },
+    }]),
+    [mutation]: route => json(route, null),
+  })
+  await page.goto('/admin/settlements')
+  const review = page.getByRole('button', { name: 'Review return settlement' })
+  await expect(page.getByText('Awaiting rental end date', { exact: true })).toBeVisible()
+  await expect(review).toBeDisabled()
+  await page.getByText('Return evidence', { exact: true }).click()
+  await expect(page.getByText('Camera returned.')).toBeVisible()
+  await page.clock.fastForward(60_000)
+  await expect(review).toBeEnabled()
+  await review.click()
+  await expect(page.getByRole('dialog', { name: 'Confirm final sandbox settlement' })).toBeVisible()
+  expect(calls(model, mutation, 'POST')).toHaveLength(0)
+})
+
+test('a future rental with mutual no-transfer cancellation remains reviewable', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-07T01:00:00Z') })
+  await adminFixture(page, {
+    '/rest/v1/rpc/secure_settlement_queue': route => json(route, [{
+      booking_id: BOOKING, title: 'Weekend camera kit', end_date: '2026-12-09',
+      funded: 50000, released: 0, pending_attempts: 0,
+      cancellation: { confirmed_at: '2026-12-07T00:00:00Z', reason: 'Both participants agreed.' },
+    }]),
+  })
+  await page.goto('/admin/settlements')
+  await expect(page.getByRole('button', { name: 'Review full refund and cancellation' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Review return settlement' })).toHaveCount(0)
 })
