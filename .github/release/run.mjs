@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { githubClient, validateApproval, validateGitHub, validatePredecessor } from './github.mjs'
 import { availableRecovery, confirmRecovery, inspectDatabase, managementClient, stageRelease,
   supabaseOperation, verifyLedger } from './supabase.mjs'
-import { checkLiveSite, legacyAnonKey, smokeProduction, verifyPublicApi, verifyWorker } from './smoke.mjs'
+import { checkLiveSite, legacyAnonKey, smokeProduction, verifyDeploymentOrder, verifyPublicApi, verifyWorker } from './smoke.mjs'
 import { release, requireCondition } from './common.mjs'
 
 function summary(message) {
@@ -43,7 +43,7 @@ async function main() {
 
   requireCondition(/^[1-9]\d{0,19}$/.test(env.GITHUB_RUN_ID ?? ''), 'The release run ID is missing.')
   validateApproval(await api('/actions/runs/' + env.GITHUB_RUN_ID + '/approvals'), environment)
-  const assets = await checkLiveSite(api, env.GITHUB_SHA, release.frontendBaseline)
+  const live = await checkLiveSite(api, env.GITHUB_SHA, { allowBaseline: stage !== 'smoke' })
   const management = managementClient(env)
   const project = await management('Confirm the hosted Supabase project')
   requireCondition(project.ref === release.projectRef && project.status === 'ACTIVE_HEALTHY',
@@ -58,6 +58,7 @@ async function main() {
     cli('Link isolated release to the verified Supabase project', ['link', '--project-ref', release.projectRef])
     const requireComplete = stage === 'edge' || stage === 'smoke'
     const before = inspectDatabase(cli, staged.predecessorVersions, requireComplete)
+    verifyDeploymentOrder(live.revision, before.migrationState.pending)
 
     if (stage === 'preflight' || stage === 'database' || stage === 'edge') {
       const recovery = availableRecovery(await management('Read current managed backup and PITR metadata', '/database/backups'))
@@ -85,6 +86,8 @@ async function main() {
     if (stage === 'database') {
       await validateGitHub(api, stage, env)
       if (before.migrationState.pending.length) {
+        const currentLive = await checkLiveSite(api, env.GITHUB_SHA, { allowBaseline: true })
+        verifyDeploymentOrder(currentLive.revision, before.migrationState.pending)
         cli('Apply only the exact pending reviewed migrations without Vault updates', [
           'db', 'push', '--remote', '--skip-vault', '--yes',
         ])
@@ -93,7 +96,8 @@ async function main() {
       }
       const after = inspectDatabase(cli, staged.predecessorVersions, true)
       verifyLedger(before.ledger, after.ledger)
-      summary('Verified all 51 migrations, no pending versions, preserved immutable funding and release counts, and disabled automation.')
+      const total = release.baselineMigrationCount + release.migrations.length
+      summary('Verified all ' + total + ' migrations, no pending versions, preserved immutable funding and release counts, and disabled automation.')
       return
     }
 
@@ -105,7 +109,7 @@ async function main() {
 
     requireCondition(stage === 'smoke', 'Unsupported production release stage.')
     await verifyWorker(management, anon)
-    await smokeProduction(env, anon, true, assets)
+    await smokeProduction(env, anon, true, live.assets)
     summary('The verified production frontend, participant boundaries, fixed-term rental, Action Center, and reconciled ledger passed smoke checks.')
   } finally {
     rmSync(staged.workdir, { recursive: true, force: true })

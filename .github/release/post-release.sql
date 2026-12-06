@@ -48,4 +48,15 @@ SELECT
     AS timeline_rpc_ok,
   has_function_privilege('authenticated', 'public.standard_rental_quote(uuid,date,date)', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.standard_rental_quote(uuid,date,date)', 'EXECUTE')
-    AS quote_rpc_ok;
+    AS quote_rpc_ok,
+  (SELECT count(*) = 3 AND bool_and(p.prosecdef = expected.definer
+      AND p.proconfig @> ARRAY['search_path=""']
+      AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+      AND NOT has_function_privilege('service_role', p.oid, 'EXECUTE'))
+    FROM (VALUES
+      ('public.request_standard_rental(uuid,date,date,jsonb,text,jsonb,uuid)', true),
+      ('public.secure_handover_eligibility(uuid)', true),
+      ('public.owner_portfolio_listing_choices(text,text,uuid)', false)
+    ) AS expected(signature, definer)
+    JOIN pg_proc p ON p.oid = to_regprocedure(expected.signature)) AS qa_rpcs_ok;

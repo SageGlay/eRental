@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { git, jsonRequest, release, request, requireCondition, sameList } from './common.mjs'
+import { jsonRequest, release, request, requireCondition, sameList } from './common.mjs'
 
 const supabaseOrigin = 'https://' + release.projectRef + '.supabase.co'
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
@@ -11,7 +11,7 @@ export function deploymentPreview(checks, allowAbsent = false) {
   requireCondition(relevant.length === 1 && relevant[0].conclusion === 'success',
     'The exact main revision needs one successful eRental Cloudflare deployment.')
   const urls = new Set()
-  for (const match of (relevant[0].output?.summary ?? '').matchAll(/https:\/\/[a-f0-9]{8,32}\.erental\.pages\.dev(?=['"/\s<]|$)/g)) {
+  for (const match of (relevant[0].output?.summary ?? '').matchAll(/https:\/\/[a-f0-9]{8,32}\.erental\.pages\.dev(?=['"/\s<>)\]]|$)/g)) {
     urls.add(match[0])
   }
   requireCondition(urls.size === 1, 'The successful Cloudflare check did not identify one exact eRental deployment.')
@@ -27,37 +27,31 @@ export function siteAssets(html) {
   return [...new Set([...js, ...css])].sort()
 }
 
-export async function checkLiveSite(api, sha, compatibleBaseline) {
-  const commits = git('log', '--topo-order', '--format=%H', '-n', '50', sha).split(/\r?\n/).filter(Boolean)
-  let preview = null
-  for (const commit of commits) {
-    const { check_runs: checks } = await api('/commits/' + commit + '/check-runs?filter=latest&per_page=100')
-    const relevant = checks.filter(check =>
-      check.app?.slug === 'cloudflare-workers-and-pages' && check.name === 'Cloudflare Pages')
-    if (!relevant.length) continue
-    preview = deploymentPreview(checks)
-    break
-  }
-  if (!preview) {
-    const { check_runs: checks } = await api('/commits/' + compatibleBaseline + '/check-runs?filter=latest&per_page=100')
-    preview = deploymentPreview(checks)
-  }
-  const [live, pinned] = await Promise.all([
-    request('Canonical Cloudflare origin', release.productionOrigin + '/'),
-    request('Cloudflare deployment for the latest verified main revision', preview + '/'),
-  ])
+export async function checkLiveSite(api, sha, { allowBaseline = false, get = request } = {}) {
+  const live = await get('Canonical Cloudflare origin', release.productionOrigin + '/')
   const assets = siteAssets(await live.text())
-  requireCondition(sameList(assets, siteAssets(await pinned.text())),
-    'The production origin does not have the same entry assets as the latest verified main deployment.')
   const digest = async (origin, path) => {
-    const response = await request('Public Cloudflare entry asset', origin + path)
+    const response = await get('Public Cloudflare entry asset', origin + path)
     return createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex')
   }
-  for (const path of assets) {
-    const [a, b] = await Promise.all([digest(release.productionOrigin, path), digest(preview, path)])
-    requireCondition(a === b, 'Production asset content differs from the verified deployment.')
+  const revisions = allowBaseline ? [release.frontendBaseline, sha] : [sha]
+  for (const revision of new Set(revisions)) {
+    const { check_runs: checks } = await api('/commits/' + revision + '/check-runs?filter=latest&per_page=100')
+    const preview = deploymentPreview(checks)
+    const pinned = await get('Cloudflare deployment for the reviewed revision', preview + '/')
+    if (!sameList(assets, siteAssets(await pinned.text()))) continue
+    for (const path of assets) {
+      const [a, b] = await Promise.all([digest(release.productionOrigin, path), digest(preview, path)])
+      requireCondition(a === b, 'Production asset content differs from the verified deployment.')
+    }
+    return { assets, revision }
   }
-  return assets
+  throw new Error('The production origin does not match an approved Cloudflare deployment for this stage.')
+}
+
+export function verifyDeploymentOrder(liveRevision, pending) {
+  requireCondition(!pending.length || liveRevision === release.frontendBaseline,
+    'Keep the verified baseline frontend live until the QA migrations have been applied and verified.')
 }
 
 export async function legacyAnonKey(management, configured) {

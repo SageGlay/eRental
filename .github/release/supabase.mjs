@@ -19,7 +19,7 @@ export function validateMigrationChain(previous, approved, changed) {
   'The release source no longer matches the reviewed migration chain.')
 }
 
-export function stageRelease(runnerTemp, sourceSha = release.applicationCommit) {
+export function stageRelease(runnerTemp, sourceSha) {
   requireCondition(runnerTemp?.startsWith('/') && /^[a-f0-9]{40}$/.test(sourceSha),
     'The hosted runner directory or reviewed source commit is invalid.')
   try {
@@ -167,12 +167,12 @@ export function validateAutomation(status) {
   'The upgraded database does not match disabled automation or expected access grants.')
 }
 
-export function validateReleaseSecurity(status) {
+export function validateReleaseSecurity(status, complete = true) {
   requireCondition(status.owner_drafts_private_ok === true && status.owner_drafts_policy_ok === true &&
     status.owner_draft_rpcs_ok === true && status.support_tables_private_ok === true &&
     status.support_policy_ok === true && status.support_rpc_ok === true &&
     status.owner_portfolio_rpc_ok === true && status.timeline_rpc_ok === true &&
-    status.quote_rpc_ok === true,
+    status.quote_rpc_ok === true && (!complete || status.qa_rpcs_ok === true),
   'The upgraded database does not match private owner/support data or expected RPC grants.')
 }
 
@@ -184,15 +184,15 @@ export function inspectDatabase(cli, predecessorVersions, requireComplete = fals
   )
   const expectedVersions = [...predecessorVersions, ...release.migrations
     .slice(0, state.applied).map(file => file.slice(0, 14))]
-  validateCatalog(catalog, expectedVersions, state.applied >= 5)
+  validateCatalog(catalog, expectedVersions, true)
   if (catalog.has_cron) {
     requireCondition(Number(query(cli, cronSql).active_jobs) === 0,
       'A related production Cron job is active and needs a separate operator review.')
   }
   validateDryRun(safeJson(cli('Preview migrations without Vault writes',
     ['db', 'push', '--remote', '--dry-run', '--skip-vault', '--output-format', 'json'])), state.pending)
-  if (state.applied >= 5) validateAutomation(query(cli, afterSql))
-  if (state.applied === release.migrations.length) validateReleaseSecurity(query(cli, securitySql))
+  validateAutomation(query(cli, afterSql))
+  validateReleaseSecurity(query(cli, securitySql), state.applied === release.migrations.length)
   if (requireComplete) {
     requireCondition(state.applied === release.migrations.length,
       'The complete reviewed migration chain has not been applied.')
