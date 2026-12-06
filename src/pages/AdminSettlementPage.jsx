@@ -7,7 +7,9 @@ import { adminText } from '../lib/adminLocalization.js'
 import {supabase} from '../lib/supabaseClient.js'
 import {formatPrice,formatDate} from '../lib/format.js'
 import {CONDITIONS} from '../lib/rentalAgreement.js'
-import {RETURN_BUCKET,deductionAmount} from '../lib/secureSettlement.js'
+import {RETURN_BUCKET,deductionAmount,settlementBlocker,settlementFailure} from '../lib/secureSettlement.js'
+import {manilaToday} from '../lib/businessDate.js'
+import {useManilaDay} from '../hooks/useManilaDay.js'
 import {reviewReason} from '../lib/secureRelease.js'
 import AdminNavigation from '../components/AdminNavigation.jsx'
 import { AdminFinancialNote, AdminQueuePagination, AdminQueuePlaceholder } from '../components/AdminQueueParts.jsx'
@@ -22,6 +24,7 @@ export default function AdminSettlementPage(){
 }
 function Queue(){
  const toast = useToast()
+ const day = useManilaDay()
  const heading = useRef(null)
  const { locale } = useLocale()
  const tr = label => adminText(locale, label)
@@ -35,9 +38,11 @@ function Queue(){
   finally{clearTimeout(timer);if(active.current===c)active.current=null}
  },[page])
  useEffect(()=>{load();return()=>{active.current?.abort();active.current=null;write.current?.abort();write.current=null}},[load])
- function choose(row,outcome){setDecision({row,outcome});setAmount('0');setReason('');setError('')}
+ function choose(row,outcome){if(settlementBlocker(row,outcome,manilaToday()))return;setDecision({row,outcome});setAmount('0');setReason('');setError('')}
  async function confirm(){
   if(!decision||write.current)return
+  const blocker=settlementBlocker(decision.row,decision.outcome,manilaToday())
+  if(blocker){setError(blocker);return}
   let note,deduction
   try{note=reviewReason(reason);deduction=decision.outcome==='cancelled'?0:deductionAmount(amount,decision.row.return_record)}catch(e){setError(e.message);return}
   const c=new AbortController();write.current=c;setBusy(true);setError('');const timer=setTimeout(()=>c.abort(),15000)
@@ -45,7 +50,7 @@ function Queue(){
    const {error}=await supabase.rpc('finalize_secure_transaction',{p_booking:decision.row.booking_id,p_outcome:decision.outcome,p_deduction:deduction,p_reason:note}).abortSignal(c.signal)
    if(error)throw error
    if(write.current===c){setDecision(null);toast(tr('Settlement recorded.'));await load()}
-  }catch{if(write.current===c){setDecision(null);setError('Settlement not confirmed. Check the queue and outstanding payment or evidence requirements.');await load()}}
+  }catch(failure){if(write.current===c){setDecision(null);setError(settlementFailure(failure));await load()}}
   finally{clearTimeout(timer);if(write.current===c){write.current=null;setBusy(false)}}
  }
  return (
@@ -61,13 +66,18 @@ function Queue(){
      error={state?.failed ? 'Queue unavailable.' : null} loading={!state ? 'Loading cases…' : null}
      empty={state?.rows?.length === 0 ? 'No cases on this page' : null} reload={load}
     />
-    {!!state?.rows?.length && <ul className="moderation-queue">{state.rows.map(row => (
+    <p className="admin-record-meta">{tr('Only administrators who are not rental participants can settle a rental. The server checks all requirements before recording a decision.')}</p>
+    {!!state?.rows?.length && <ul className="moderation-queue">{state.rows.map(row => {
+     const returnBlock=row.return_record ? settlementBlocker(row,'completed',day) : null
+     const cancelBlock=row.cancellation?.confirmed_at ? settlementBlocker(row,'cancelled',day) : null
+     const status=row.pending_attempts>0?'Reconciliation required':row.return_record?returnBlock||'Ready for review':cancelBlock||'Ready for review'
+     return (
      <li key={row.booking_id} className="moderation-card">
       <div className="moderation-card__content">
        <div className="admin-record-head">
         <h2>{row.title || tr('Rental listing')}</h2>
-        <span className={'admin-record-status admin-record-status--' + (row.pending_attempts > 0 ? 'attention' : 'pending')}>
-         {tr(row.pending_attempts > 0 ? 'Reconciliation required' : 'Ready for review')}
+        <span className={'admin-record-status admin-record-status--' + (status !== 'Ready for review' ? 'attention' : 'pending')}>
+         {tr(status)}
         </span>
        </div>
        <p className="admin-record-meta">{tr('Rental end')} · {formatDate(row.end_date)}</p>
@@ -78,6 +88,8 @@ function Queue(){
        </dl>
        {row.pending_attempts > 0 && <p className="form-error">{tr('Checkout attempts to reconcile')} · {row.pending_attempts}</p>}
        {row.hold_reason && <p className="form-error">{tr('Release on hold')} · {row.hold_reason}</p>}
+       {returnBlock==='Awaiting rental end date' && <p className="admin-record-meta">{tr('Final settlement becomes available for review on the rental end date (Philippine time). Other requirements still apply.')}</p>}
+       {returnBlock && !['Awaiting rental end date','Reconciliation required'].includes(returnBlock) && <p className="form-error">{tr(returnBlock)}</p>}
        {row.return_record && <>
         {row.original_handover && (
          <details className="admin-record-details">
@@ -101,12 +113,12 @@ function Queue(){
        </>}
        {row.cancellation?.confirmed_at && <p>{tr('Mutual no-transfer cancellation')} · {row.cancellation.reason}</p>}
        <div className="admin-record-actions">
-        {row.return_record && <button type="button" className="btn btn-primary btn-small" disabled={busy || row.pending_attempts > 0} onClick={() => choose(row, 'completed')}>{tr('Review return settlement')}</button>}
-        {row.cancellation?.confirmed_at && <button type="button" className="btn btn-small" disabled={busy || row.pending_attempts > 0} onClick={() => choose(row, 'cancelled')}>{tr('Review full refund and cancellation')}</button>}
+        {row.return_record && <button type="button" className="btn btn-primary btn-small" disabled={busy || Boolean(returnBlock)} onClick={() => choose(row, 'completed')}>{tr('Review return settlement')}</button>}
+        {row.cancellation?.confirmed_at && <button type="button" className="btn btn-small" disabled={busy || Boolean(cancelBlock)} onClick={() => choose(row, 'cancelled')}>{tr('Review full refund and cancellation')}</button>}
        </div>
       </div>
      </li>
-    ))}</ul>}
+    )})}</ul>}
     {state?.rows && <AdminQueuePagination page={page} canNext={state.rows.length >= 25 && page < 10000} busy={busy}
      onPageChange={setPage} titleRef={heading} />}
     <AdminFinancialNote />
