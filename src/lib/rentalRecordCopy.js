@@ -1,6 +1,13 @@
 import { translateKnown } from './localization.js'
 
 const filipino = Object.freeze({
+  "Awaiting rental end date": "Hinihintay ang petsa ng pagtatapos ng rental",
+  "Return acknowledged. Settlement cannot be finalized before": "Kinilala na ang pagsasauli. Hindi maaaring tapusin ang settlement bago ang",
+  "The return and claim have been acknowledged. An independent administrator must review the records before settlement.": "Kinilala ang pagsasauli at claim. Kailangang suriin ng administrator na hindi kasali sa rental ang mga tala bago ang settlement.",
+  "View digital agreement": "Tingnan ang digital na kasunduan",
+  "View payment schedule": "Tingnan ang iskedyul ng pagbabayad",
+  "View handover details": "Tingnan ang detalye ng pag-abot",
+  "View return and settlement": "Tingnan ang pagsasauli at settlement",
   'Submitted item condition at handover': 'Isinumiteng kondisyon ng item noong pag-abot',
   'Private dispute evidence': 'Pribadong ebidensya ng dispute',
   'Private photograph could not be opened.': 'Hindi mabuksan ang pribadong larawan.',
