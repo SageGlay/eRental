@@ -40,7 +40,18 @@ export function AuthProvider({ children }) {
       if (!active || event === 'INITIAL_SESSION') return
       changed = true
       clearTimeout(timeout)
-      setAuth({ session, loading: false, error: null })
+      setAuth(current => {
+        // Supabase can emit SIGNED_IN again when it confirms an existing
+        // session (including across tabs). Replacing an identical session
+        // unnecessarily clears the scoped profile and permission snapshots.
+        // Never coalesce a token refresh, user update, sign-out, changed
+        // credentials, or recovery from an error/loading state.
+        if (event === 'SIGNED_IN' && !current.loading && !current.error
+          && session?.access_token && current.session?.access_token === session.access_token
+          && current.session?.user?.id === session.user?.id
+          && JSON.stringify(current.session) === JSON.stringify(session)) return current
+        return { session, loading: false, error: null }
+      })
     })
     return () => { active = false; clearTimeout(timeout); data.subscription.unsubscribe() }
   }, [sessionVersion])
