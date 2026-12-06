@@ -15,7 +15,11 @@ export async function saveListingRecord(client, { id, ownerId, fields, saved, op
   return result.error?.code === '23505' ? update() : result
 }
 
-export async function savePhotoChanges(client, { listingId, uploads, removals, onChange }) {
+export async function savePhotoChanges(client, { listingId, uploads, removals, onChange, persistTask }) {
+  const changed = async task => {
+    onChange()
+    if (persistTask) await persistTask(task)
+  }
   const bucket = client.storage.from('listing-photos')
   // Progress is recorded on each task before the next request. A retry can then
   // resume just the failed operation, including a storage-only removal.
@@ -26,6 +30,7 @@ export async function savePhotoChanges(client, { listingId, uploads, removals, o
         const { error } = await client.from('listing_photos').delete().eq('id', task.id).eq('listing_id', listingId)
         if (error) throw error
         task.rowDeleted = true
+        if (persistTask) await persistTask(task)
       }
       const { error } = await bucket.remove([task.storage_path])
       if (error) throw error
@@ -33,7 +38,7 @@ export async function savePhotoChanges(client, { listingId, uploads, removals, o
     } catch {
       task.error = 'This photo could not be removed. Save again to retry.'
     }
-    onChange()
+    await changed(task)
   }
 
   for (const task of uploads) {
@@ -43,13 +48,15 @@ export async function savePhotoChanges(client, { listingId, uploads, removals, o
       if (!task.uploaded) {
         if (!await hasUploadSignature(task.file)) {
           task.error = 'The photo contents do not match the selected file type.'
-          onChange()
+          await changed(task)
           continue
         }
         task.attempted = true
+        if (persistTask) await persistTask(task)
         const { error } = await bucket.upload(task.storage_path, task.file, { contentType: task.file.type, upsert: true })
         if (error) throw error
         task.uploaded = true
+        if (persistTask) await persistTask(task)
       }
       const row = { id: task.id, listing_id: listingId, storage_path: task.storage_path, sort_order: task.sort_order }
       if (task.rowAttempted) {
@@ -60,11 +67,12 @@ export async function savePhotoChanges(client, { listingId, uploads, removals, o
         if (previous.error) throw previous.error
         if (previous.data) {
           task.done = true
-          onChange()
+          await changed(task)
           continue
         }
       }
       task.rowAttempted = true
+      if (persistTask) await persistTask(task)
       const { error } = await client.from('listing_photos').insert(row)
       if (error?.code === '23505') {
         const existing = await client.from('listing_photos').select('id')
@@ -75,6 +83,6 @@ export async function savePhotoChanges(client, { listingId, uploads, removals, o
     } catch {
       task.error = 'This photo could not be saved. Save again to retry, or remove it.'
     }
-    onChange()
+    await changed(task)
   }
 }

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { apiError, calls, fillListing, json, listing, LISTING_ID, mockMarketplace, test, USER_ID } from './fixtures.js'
+import { apiError, calls, fillListing, json, listing, LISTING_ID, mockMarketplace, png, test, USER_ID } from './fixtures.js'
 
 const draftRoute = '/rest/v1/owner_listing_drafts'
 const rpc = name => '/rest/v1/rpc/' + name
@@ -42,6 +42,52 @@ test('an unfinished listing can be saved privately, recovered from inventory and
   await expect(page).toHaveURL(new RegExp('/listings/' + draft.id + '$'))
   expect(calls(model, '/rest/v1/listings', 'POST')).toHaveLength(0)
   expect(calls(model, rpc('publish_owner_listing_draft'), 'POST')).toHaveLength(1)
+})
+
+test('a saved private draft restores selected photos after leaving and reopening the editor', async ({ page }) => {
+  let draft
+  const model = await mockMarketplace(page, async (route, { url, body, method }) => {
+    if (url.pathname === rpc('save_owner_listing_draft') && method === 'POST') {
+      expect(body.p_revision).toBe(draft?.revision || 0)
+      draft = draftResponse(body.p_id, body.p_form, body.p_details)
+      await json(route, draft)
+      return true
+    }
+    if (url.pathname === rpc('publish_owner_listing_draft') && method === 'POST') {
+      expect(body).toEqual({ p_id: draft.id, p_revision: draft.revision })
+      await json(route, draft.id)
+      return true
+    }
+    if (url.pathname === draftRoute && method === 'GET') {
+      await json(route, draft ? [draft] : [])
+      return true
+    }
+    return false
+  })
+
+  await page.goto('/list')
+  await fillListing(page)
+  await page.getByLabel('Add photos').setInputFiles(png)
+  await page.getByRole('button', { name: 'Save private draft' }).click()
+  await expect(page.getByText('Draft saved. Find it under Private drafts in My listings.')).toBeVisible()
+  expect(calls(model, '/rest/v1/listings', 'POST')).toHaveLength(0)
+  expect(model.calls.some(call => call.path.startsWith('/storage/v1/object/listing-photos/'))).toBe(false)
+
+  await page.getByRole('main').getByRole('link', { name: 'My listings', exact: true }).click()
+  await page.getByRole('button', { name: 'Leave page' }).click()
+  await page.getByRole('link', { name: 'Private drafts' }).click()
+  await page.reload()
+  await page.getByRole('link', { name: 'Resume draft' }).click()
+
+  const photos = page.getByRole('list', { name: 'Listing photos in display order' })
+  await expect(page.getByText('Restored 1 saved photo from this browser.')).toBeVisible()
+  await expect(photos).toContainText('camera.png')
+  await expect(photos.getByRole('img', { name: 'Selected photo 1' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Publish listing' }).click()
+  await expect(page).toHaveURL(new RegExp('/listings/' + draft.id + String.fromCharCode(36)))
+  expect(model.calls.filter(call => call.path.startsWith('/storage/v1/object/listing-photos/') && call.method === 'POST')).toHaveLength(1)
+  expect(calls(model, '/rest/v1/listing_photos', 'POST')).toHaveLength(1)
 })
 
 test('an interrupted copy retries the same private draft and does not copy photos or publish', async ({ page }) => {

@@ -18,6 +18,7 @@ import { LEASE_LISTING_FIELDS, MAX_RENTAL_CENTAVOS, isPropertyCategory, leasePri
 import { ownerBusinessText } from '../lib/ownerBusiness.js'
 import { UUID_PATTERN } from '../lib/reviewTrust.js'
 import { propertyCopy } from '../lib/propertyCopy.js'
+import { clearOwnerDraftPhotos, deleteOwnerDraftPhoto, loadOwnerDraftPhotos, saveOwnerDraftPhoto } from '../lib/ownerDraftPhotos.js'
 import LoadError from '../components/LoadError.jsx'
 import {CatalogFields} from '../components/MarketplaceCatalogFields.jsx'
 import Icon from '../components/Icon.jsx'
@@ -48,7 +49,7 @@ export default function CreateListing(props) {
   const { search } = useLocation()
   const requested = !props.listing && new URLSearchParams(search).get('draft')
   if (requested && user) return <RecoveredDraft key={user.id + requested} draftId={requested} ownerId={user.id} />
-  return <ListingEditor key={props.listing?.id || user?.id} {...props} />
+  return <ListingEditor key={`${user?.id ?? 'guest'}:${props.listing?.id ?? 'new'}`} {...props} />
 }
 
 function RecoveredDraft({ draftId, ownerId }) {
@@ -135,6 +136,9 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
   )
   const [details, setDetails] = useState(existing?.details ?? draft?.details ?? {})
   const [files, setFiles] = useState([])
+  const [restoringPhotos, setRestoringPhotos] = useState(Boolean(existing || draft))
+  const [photoPersistenceNotice, setPhotoPersistenceNotice] = useState('')
+  const [photoPersistenceError, setPhotoPersistenceError] = useState('')
   const [keptPhotos, setKeptPhotos] = useState(
     sortedPhotos(existing?.listing_photos),
   )
@@ -165,6 +169,33 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
   }, [existing])
   const draftId = useRef(existing?.id ?? draft?.id ?? crypto.randomUUID())
   const draftRevision = useRef(draft?.revision ?? 0)
+  useEffect(() => {
+    if (!user?.id || (!existing && !draft)) {
+      setRestoringPhotos(false)
+      return
+    }
+    let active = true
+    setRestoringPhotos(true)
+    loadOwnerDraftPhotos(user.id, draftId.current)
+      .then(tasks => {
+        if (!active) return
+        const existingIds = new Set((existing?.listing_photos ?? []).map(photo => photo.id))
+        const pending = tasks.filter(task => !task.removed && !existingIds.has(task.id))
+        const removed = tasks.filter(task => task.removed).map(task => ({ ...task, canRestore: false }))
+        setFiles(pending)
+        setKeptPhotos(current => current.filter(photo => !removed.some(task => task.id === photo.id)))
+        setRemovedPhotos(removed)
+        const restoredCount = pending.length + removed.length
+        if (restoredCount) setPhotoPersistenceNotice(
+          `Restored ${restoredCount} saved photo${restoredCount === 1 ? '' : 's'} from this browser.`,
+        )
+      })
+      .catch(() => {
+        if (active) setPhotoPersistenceError('Couldn’t restore saved photos from this browser. You can select them again.')
+      })
+      .finally(() => { if (active) setRestoringPhotos(false) })
+    return () => { active = false }
+  }, [user?.id, existing?.id, draft?.id])
   const [hasDraft, setHasDraft] = useState(Boolean(draft))
   const [draftNotice, setDraftNotice] = useState('')
   const [draftProblem, setDraftProblem] = useState('')
@@ -225,7 +256,7 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
     setPhotoFeedback({ message })
   }
 
-  function onFiles(e) {
+  async function onFiles(e) {
     const picked = [...e.target.files]
     setPhotoFeedback(null)
     e.target.value = ''
@@ -241,21 +272,28 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
       return showFieldError('photos', `You can add up to ${MAX_PHOTOS} photos.`)
     setError('')
     setInvalidField('')
+    setPhotoPersistenceError('')
     const previousPhotos = [...keptPhotos, ...files, ...removedPhotos]
     const nextOrder =
       Math.max(-1, ...previousPhotos.map((photo) => photo.sort_order)) + 1
-    setFiles([
-      ...files,
-      ...picked.map((file, i) => {
-        const id = crypto.randomUUID()
-        return {
-          id,
-          file,
-          sort_order: nextOrder + i,
-          storage_path: `${user.id}/${draftId.current}/${id}.${ACCEPTED_TYPES[file.type]}`,
-        }
-      }),
-    ])
+    const added = picked.map((file, i) => {
+      const id = crypto.randomUUID()
+      return {
+        id,
+        file,
+        sort_order: nextOrder + i,
+        storage_path: `${user.id}/${draftId.current}/${id}.${ACCEPTED_TYPES[file.type]}`,
+      }
+    })
+    setFiles([...files, ...added])
+    if (existing || hasDraft) {
+      try {
+        await Promise.all(added.map(task => saveOwnerDraftPhoto(user.id, draftId.current, task)))
+        setPhotoPersistenceNotice('Selected photos are saved on this device.')
+      } catch {
+        setPhotoPersistenceError('Couldn’t save selected photos on this device. Keep this editor open or select them again before leaving.')
+      }
+    }
   }
 
   const basicsReady =
@@ -305,12 +343,23 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
     ],
   ]
 
-  function removePhoto(photo) {
+  async function removePhoto(photo) {
     if (photo.file) {
       confirmPhotoChange(`${photo.file.name} removed from the draft.`)
-      // An attempted row may exist even when its response was lost.
-      if (photo.attempted)
-        setRemovedPhotos([...removedPhotos, files[photo.index]])
+      const task = files[photo.index]
+      // An attempted upload may have left an object or metadata row even when
+      // the response was lost. Keep its stable ID so removal can reconcile it.
+      if (task?.attempted) {
+        const removal = { ...task, removed: true, canRestore: false }
+        setRemovedPhotos([...removedPhotos, removal])
+        if (existing || hasDraft) {
+          try { await saveOwnerDraftPhoto(user.id, draftId.current, removal) }
+          catch { setPhotoPersistenceError('Couldn’t save this photo removal on this device. Keep this editor open until it is saved.') }
+        }
+      } else if (existing || hasDraft) {
+        try { await deleteOwnerDraftPhoto(user.id, draftId.current, photo.id) }
+        catch { setPhotoPersistenceError('Couldn’t update saved photos on this device. Keep this editor open until it is saved.') }
+      }
       setFiles(files.filter((task) => task.id !== photo.id))
     } else {
       confirmPhotoChange(
@@ -329,7 +378,13 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
       files[photo.index],
       ...files.filter((task) => task.id !== photo.id),
     ]
-    setFiles(reordered.map((task, sort_order) => ({ ...task, sort_order })))
+    const ordered = reordered.map((task, sort_order) => ({ ...task, sort_order }))
+    setFiles(ordered)
+    if (existing || hasDraft) {
+      Promise.all(ordered.map(task => saveOwnerDraftPhoto(user.id, draftId.current, task)))
+        .then(() => setPhotoPersistenceError(''))
+        .catch(() => setPhotoPersistenceError('Couldn’t save the photo order on this device. Keep this editor open until it is saved.'))
+    }
     confirmPhotoChange(`${photo.file.name} is now the cover photo.`)
   }
 
@@ -385,7 +440,7 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
   }
 
   async function handleDraftSave() {
-    if (submitting.current || existing || saved.current) return
+    if (submitting.current || restoringPhotos || existing || saved.current) return
     submitting.current = true
     setBusy(true)
     setDraftProblem('')
@@ -394,6 +449,16 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
     setHasDraft(true)
     try {
       await persistDraft()
+      try {
+        await Promise.all([...files, ...removedPhotos.filter(task => task.file)]
+          .map(task => saveOwnerDraftPhoto(user.id, draftId.current, task)))
+        setPhotoPersistenceError('')
+        if (files.length || removedPhotos.some(task => task.file)) {
+          setPhotoPersistenceNotice('Photos are saved on this device and will be restored when you reopen this draft in this browser.')
+        }
+      } catch {
+        setPhotoPersistenceError('The draft was saved, but its photos could not be saved on this device. Keep this editor open or select them again before leaving.')
+      }
       setDraftNotice('Draft saved. Find it under Private drafts in My listings.')
     } catch (problem) {
       setDraftProblem(draftError(problem))
@@ -405,7 +470,7 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (submitting.current) return
+    if (submitting.current || restoringPhotos) return
     const problem = validate()
     if (problem) return showFieldError(...problem)
     setError('')
@@ -485,11 +550,28 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
         setFiles(uploads.filter((task) => !task.done))
         setRemovedPhotos(removals.filter((task) => !task.done))
       }
+      if (existing || hasDraft) {
+        try {
+          await Promise.all([...uploads, ...removals.filter(task => task.file)]
+            .map(task => saveOwnerDraftPhoto(user.id, draftId.current, task)))
+        } catch {
+          setPhotoPersistenceError('Some photos could not be saved on this device. Keep this editor open while the upload finishes.')
+        }
+      }
       await savePhotoChanges(supabase, {
         listingId: listing.id,
         uploads,
         removals,
         onChange: syncProgress,
+        persistTask: async task => {
+          if (!existing && !hasDraft) return
+          try {
+            if (task.done) await deleteOwnerDraftPhoto(user.id, draftId.current, task.id)
+            else if (task.file) await saveOwnerDraftPhoto(user.id, draftId.current, task)
+          } catch {
+            setPhotoPersistenceError('A photo change could not be saved on this device. Keep this editor open until the upload is confirmed.')
+          }
+        },
       })
       const failed =
         uploads.filter((task) => !task.done).length +
@@ -498,6 +580,10 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
         return setError(
           `Your listing was saved, but ${failed} photo change${failed > 1 ? 's' : ''} didn’t go through. Save again to retry the remaining changes.`,
         )
+      if (existing || hasDraft) {
+        try { await clearOwnerDraftPhotos(user.id, draftId.current) }
+        catch { setPhotoPersistenceNotice('All photos were uploaded, but local copies could not be cleared from this browser.') }
+      }
       navigate(`/listings/${listing.id}`)
     } catch (problem) {
       if (listingPricingErrors.includes(problem?.message)) showFieldError(problem.message === listingPricingErrors[1] ? 'deposit' : 'price', problem.message)
@@ -551,13 +637,13 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
             {!existing && !savedId && (
               <section className="owner-editor__section" aria-label={copy('Private drafts')}>
                 {draft?.source_listing_id && <p>{copy('Review the copied details before publishing. Add only photos you have permission to use.')}</p>}
-                <p className="detail__meta">{copy('Your draft is private. You’ll need to select any unsaved photos again after leaving.')}</p>
-                <button type="button" className="btn" disabled={busy} onClick={handleDraftSave}>{copy('Save private draft')}</button>
+                <p className="detail__meta">{copy('Your draft is private. Selected photos are stored locally in this browser and uploaded when you publish.')}</p>
+                <button type="button" className="btn" disabled={busy || restoringPhotos} onClick={handleDraftSave}>{copy('Save private draft')}</button>
                 {draftNotice && <p role="status">{copy(draftNotice)}</p>}
                 {draftProblem && <p role="alert" className="form-error">{copy(draftProblem)}</p>}
               </section>
             )}
-            <fieldset className="form-controls" disabled={busy}>
+            <fieldset className="form-controls" disabled={busy || restoringPhotos}>
               <legend className="sr-only">Listing details and photos</legend>
               <section
                 className="owner-editor__section"
@@ -880,6 +966,10 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
                     JPEG, PNG or WebP, up to 5 MB each. The first photo is the
                     cover. Photos are public.
                   </span>
+                  {restoringPhotos && <p className="field__hint" role="status">{copy('Restoring saved photos…')}</p>}
+                  {(existing || draft || hasDraft) && <p className="field__hint">{copy('Selected photos are kept in this browser for this editor and uploaded when you save. Clearing browser data removes these local copies.')}</p>}
+                  {photoPersistenceNotice && <p className="field__hint" role="status">{copy(photoPersistenceNotice)}</p>}
+                  {photoPersistenceError && <p className="form-error" role="alert">{copy(photoPersistenceError)}</p>}
                 </div>
                 {photoFeedback && (
                   <p
@@ -1052,7 +1142,7 @@ function ListingEditor({ listing: existing = null, leaseSetupAvailable = false, 
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={busy || catsLoading || Boolean(catsError)}
+                disabled={busy || restoringPhotos || catsLoading || Boolean(catsError)}
               >
                 {busy
                   ? 'Saving…'
