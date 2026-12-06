@@ -1,4 +1,5 @@
 export const LEASE_LISTING_FIELDS = 'rental_arrangement,lease_min_months,lease_max_months,lease_advance_months,viewing_preference'
+export const MAX_RENTAL_CENTAVOS = 999_999_999_999
 
 export const isFixedTerm = listing => listing.rental_arrangement === 'fixed_term'
 
@@ -47,8 +48,14 @@ export function isLeaseQuote(quote, listingId, start, end) {
 }
 
 export function leasePriceInCentavos(amount) {
-  if (!/^(?:\d+|\d*\.\d{1,2})$/.test(amount)) return null
+  if (typeof amount !== 'string' || !/^(?:\d+|\d*\.\d{1,2})$/.test(amount)) return null
   const [whole, fraction = ''] = amount.split('.')
   const cents = Number(whole || 0) * 100 + Number(fraction.padEnd(2, '0'))
-  return validAmount(cents) ? cents : null
+  return validAmount(cents) && cents <= MAX_RENTAL_CENTAVOS ? cents : null
 }
+
+export const listingPricingErrors = [
+  'Enter a positive rental price with up to two decimal places.',
+  'Enter a valid security deposit with up to two decimal places.',
+  'The minimum rental charge exceeds the supported amount.',
+]

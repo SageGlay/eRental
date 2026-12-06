@@ -17,6 +17,9 @@ test('mobile availability recovery is keyboard operable without overflowing the 
   await expect(retry).toBeFocused()
   failing = false
   await page.keyboard.press('Enter')
+  await form.getByLabel('From', { exact: true }).fill('2099-01-10')
+  await form.getByLabel('Until (inclusive)').fill('2099-01-11')
+  await form.getByRole('button', { name: 'Check current quote' }).click()
   await expect(form.getByRole('button', { name: 'Send request' })).toBeEnabled()
   await expect(form.getByLabel('From', { exact: true })).toBeVisible()
   const overflow = await page.evaluate(() => [...document.querySelectorAll('main *')]

@@ -117,13 +117,16 @@ test('failed availability disables booking, retry recovers without losing entere
   await form.getByLabel('Until (inclusive)').fill('2099-01-11')
   await expect(form.getByRole('button', { name: 'Send request' })).toBeDisabled()
   expect(calls(model, '/rest/v1/bookings', 'POST')).toHaveLength(0)
+  expect(calls(model, '/rest/v1/rpc/request_standard_rental', 'POST')).toHaveLength(0)
   failing = false
   await form.getByRole('button', { name: 'Try again' }).click()
+  await form.getByRole('button', { name: 'Check current quote' }).click()
   await expect(form.getByRole('button', { name: 'Send request' })).toBeEnabled()
   await expect(form.getByLabel('From', { exact: true })).toHaveValue('2099-01-10')
   await form.evaluate((node) => { node.requestSubmit(); node.requestSubmit() })
   await expect(page.getByRole('status').filter({ hasText: 'Request sent!' })).toBeVisible()
-  expect(calls(model, '/rest/v1/bookings', 'POST')).toHaveLength(1)
+  expect(calls(model, '/rest/v1/rpc/request_standard_rental', 'POST')).toHaveLength(1)
+  expect(calls(model, '/rest/v1/bookings', 'POST')).toHaveLength(0)
 })
 
 test('a new booking found by the submit-time recheck blocks an overlapping request', async ({ page }) => {
@@ -136,13 +139,15 @@ test('a new booking found by the submit-time recheck blocks an overlapping reque
   })
   await page.goto(`/listings/${LISTING_ID}`)
   const form = page.locator('.request-form')
-  await expect(form.getByRole('button', { name: 'Send request' })).toBeEnabled()
   await form.getByLabel('From', { exact: true }).fill('2099-01-11')
   await form.getByLabel('Until (inclusive)').fill('2099-01-13')
+  await form.getByRole('button', { name: 'Check current quote' }).click()
+  await expect(form.getByRole('button', { name: 'Send request' })).toBeEnabled()
   booked = true
   await form.getByRole('button', { name: 'Send request' }).click()
   await expect(form.getByRole('alert')).toContainText('overlap')
   expect(calls(model, '/rest/v1/bookings', 'POST')).toHaveLength(0)
+  expect(calls(model, '/rest/v1/rpc/request_standard_rental', 'POST')).toHaveLength(0)
 })
 
 test('availability failure during submission never falls through to booking insert', async ({ page }) => {
@@ -153,13 +158,15 @@ test('availability failure during submission never falls through to booking inse
   })
   await page.goto(`/listings/${LISTING_ID}`)
   const form = page.locator('.request-form')
-  await expect(form.getByRole('button', { name: 'Send request' })).toBeEnabled()
   await form.getByLabel('From', { exact: true }).fill('2099-01-11')
   await form.getByLabel('Until (inclusive)').fill('2099-01-13')
+  await form.getByRole('button', { name: 'Check current quote' }).click()
+  await expect(form.getByRole('button', { name: 'Send request' })).toBeEnabled()
   failing = true
   await form.getByRole('button', { name: 'Send request' }).click()
   await expect(form.getByRole('alert')).toContainText('couldn’t check')
   expect(calls(model, '/rest/v1/bookings', 'POST')).toHaveLength(0)
+  expect(calls(model, '/rest/v1/rpc/request_standard_rental', 'POST')).toHaveLength(0)
 })
 
 test('a delayed Load more response from old filters never appears in new results', async ({ page }) => {

@@ -1,5 +1,7 @@
 import { useLocale } from '../context/LocaleContext.jsx'
 import { translateKnown } from '../lib/localization.js'
+import { propertyCopy } from '../lib/propertyCopy.js'
+import { useManilaDay } from '../hooks/useManilaDay.js'
 import {
   useCallback,
   useEffect,
@@ -15,6 +17,7 @@ import {
   STATUS_LABELS,
   estimateAmounts,
   formatRange,
+  hasSupportedStandardCharge,
   setBookingStatus,
   simulateBookingPayment,
   today,
@@ -160,7 +163,8 @@ function PriceBreakdown({ estimate, simulated = false }) {
 
 function BookingCard({ b, role, onChange, onResult }) {
  const {locale}=useLocale()
- const tr=value=>translateKnown(locale,value)
+ const tr=value=>propertyCopy(locale,value)
+  const businessDay = useManilaDay()
   const [confirm, setConfirm] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -177,17 +181,20 @@ function BookingCard({ b, role, onChange, onResult }) {
   const sum = (list) => list.reduce((total, p) => total + Number(p.amount), 0)
   const lease = calendarLease(b.lease_snapshot)
   const estimate = b.lease_snapshot == null ? estimateAmounts(b) : null
+  const invalidCharge = b.lease_snapshot == null && !hasSupportedStandardCharge(b)
+  const datePassed = b.lease_snapshot == null && b.start_date < businessDay
   const canPay = !b.secure_payment_required && !isOwner && b.status === 'accepted' && payments.length === 0
   const actions = []
   if (b.status === 'pending') {
-    if (isOwner)
-      actions.push(['Accept', 'accepted', true], ['Decline', 'rejected', true])
-    else actions.push(['Cancel request', 'cancelled', true])
+    if (isOwner) {
+      if (!invalidCharge && !datePassed) actions.push(['Accept', 'accepted', true])
+      actions.push(['Decline', 'rejected', true])
+    } else actions.push(['Cancel request', 'cancelled', true])
   }
   if (b.status === 'accepted') {
-    if (!b.secure_payment_required && b.start_date > today())
+    if (!b.secure_payment_required && b.start_date > businessDay)
       actions.push(['Cancel booking', 'cancelled', true])
-    if (!b.secure_payment_required && isOwner && b.end_date <= today())
+    if (!b.secure_payment_required && isOwner && b.end_date <= businessDay)
       actions.push(['Mark completed', 'completed', true])
   }
 
@@ -222,6 +229,9 @@ function BookingCard({ b, role, onChange, onResult }) {
   }
 
   async function act(status) {
+    if (status === 'accepted' && b.lease_snapshot == null && b.start_date < today()) {
+      return setError('The rental start date has passed.')
+    }
     if (needsRefresh || !begin()) return
     const payment = status === 'simulate_payment'
     const controller = new AbortController()
@@ -368,6 +378,11 @@ function BookingCard({ b, role, onChange, onResult }) {
           </div>
         </div>
         {b.secure_payment_required && <p className="detail__meta">{tr("Online-only secure rental. Open the rental record to manage the contract, simulated funding, verified handover and eligible return or settlement actions.")}</p>}
+        {b.status === 'pending' && invalidCharge && <p className="notice">{tr(isOwner
+          ? 'This request has an invalid rental price. Decline this request and ask the renter to apply again after the listing price is corrected.'
+          : 'This request has an invalid rental price. Cancel this request and ask the owner to correct the listing price before applying again.')}</p>}
+        {b.status === 'pending' && datePassed && !invalidCharge && <p className="notice">{tr('The rental start date has passed.')}</p>}
+        {b.status === 'accepted' && b.secure_payment_required && invalidCharge && <p className="notice">{tr('The recorded price cannot be used for a secure agreement. Open the rental record to request cancellation if no handover occurred. Use the dispute section if review is needed.')}</p>}
         <ScreeningSummary booking={b} />
         <ApplicationHistory bookingId={b.id} status={b.status} />
         {isOwner && b.status === 'pending' && <ApplicantReputation key={b.id} bookingId={b.id} />}

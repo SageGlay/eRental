@@ -3,6 +3,8 @@ import { useLocale } from '../context/LocaleContext.jsx'
 import { rentalNextStep } from '../lib/rentalNextStep.js'
 import { rentalText } from '../lib/rentalRecordCopy.js'
 import { continuationText } from '../lib/leaseContinuationCopy.js'
+import { formatDate } from '../lib/format.js'
+import { propertyCopy } from '../lib/propertyCopy.js'
 import RentalDisclosure from './RentalDisclosure.jsx'
 import Icon from './Icon.jsx'
 import '../styles/rental-progress.css'
@@ -44,7 +46,7 @@ export function RentalProgressSummary({ stage, title, detail, icon = 'clock', ne
 
 export default function RentalProgressGuide({ booking, state, owner, selfService, lifecycle }) {
   const { locale } = useLocale()
-  const tr = (message) => continuationText(locale, rentalText(locale, message))
+  const tr = (message) => propertyCopy(locale, continuationText(locale, rentalText(locale, message)))
   const next = rentalNextStep(booking, state, owner, selfService, lifecycle)
   const stageIndex = steps.findIndex(([key]) => key === next.stage)
   const closedNormally = next.stage === 'closed' && !state?.settlement?.negotiated
@@ -64,7 +66,9 @@ export default function RentalProgressGuide({ booking, state, owner, selfService
   }
 
   return (
-    <RentalProgressSummary stage={tr(currentStage)} title={tr(next.title)} detail={tr(next.detail)} icon={closedNormally ? 'check' : 'clock'} needsReview={needsReview}>
+    <RentalProgressSummary stage={tr(currentStage)} title={tr(next.title)}
+      detail={next.date ? <>{tr(next.detail)} <time dateTime={next.date}>{formatDate(next.date)}</time> ({tr('Philippine time')}).</> : tr(next.detail)}
+      icon={closedNormally ? 'check' : 'clock'} needsReview={needsReview}>
       <RentalDisclosure className="rental-progress__details" label={tr('Rental stages')}>
         <ol className="rental-progress__steps" aria-label={tr('Rental progress')}>
           {steps.map(([key, label], index) => {

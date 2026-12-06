@@ -4,7 +4,8 @@ import { propertyCopy } from '../lib/propertyCopy.js'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { calendarDays, shiftMonth } from '../lib/availabilityCalendar.js'
-import { formatRange, today } from '../lib/bookings.js'
+import { formatRange } from '../lib/bookings.js'
+import { useManilaDay } from '../hooks/useManilaDay.js'
 import { listingAvailabilityText } from '../lib/listingAvailabilityCopy.js'
 import '../styles/availability-calendar.css'
 
@@ -29,7 +30,8 @@ export default function AvailabilityCalendar({ ranges, listingAvailable, refresh
   const dayLabel = new Intl.DateTimeFormat(tag, { dateStyle: 'full', timeZone: 'UTC' })
   const weekdayLabel = new Intl.DateTimeFormat(tag, { weekday: 'short', timeZone: 'UTC' })
   const weekdays = Array.from({ length: 7 }, (_, day) => weekdayLabel.format(new Date(Date.UTC(2026, 0, 4 + day))))
-  const currentDate = asOf || today()
+  const manilaDay = useManilaDay()
+  const currentDate = asOf ?? manilaDay
   const currentMonth = currentDate.slice(0, 7)
   const [monthOffset, setMonthOffset] = useState(0)
   const month = shiftMonth(currentMonth, monthOffset)

@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
+import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabaseClient.js'
 import {formatPrice,formatDate} from '../lib/format.js'
 import {secureContractSummary,fundingRows} from '../lib/secureContract.js'
@@ -27,8 +28,10 @@ import {checkoutState} from '../lib/secureCheckout.js'
 import {checkoutAllowed,checkoutResult} from '../lib/checkoutSession.js'
 import {completeSandboxCheckout} from '../lib/selfServiceCheckout.js'
 import {calendarLease,leaseText} from '../lib/leasePresentation.js'
-import {formatRange} from '../lib/bookings.js'
+import {formatRange,hasSupportedStandardCharge} from '../lib/bookings.js'
+import {propertyCopy} from '../lib/propertyCopy.js'
 import {photoUrl,sortedPhotos} from '../lib/photos.js'
+import {useManilaDay} from '../hooks/useManilaDay.js'
 const selfService=__ERENTAL_SELF_SERVICE_SANDBOX__
 import '../styles/availability-calendar.css'
 import '../styles/secure-agreement.css'
@@ -182,6 +185,7 @@ export default function SecureRentalContract({booking,owner}){
  }
  function publish(e){
   e.preventDefault();setError('')
+  if (invalidRentalCharge) return
   const note=terms.trim()
   const installments = applicationLease?.schedule.length ?? count
   if (booking.lease_snapshot != null && !applicationLease) { setError('Lease terms unavailable'); return }
@@ -191,10 +195,11 @@ export default function SecureRentalContract({booking,owner}){
   setDecision(attempt.current)
  }
  const a=state?.agreement,s=state?.summary,c=a?.secure_contract
+ const invalidRentalCharge = !a && booking.status === 'accepted' && booking.lease_snapshot == null && !hasSupportedStandardCharge(booking)
  const applicationLease=calendarLease(booking.lease_snapshot)
  const contractLease=calendarLease(c?.lease_billing)
  const leaseLabel=message=>leaseText(locale,message)
- const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+ const today=useManilaDay()
  const actionLabel = decision?.kind === 'checkout' ? 'Proceed to checkout'
   : decision?.kind === 'publish' ? 'Publish agreement'
   : 'Accept this agreement'
@@ -202,7 +207,8 @@ export default function SecureRentalContract({booking,owner}){
   : decision?.kind === 'publish' ? 'Publish agreement?'
   : 'Accept the digital agreement?'
  const waitingForInitialPayment = booking.status === 'accepted' && !state?.cancelling && !state?.disputed && !state?.held
- const scheduleIntroduction = s?.mutual && !state?.settlement && (s.readyForHandoverReview
+ const initialFundingConfirmed = Boolean(s?.readyForHandoverReview)
+ const scheduleIntroduction = s?.mutual && !state?.settlement && (initialFundingConfirmed
   ? (booking.renewal_of
     ? 'Initial funding confirmed. Review the possession and release records below.'
     : 'Initial funding confirmed. Review the handover and release records below.')
@@ -220,7 +226,7 @@ export default function SecureRentalContract({booking,owner}){
     state={state}
     owner={owner}
     selfService={selfService}
-    lifecycle={{ handover: handoverProgress, returns: returnProgress, disputes: disputeProgress }}
+    lifecycle={{ handover: handoverProgress, returns: returnProgress, disputes: disputeProgress, invalidRentalCharge }}
    />
    <div className="rental-workspace__feedback" ref={feedback}>
     {error && <p role="alert" tabIndex={-1} className="form-error">{leaseLabel(tr(error))}</p>}
@@ -397,7 +403,8 @@ export default function SecureRentalContract({booking,owner}){
      <section className="rental-section" aria-labelledby="secure-agreement-heading">
       <h2 id="secure-agreement-heading">{applicationLease ? leaseLabel('Digital lease agreement') : tr('Digital agreement')}</h2>
       <p>{tr('No agreement has been published.')}</p>
-      {owner && booking.status === 'accepted' && !state.settlement && !state.cancelling && !state.disputed && (
+      {invalidRentalCharge && <p><Link to="#rental-return-heading">{propertyCopy(locale, 'Review pre-handover cancellation')}</Link></p>}
+      {owner && booking.status === 'accepted' && !invalidRentalCharge && !state.settlement && !state.cancelling && !state.disputed && (
        <form onSubmit={publish}>
         <fieldset disabled={busy}>
          <legend>{tr('Prepare digital agreement')}</legend>
@@ -422,7 +429,7 @@ export default function SecureRentalContract({booking,owner}){
      </section>
     )}
 
-   {state && !state.failed && <CustodyRecord key={id} booking={{ ...booking, status: state.settlement?.outcome || booking.status }} owner={owner} onProgress={setHandoverProgress} ready={Boolean(s?.readyForHandoverReview) && !state.cancelling && !state.settlement} />}
+   {state && !state.failed && <CustodyRecord key={id} booking={{ ...booking, status: state.settlement?.outcome || booking.status }} owner={owner} onProgress={setHandoverProgress} ready={initialFundingConfirmed && waitingForInitialPayment && !state.settlement} />}
    {state && !state.failed && <SecureReturnSettlement key={id + '-return'} booking={booking} owner={owner} settlement={state.settlement} onProgress={setReturnProgress} />}
    <SecureDispute booking={booking} closed={Boolean(state?.settlement)} onProgress={setDisputeProgress} />
    <RentalDisclosure className="rental-section" label={tr('Transaction history')}>

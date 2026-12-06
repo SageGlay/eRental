@@ -9,7 +9,7 @@ const attemptId = '90000000-0000-4000-8000-000000000005'
 const requestId = '90000000-0000-4000-8000-000000000007'
 const depositAttemptId = '90000000-0000-4000-8000-000000000008'
 
-export async function mockRental(page, { failed = false, mutual = true, held = false, legacy = false, owner = false, disputed = false } = {}) {
+export async function mockRental(page, { failed = false, mutual = true, held = false, legacy = false, owner = false, disputed = false, invalidPrice = false } = {}) {
   const checkoutWrites = []
   let paymentStatus = held ? 'succeeded' : 'pending'
   const dispute = { id: '90000000-0000-4000-8000-000000000006', status: 'open', category: 'other' }
@@ -36,11 +36,11 @@ export async function mockRental(page, { failed = false, mutual = true, held = f
   await mockMarketplace(page, async (route, { url, method, body }) => {
     const path = url.pathname
     if (method === 'OPTIONS') return false
-    if (path === '/rest/v1/bookings') await json(route, { id: bookingId, secure_payment_required: !legacy, status: 'accepted', renter_id: owner ? '22222222-2222-4222-8222-222222222222' : '11111111-1111-4111-8111-111111111111', owner_id: owner ? '11111111-1111-4111-8111-111111111111' : '22222222-2222-4222-8222-222222222222', start_date: '2026-12-14', end_date: '2026-12-16', listings: { title: 'Fujifilm camera kit' }, price: 500, price_period: 'day', deposit: 500 })
-    else if (path === '/rest/v1/rental_agreements') await json(route, url.searchParams.has('order') ? [agreement] : agreement)
+    if (path === '/rest/v1/bookings') await json(route, { id: bookingId, secure_payment_required: !legacy, status: 'accepted', renter_id: owner ? '22222222-2222-4222-8222-222222222222' : '11111111-1111-4111-8111-111111111111', owner_id: owner ? '11111111-1111-4111-8111-111111111111' : '22222222-2222-4222-8222-222222222222', start_date: '2026-12-14', end_date: '2026-12-16', listings: { title: 'Fujifilm camera kit' }, price: invalidPrice ? 0 : 500, price_period: 'day', deposit: 500 })
+    else if (path === '/rest/v1/rental_agreements') await json(route, url.searchParams.has('order') ? (invalidPrice ? [] : [agreement]) : (invalidPrice ? null : agreement))
     else if (path === '/rest/v1/rental_handovers') await json(route, [])
     else if (path === '/rest/v1/secure_payment_obligations') {
-      await json(route, [obligationFor(depositId, 'deposit', 0, 50000, held), obligationFor(obligationId, 'rental', 1, 150000, paymentStatus === 'succeeded')])
+      await json(route, invalidPrice ? [] : [obligationFor(depositId, 'deposit', 0, 50000, held), obligationFor(obligationId, 'rental', 1, 150000, paymentStatus === 'succeeded')])
     } else if (path === '/rest/v1/rpc/secure_transaction_reconciliation') {
       const funded = (paymentStatus === 'succeeded' ? 150000 : 0) + (held ? 50000 : 0)
       await json(route, { balanced: !failed, funded_centavos: funded, held_centavos: funded, released_centavos: 0, refunded_centavos: 0, deducted_centavos: 0 })
@@ -59,6 +59,18 @@ export async function mockRental(page, { failed = false, mutual = true, held = f
 }
 
 export const rentalPath = '/rentals/' + bookingId
+
+test('an accepted historical zero-price rental offers cancellation review and cannot publish an agreement', async ({ page }) => {
+  await mockRental(page, { owner: true, invalidPrice: true })
+  await page.goto(rentalPath)
+  await expect(page.getByText('Review the recorded rental price', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review agreement before publishing' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Review pre-handover cancellation' }).click()
+  await expect(page).toHaveURL(/#rental-return-heading$/)
+  await expect(page.getByRole('heading', { name: 'Return and settlement' })).toBeFocused()
+  await page.getByText('Request pre-handover cancellation', { exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Request cancellation review' })).toBeVisible()
+})
 
 test('rental layout keeps terms visible while the history stays available', async ({ page }) => {
   await mockRental(page)
