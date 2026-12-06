@@ -40,10 +40,20 @@ before(async () => {
   const obligation = await db.query(`SELECT id FROM public.secure_payment_obligations WHERE booking_id='${booking}' AND kind='rental'`)
   const attempt = await run(renter,`SELECT public.begin_sandbox_checkout('${obligation}','${uuid(20)}')`)
   assert.equal(await run(null,`SELECT public.complete_self_service_sandbox('${renter}','${session}','${attempt}','succeeded')`,'service_role'),'succeeded')
-  // Synthetic historical records only: never write a legacy handover in production.
+  // Seed a separate grandfathered booking to model records from before
+  // secure checkout. Only the historical INSERT bypasses current-write guards,
+  // inside this network-isolated disposable database; all policy reads are normal.
+  const historical = uuid(23)
   await db.query(`
+    BEGIN;
+    SET LOCAL session_replication_role = replica;
+    INSERT INTO public.bookings(id,listing_id,owner_id,renter_id,start_date,end_date,
+      price,price_period,deposit,status,secure_payment_required)
+    VALUES ('${historical}','${listing}','${owner}','${renter}',(${start})-21,(${start})-20,
+      100,'day',0,'completed',false);
+    COMMIT;
     INSERT INTO public.rental_handovers(booking_id,stage,condition,notes,recorded_by)
-      VALUES ('${booking}','check_in','good','Historical fixture','${owner}');
+      VALUES ('${historical}','check_in','good','Historical fixture','${owner}');
     INSERT INTO public.marketplace_user_reports(id,reporter_id,subject_id,reason,details)
       VALUES ('${uuid(21)}','${owner}','${renter}','other','Synthetic report'),
              ('${uuid(22)}','${owner}','${admin}','other','Synthetic conflict-of-interest report');
