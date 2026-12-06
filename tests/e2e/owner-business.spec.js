@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { apiError, calls, fillListing, json, listing, LISTING_ID, mockMarketplace, test, USER_ID } from './fixtures.js'
+import { apiError, calls, fillListing, json, listing, LISTING_ID, mockMarketplace, png, test, USER_ID } from './fixtures.js'
 
 const draftRoute = '/rest/v1/owner_listing_drafts'
 const rpc = name => '/rest/v1/rpc/' + name
