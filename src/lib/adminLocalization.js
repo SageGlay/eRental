@@ -1,6 +1,18 @@
 import { translateKnown } from './localization.js'
 
 const authoredFilipino = {
+  "Settlement requirements not confirmed": "Hindi pa kumpirmado ang mga kinakailangan sa settlement",
+  "Mutual cancellation not confirmed": "Hindi pa kumpirmado ng parehong partido ang pagkansela",
+  "Return acknowledgment required": "Kailangang kilalanin ang pagsasauli",
+  "Awaiting rental end date": "Hinihintay ang petsa ng pagtatapos ng rental",
+  "Settlement unavailable. An independent administrator must review the rental.": "Hindi available ang settlement. Kailangang suriin ng administrator na hindi kasali sa rental.",
+  "Payment records require reconciliation before settlement.": "Kailangang pagtugmain ang mga tala ng bayad bago ang settlement.",
+  "Settlement requires the rental end date, verified return and all rental releases.": "Kailangan ang petsa ng pagtatapos, kumpirmadong pagsasauli at lahat ng rental release bago ang settlement.",
+  "The deduction is not supported by accepted return evidence.": "Hindi sinusuportahan ng tinanggap na ebidensya ng pagsasauli ang bawas.",
+  "Both participants must confirm that no item transfer occurred before cancellation.": "Kailangang kumpirmahin ng parehong partido na walang naganap na pag-abot ng item bago ang pagkansela.",
+  "A settlement is already recorded. Refresh the queue to review the result.": "May nakatalang settlement na. I-refresh ang listahan para suriin ang resulta.",
+  "Only administrators who are not rental participants can settle a rental. The server checks all requirements before recording a decision.": "Tanging mga administrator na hindi kasali sa rental ang maaaring magtapos nito. Sinusuri ng server ang lahat ng kinakailangan bago itala ang desisyon.",
+  "Final settlement becomes available for review on the rental end date (Philippine time). Other requirements still apply.": "Maaaring suriin ang huling settlement sa petsa ng pagtatapos ng rental (oras sa Pilipinas). Nalalapat pa rin ang iba pang kinakailangan.",
   'Support queue': 'Mga ticket na susuriin',
   'Automation monitoring': 'Pagsubaybay sa awtomasyon',
   'Checking automation status…': 'Sinusuri ang katayuan ng awtomasyon…',
