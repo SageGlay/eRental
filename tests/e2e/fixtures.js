@@ -12,21 +12,21 @@ export const listing = {
 export const png = { name: 'camera.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=', 'base64') }
 export const json = (route, data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data), headers: { 'access-control-allow-origin': '*' } })
 export const apiError = (route, message = 'Temporarily unavailable', status = 503, code = 'TEST_FAILURE') => json(route, { message, code }, status)
-export function sessionFor(userId = USER_ID) {
-  const exp = Math.floor(Date.now() / 1000) + 3600
+export function sessionFor(userId = USER_ID, now = Date.now()) {
+  const exp = Math.floor(now / 1000) + 3600
   const user = { id: userId, email: 'renter@example.test', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }
   const token = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' })) + '.' + btoa(JSON.stringify({ sub: userId, exp })) + '.fixture'
   return { access_token: token, refresh_token: 'fixture-refresh', expires_at: exp, expires_in: 3600, token_type: 'bearer', user }
 }
 
-export async function mockMarketplace(page, override = async () => false, { signedIn = true, realtime = false } = {}) {
+export async function mockMarketplace(page, override = async () => false, { signedIn = true, realtime = false, sessionTime = Date.now() } = {}) {
   const model = { listing: structuredClone(listing), listings: new Map(), photos: [], calls: [] }
   if (signedIn) {
     await page.addInitScript(({ session }) => {
       if (localStorage.getItem('fixture-seeded')) return
       localStorage.setItem('fixture-seeded', 'true')
       localStorage.setItem('sb-test-project-auth-token', JSON.stringify(session))
-    }, { session: sessionFor() })
+    }, { session: sessionFor(USER_ID, sessionTime) })
   }
   if (!realtime) await page.routeWebSocket('wss://test-project.supabase.co/**', (socket) => socket.close({ code: 1008 }))
   await page.route('https://fonts.googleapis.com/**', (route) => route.fulfill({ body: '', contentType: 'text/css' }))

@@ -22,7 +22,7 @@ const overview = {
   })),
 }
 
-function adminFixture(page, handlers) {
+function adminFixture(page, handlers, sessionTime = Date.now()) {
   return mockMarketplace(page, async (route, { url, method }) => {
     if (method === 'OPTIONS') return false
     if (url.pathname === '/rest/v1/rpc/is_admin') {
@@ -33,7 +33,7 @@ function adminFixture(page, handlers) {
     if (!handler) return false
     await handler(route, route.request().postDataJSON())
     return true
-  })
+  }, { sessionTime })
 }
 
 test('admin workspace fits seven viewport widths and withholds unreconciled financial totals', async ({ page }) => {
@@ -176,7 +176,8 @@ test('direct access to admin routes still requires the administrator role', asyn
 })
 
 test('settlement keeps a disputed deduction locked to zero', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-12-09T01:00:00Z') })
+  const time = new Date('2026-12-09T01:00:00Z')
+  await page.clock.install({ time })
   let recorded = false
   const settlement = '/rest/v1/rpc/finalize_secure_transaction'
   const model = await adminFixture(page, {
@@ -186,7 +187,7 @@ test('settlement keeps a disputed deduction locked to zero', async ({ page }) =>
       return_record: { condition: 'good', notes: 'Camera returned.', claim_centavos: 7000, renter_response: 'dispute' },
     }]),
     [settlement]: route => { recorded = true; return json(route, null) },
-  })
+  }, time.getTime())
   await page.goto('/admin/settlements')
   await page.getByRole('button', { name: 'Review return settlement' }).click()
   const dialog = page.getByRole('dialog', { name: 'Confirm final sandbox settlement' })
@@ -233,7 +234,8 @@ test('dispute proposals require another administrator and the elapsed appeal win
 })
 
 test('settlement waits for Manila midnight while keeping return evidence available', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-12-08T15:59:10Z') })
+  const time = new Date('2026-12-08T15:59:10Z')
+  await page.clock.install({ time })
   const mutation = '/rest/v1/rpc/finalize_secure_transaction'
   const model = await adminFixture(page, {
     '/rest/v1/rpc/secure_settlement_queue': route => json(route, [{
@@ -242,7 +244,7 @@ test('settlement waits for Manila midnight while keeping return evidence availab
       return_record: { condition: 'good', notes: 'Camera returned.', claim_centavos: 0, renter_response: 'accept' },
     }]),
     [mutation]: route => json(route, null),
-  })
+  }, time.getTime())
   await page.goto('/admin/settlements')
   const review = page.getByRole('button', { name: 'Review return settlement' })
   await expect(page.getByText('Awaiting rental end date', { exact: true })).toBeVisible()
@@ -257,14 +259,15 @@ test('settlement waits for Manila midnight while keeping return evidence availab
 })
 
 test('a future rental with mutual no-transfer cancellation remains reviewable', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-12-07T01:00:00Z') })
+  const time = new Date('2026-12-07T01:00:00Z')
+  await page.clock.install({ time })
   await adminFixture(page, {
     '/rest/v1/rpc/secure_settlement_queue': route => json(route, [{
       booking_id: BOOKING, title: 'Weekend camera kit', end_date: '2026-12-09',
       funded: 50000, released: 0, pending_attempts: 0,
       cancellation: { confirmed_at: '2026-12-07T00:00:00Z', reason: 'Both participants agreed.' },
     }]),
-  })
+  }, time.getTime())
   await page.goto('/admin/settlements')
   await expect(page.getByRole('button', { name: 'Review full refund and cancellation' })).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Review return settlement' })).toHaveCount(0)
