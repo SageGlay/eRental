@@ -165,3 +165,42 @@ test('a zero-row profile update is not reported as a successful save, and entere
   await expect(page.getByLabel('Display name')).toHaveValue('Changed name')
   await expect(page.getByText('Profile saved.')).toHaveCount(0)
 })
+
+test('duplicate same-session sign-in events preserve the profile editor and avoid repeated authorization queries', async ({ page }) => {
+  const model = await mockMarketplace(page)
+  await page.goto('/profile')
+  const name = page.getByLabel('Display name')
+  await expect(name).toHaveValue(profile.display_name)
+  await expect.poll(() => calls(model, '/rest/v1/rpc/is_admin', 'POST').length).toBeGreaterThan(0)
+  await name.fill('Unsaved local edit')
+  const before = {
+    profiles: calls(model, '/rest/v1/profiles', 'GET').length,
+    admin: calls(model, '/rest/v1/rpc/is_admin', 'POST').length,
+  }
+  await page.evaluate(async () => {
+    const key = 'sb-test-project-auth-token'
+    const session = JSON.parse(localStorage.getItem(key))
+    const channel = new BroadcastChannel(key)
+    try {
+      for (let i = 0; i < 3; i++) {
+        channel.postMessage({ event: 'SIGNED_IN', session })
+        await new Promise(resolve => setTimeout(resolve, 150))
+      }
+    } finally { channel.close() }
+  })
+  await expect(name).toHaveValue('Unsaved local edit')
+  expect(calls(model, '/rest/v1/profiles', 'GET')).toHaveLength(before.profiles)
+  expect(calls(model, '/rest/v1/rpc/is_admin', 'POST')).toHaveLength(before.admin)
+
+  // Positive control: a user update still invalidates authorization and profile
+  // snapshots even if the session credentials have not changed.
+  await page.evaluate(() => {
+    const key = 'sb-test-project-auth-token'
+    const session = JSON.parse(localStorage.getItem(key))
+    const channel = new BroadcastChannel(key)
+    channel.postMessage({ event: 'USER_UPDATED', session })
+    channel.close()
+  })
+  await expect.poll(() => calls(model, '/rest/v1/rpc/is_admin', 'POST').length).toBeGreaterThan(before.admin)
+  await expect.poll(() => calls(model, '/rest/v1/profiles', 'GET').length).toBeGreaterThan(before.profiles)
+})
