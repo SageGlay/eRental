@@ -87,3 +87,30 @@ test('Storage dry run reports age groups only and cannot run with partial end-us
   assert.equal(await db.query('SELECT count(*) FROM storage.objects'), '4')
   await assert.rejects(db.query(asUser(null, inventory, 'anon')), /permission denied|row-level security/i)
 })
+
+test('full migration chain preserves the reviewed access boundaries', async () => {
+  const audit = read('supabase/diagnostics/access_boundary_audit.sql')
+  assert.deepEqual(JSON.parse(await db.query(audit)), [])
+  // Inject regressions in the disposable fixture, never in production.
+  try {
+    await db.query(`
+      CREATE TABLE public.boundary_test_unprotected (id integer);
+      CREATE FUNCTION public.boundary_test_guest() RETURNS integer
+        LANGUAGE sql SECURITY DEFINER SET search_path TO '' AS 'SELECT 1';
+      GRANT EXECUTE ON FUNCTION public.boundary_test_guest() TO anon;
+      CREATE TABLE erental_events.boundary_test_private (id integer);
+      GRANT SELECT (id) ON erental_events.boundary_test_private TO authenticated;
+    `)
+    const findings = JSON.parse(await db.query(audit))
+    assert.ok(findings.some(row => row.kind === 'public_table_without_rls' && row.object === 'boundary_test_unprotected'))
+    assert.ok(findings.some(row => row.kind === 'unexpected_guest_definer' && row.object === 'boundary_test_guest()'))
+    assert.ok(findings.some(row => row.kind === 'private_table_client_grant' && row.object === 'boundary_test_private'))
+  } finally {
+    await db.query(`
+      DROP TABLE IF EXISTS public.boundary_test_unprotected;
+      DROP FUNCTION IF EXISTS public.boundary_test_guest();
+      DROP TABLE IF EXISTS erental_events.boundary_test_private;
+    `)
+  }
+  assert.deepEqual(JSON.parse(await db.query(audit)), [])
+})

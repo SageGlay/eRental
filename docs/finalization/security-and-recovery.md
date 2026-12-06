@@ -36,3 +36,11 @@ The database continues to ship with rental reminders and transactional email dis
 5. Keep the draft open until production rollout is authorized and the deployment owner has confirmed the recovery and release checks.
 
 [Supabase database backups](https://supabase.com/docs/guides/platform/backups) · [Supabase Storage S3 authentication](https://supabase.com/docs/guides/storage/s3/authentication)
+
+## Milestone 20 access-boundary baseline
+
+The read-only [access boundary audit](../../supabase/diagnostics/access_boundary_audit.sql) checks public-table RLS, private schema table and column grants, direct client TRUNCATE, exposed views, privileged-function search paths, the exact guest-callable SECURITY DEFINER signatures and private bucket configuration. Run it as a database operator; a reviewed baseline returns an empty JSON array. The disposable PostgreSQL test also injects synthetic permission regressions to verify detection.
+
+An empty result is a catalog baseline, not proof that every RPC enforces actor and object-level permissions. Changes to the guest allowlist must be individually reviewed with tests for hidden listings and private records. Review authenticated RPCs individually; do not revoke all privileged RPC grants or add permissive policies to private tables just to silence advisor warnings.
+
+The December 7, 2026 Philippine-time hosted audit found no boundary exceptions and the private Storage inventory reported ten linked objects, zero missing references and zero unreferenced metadata rows across the five private buckets. Object bytes and authenticated HTTP access were not independently verified. Prioritize leaked-password protection, individual privileged RPC authorization, RLS expression optimization and frequently used foreign-key indexes. Keep data and indexes until workload evidence and reviewed changes justify modification. Backup and isolated restoration remain separate requirements.
