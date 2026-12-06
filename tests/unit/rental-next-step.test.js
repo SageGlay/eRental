@@ -71,3 +71,12 @@ test('a closed handover window does not hide recorded administrator review',()=>
  l.handover.eligibility={status:'ended'}
  assert.equal(next(l,true).title,'Awaiting handover review')
 })
+
+test('an acknowledged return before its end date explains the settlement wait',()=>{
+ const lifecycle=evidence(approvedRow,{renter_response:'accept'})
+ const booking={...b,end_date:'2026-12-07'}
+ const early=rentalNextStep(booking,funded,true,false,lifecycle,'2026-12-06')
+ assert.deepEqual(early,{stage:'settlement',title:'Awaiting rental end date',detail:'Return acknowledged. Settlement cannot be finalized before',date:'2026-12-07'})
+ assert.equal(rentalNextStep(booking,funded,false,false,lifecycle,'2026-12-07').title,'Awaiting settlement review')
+ assert.match(rentalNextStep(booking,funded,false,false,lifecycle,'2026-12-07').detail,/independent administrator/)
+})

@@ -1,4 +1,6 @@
 import { useId } from 'react'
+import { Link } from 'react-router-dom'
+import { useManilaDay } from '../hooks/useManilaDay.js'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { rentalNextStep } from '../lib/rentalNextStep.js'
 import { rentalText } from '../lib/rentalRecordCopy.js'
@@ -47,7 +49,16 @@ export function RentalProgressSummary({ stage, title, detail, icon = 'clock', ne
 export default function RentalProgressGuide({ booking, state, owner, selfService, lifecycle }) {
   const { locale } = useLocale()
   const tr = (message) => propertyCopy(locale, continuationText(locale, rentalText(locale, message)))
-  const next = rentalNextStep(booking, state, owner, selfService, lifecycle)
+  const day = useManilaDay()
+  const next = rentalNextStep(booking, state, owner, selfService, lifecycle, day)
+  const destination = ({
+    agreement: ['secure-agreement-heading', 'View digital agreement'],
+    funding: ['secure-payment-schedule', 'View payment schedule'],
+    handover: ['rental-handover-heading', 'View handover details'],
+    active: ['rental-return-heading', 'View return and settlement'],
+    return: ['rental-return-heading', 'View return and settlement'],
+    settlement: ['rental-return-heading', 'View return and settlement'],
+  })[next.stage]
   const stageIndex = steps.findIndex(([key]) => key === next.stage)
   const closedNormally = next.stage === 'closed' && !state?.settlement?.negotiated
     && state?.settlement?.outcome === 'completed'
@@ -69,6 +80,7 @@ export default function RentalProgressGuide({ booking, state, owner, selfService
     <RentalProgressSummary stage={tr(currentStage)} title={tr(next.title)}
       detail={next.date ? <>{tr(next.detail)} <time dateTime={next.date}>{formatDate(next.date)}</time> ({tr('Philippine time')}).</> : tr(next.detail)}
       icon={closedNormally ? 'check' : 'clock'} needsReview={needsReview}>
+      {destination && <div className="rental-workspace__actions"><Link className="btn btn-ghost" to={'#' + destination[0]}>{tr(destination[1])}</Link></div>}
       <RentalDisclosure className="rental-progress__details" label={tr('Rental stages')}>
         <ol className="rental-progress__steps" aria-label={tr('Rental progress')}>
           {steps.map(([key, label], index) => {

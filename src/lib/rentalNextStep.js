@@ -2,7 +2,7 @@ import { handoverEligibilityNotice } from './secureHandover.js'
 
 // Presentation only. Never infer physical possession or authorize a mutation
 // from this summary; the server and detailed handover/return records decide.
-export function rentalNextStep(booking, state, owner, selfService=false, lifecycle=null) {
+export function rentalNextStep(booking, state, owner, selfService=false, lifecycle=null, businessDay=null) {
  if (!state || state.failed) return {stage:'unavailable',title:'Progress not confirmed',detail:'Refresh the secure records before taking another action.'}
  if (state.settlement?.continuation_id) return {stage:'closed',title:'Closed through continued occupancy',detail:'The original deposit was fully refunded in the simulation. Possession continued under the linked term.'}
  if (state.settlement) return state.settlement.negotiated
@@ -36,7 +36,10 @@ export function rentalNextStep(booking, state, owner, selfService=false, lifecyc
  if(r.returnRecord){
   const response=r.returnRecord.renter_response
   if(response==='dispute')return {stage:'review',title:'Return claim disputed',detail:'The recorded return claim requires review. Check the return and dispute sections for the next action.'}
-  if(response==='accept')return {stage:'settlement',title:'Awaiting settlement review',detail:'The return and claim have been acknowledged. An administrator must review the records before settlement.'}
+  if(response==='accept'){
+   if (businessDay && booking.end_date > businessDay) return {stage:'settlement',title:'Awaiting rental end date',detail:'Return acknowledged. Settlement cannot be finalized before',date:booking.end_date}
+   return {stage:'settlement',title:'Awaiting settlement review',detail:'The return and claim have been acknowledged. An independent administrator must review the records before settlement.'}
+  }
   if(response!=null)return {stage:'unavailable',title:'Return status not confirmed',detail:'Refresh the return record before continuing.'}
   return {stage:'return',title:'Return evidence recorded',detail:owner?'The renter needs to review the recorded condition and proposed deduction.':'Review the return evidence and confirm the return and condition, or dispute the claim.'}
  }
