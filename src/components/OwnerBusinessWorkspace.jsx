@@ -9,6 +9,7 @@ import LoadError from './LoadError.jsx'
 import '../styles/owner-business-workspace.css'
 
 const PAGE_SIZE = 50
+const LISTING_OPTIONS_SIZE = 48
 const blockLabel = {
   maintenance: 'Maintenance', renovation: 'Renovation', personal: 'Personal use',
   closure: 'Temporary closure', other: 'Other block',
@@ -101,15 +102,36 @@ function defaultRange(view) {
   }
 }
 
-export function OwnerSchedule({ view, listings }) {
+export function OwnerSchedule({ view }) {
   const { locale } = useLocale()
   const tr = text => ownerBusinessText(locale, text)
   const [request, setRequest] = useState(() => ({ ...defaultRange(view), p_listing: null, p_view: view, p_page: 0 }))
   const [start, setStart] = useState(request.p_start)
   const [end, setEnd] = useState(request.p_end)
-  const [listing, setListing] = useState('')
+  const [listing, setListing] = useState(null)
+  const [appliedListing, setAppliedListing] = useState(null)
+  const [listingSearch, setListingSearch] = useState('')
+  const [filter, setFilter] = useState({ query: '', cursors: [null] })
   const [error, setError] = useState('')
   const heading = useRef(null)
+  const selector = useRef(null)
+  const loadOptions = useCallback(async signal => {
+    const cursor = filter.cursors.at(-1)
+    const { data, error } = await supabase.rpc('owner_portfolio_listing_choices', {
+      p_query: filter.query, p_after_title: cursor?.title ?? null, p_after_id: cursor?.id ?? null,
+    }).abortSignal(signal)
+    if (error || !Array.isArray(data?.rows) || data.rows.length > LISTING_OPTIONS_SIZE ||
+      typeof data.has_more !== 'boolean' || (data.has_more && !data.rows.length)) {
+      throw Error('Unavailable')
+    }
+    return data
+  }, [filter])
+  const choices = useWorkspaceResource(loadOptions, 'Couldn’t load listing options.')
+  const optionRows = choices.state?.data?.rows ?? []
+  const chosen = listing && (optionRows.find(item => item.id === listing.id) ?? listing)
+  const options = chosen && !optionRows.some(item => item.id === chosen.id) ? [chosen, ...optionRows] : optionRows
+  const canGoBack = filter.cursors.length > 1
+  const canGoForward = choices.state?.data?.has_more === true
   const load = useCallback(async signal => {
     const { data, error } = await supabase.rpc('owner_portfolio_schedule', request).abortSignal(signal)
     if (error || !Array.isArray(data?.rows) || data.rows.length > PAGE_SIZE || typeof data.has_more !== 'boolean') {
@@ -119,12 +141,24 @@ export function OwnerSchedule({ view, listings }) {
   }, [request])
   const data = useWorkspaceResource(load, 'Couldn’t load these records.')
 
+  function searchListings(event) {
+    event.preventDefault()
+    setFilter({ query: listingSearch.trim(), cursors: [null] })
+  }
+
+  function pageListingOptions(direction) {
+    setFilter(previous => ({ ...previous, cursors: direction === 'next'
+      ? [...previous.cursors, optionRows.at(-1)] : previous.cursors.slice(0, -1) }))
+    selector.current?.focus()
+  }
+
   function apply(event) {
     event.preventDefault()
     try {
       const range = portfolioRange(start, end)
       setError('')
-      setRequest({ ...range, p_listing: listing || null, p_view: view, p_page: 0 })
+      setAppliedListing(chosen)
+      setRequest({ ...range, p_listing: chosen?.id ?? null, p_view: view, p_page: 0 })
     } catch (problem) { setError(problem.message) }
   }
 
@@ -133,20 +167,44 @@ export function OwnerSchedule({ view, listings }) {
     <p>{tr(view === 'history'
       ? 'See rental records for your listings. Personal contact details are managed within the rental and messaging flows.'
       : 'Dates use Philippine time. Pending requests do not reserve dates.')}</p>
+    <form className="owner-business__listing-search" onSubmit={searchListings}>
+      <div className="field"><label htmlFor="workspace-listing-search">{tr('Search listings by title')}</label>
+        <input id="workspace-listing-search" type="search" maxLength={120}
+          value={listingSearch} onChange={event => setListingSearch(event.target.value)} /></div>
+      <button type="submit" className="btn btn-ghost">{tr('Search listings')}</button>
+    </form>
+    {!choices.state && <p role="status">{tr('Loading listing options…')}</p>}
+    {choices.state?.error && <LoadError onRetry={choices.retry}>{tr(choices.state.error)}</LoadError>}
+    {choices.state?.data && !optionRows.length && <p role="status">
+      {tr(filter.query ? 'No listings match this search.' : 'No eligible listings.')}
+    </p>}
     <form className="owner-business__filters" onSubmit={apply}>
       <div className="field"><label htmlFor="workspace-start">{tr('Start date')}</label>
         <input id="workspace-start" type="date" value={start} onChange={event => setStart(event.target.value)} required /></div>
       <div className="field"><label htmlFor="workspace-end">{tr('End date')}</label>
         <input id="workspace-end" type="date" value={end} onChange={event => setEnd(event.target.value)} required /></div>
       <div className="field"><label htmlFor="workspace-listing">{tr('Listing')}</label>
-        <select id="workspace-listing" value={listing} onChange={event => setListing(event.target.value)}>
+        <select id="workspace-listing" ref={selector} value={chosen?.id ?? ''}
+          onChange={event => setListing(options.find(item => item.id === event.target.value) ?? null)}>
           <option value="">{tr('All listings')}</option>
-          {listings.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
+          {options.map(item => {
+            const duplicated = options.some(other => other.id !== item.id && other.title === item.title)
+            return <option value={item.id} key={item.id}>
+              {item.title}{duplicated && ' · ' + item.id.slice(-8)}{!item.can_manage && ' · ' + tr('Former listing')}
+            </option>
+          })}
         </select></div>
       <button type="submit" className="btn btn-primary">{tr('Apply dates')}</button>
     </form>
-    {request.p_listing && view === 'calendar' && <div>
-      <Link className="btn" to={'/listings/' + request.p_listing + '/manage?section=calendar'}>{tr('Manage dates')}</Link>
+    {(canGoBack || canGoForward) && <nav className="owner-business__pagination" aria-label={tr('Listing options pages')}>
+      <button type="button" className="btn btn-ghost" disabled={!canGoBack}
+        onClick={() => pageListingOptions('previous')}>{tr('Previous listing options')}</button>
+      <span>{tr('Page')} {filter.cursors.length}</span>
+      <button type="button" className="btn btn-ghost" disabled={!canGoForward}
+        onClick={() => pageListingOptions('next')}>{tr('Next listing options')}</button>
+    </nav>}
+    {appliedListing?.can_manage && view === 'calendar' && <div>
+      <Link className="btn" to={'/listings/' + appliedListing.id + '/manage?section=calendar'}>{tr('Manage dates')}</Link>
     </div>}
     {error && <p role="alert" className="form-error">{tr(error)}</p>}
     {!data.state && <p role="status">{tr('Loading schedule…')}</p>}

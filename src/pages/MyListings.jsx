@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { formatRange } from '../lib/bookings.js'
+import { listingPricingErrors } from '../lib/listingLease.js'
+import { propertyCopy } from '../lib/propertyCopy.js'
 import { formatRate } from '../lib/format.js'
 import { photoUrl, sortedPhotos } from '../lib/photos.js'
 import { ownerInventoryCopy } from '../lib/ownerInventoryCopy.js'
@@ -233,7 +235,7 @@ export default function MyListings() {
 
 function OwnerCollection({ ownerId }) {
   const { locale, t } = useLocale()
-  const copy = (text, title) => ownerBusinessText(locale, ownerInventoryCopy(locale, text, title))
+  const copy = (text, title) => propertyCopy(locale, ownerBusinessText(locale, ownerInventoryCopy(locale, text, title)))
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState(preferredView)
@@ -260,6 +262,7 @@ function OwnerCollection({ ownerId }) {
   useEffect(() => { if (notice) noticeRef.current?.focus() }, [notice])
 
   useEffect(() => {
+    if (workspace !== 'inventory') return
     let active = true
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 15000)
@@ -292,9 +295,10 @@ function OwnerCollection({ ownerId }) {
     }
     load()
     return () => { active = false; clearTimeout(timer); controller.abort() }
-  }, [ownerId, request, today])
+  }, [ownerId, request, today, workspace])
 
   useEffect(() => {
+    if (workspace !== 'inventory') return
     let active = true
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 15000)
@@ -315,7 +319,7 @@ function OwnerCollection({ ownerId }) {
       if (active) setCounts({ accepting, activeReservations, pending, upcomingExpirations })
     }).finally(() => clearTimeout(timer))
     return () => { active = false; clearTimeout(timer); controller.abort() }
-  }, [ownerId, countRevision, today])
+  }, [ownerId, countRevision, today, workspace])
 
   function reload(offset = 0) {
     setRequest(current => ({ offset, revision: current.revision + 1 }))
@@ -342,6 +346,10 @@ function OwnerCollection({ ownerId }) {
       if (error && (!responseStatus || responseStatus === 408 || responseStatus >= 500)) return refreshAfterChange(uncertain)
       if (!error && !data?.length) return refreshAfterChange('“{title}” changed or is no longer accessible. Check the refreshed list before trying again.')
       if (error) {
+        if (nextStatus === 'available' && listingPricingErrors.includes(error.message)) {
+          setNotice({ error: true, message: error.message, title: listing.title })
+          return
+        }
         if (nextStatus === 'removed') return refreshAfterChange(error.code === '23P01'
           ? 'Finish open rentals before removing this listing.'
           : 'We couldn’t update “{title}”. Please try again.')
@@ -450,7 +458,7 @@ function OwnerCollection({ ownerId }) {
         ))}
       </nav>
       {workspace === 'drafts' && <OwnerDrafts ownerId={ownerId} />}
-      {['calendar', 'history'].includes(workspace) && <OwnerSchedule key={workspace} view={workspace} listings={listings} />}
+      {['calendar', 'history'].includes(workspace) && <OwnerSchedule key={workspace} view={workspace} />}
       {workspace === 'inventory' && <>
       <dl className="owner-inventory__metrics" aria-label={copy('Portfolio summary')}>
         <Metric icon="box" label={copy('Total listings')} value={total} locale={locale} copy={copy} />
