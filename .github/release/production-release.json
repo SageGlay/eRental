@@ -1,7 +1,6 @@
 {
   "repository": "SageGlay/eRental",
   "projectRef": "bxduvuhplhjznddieacr",
-  "applicationCommit": "fd5fa61a6d2161dd7a00175aa1e73f52d48fdfb4",
   "frontendBaseline": "fd5fa61a6d2161dd7a00175aa1e73f52d48fdfb4",
   "baseline": "fd5fa61a6d2161dd7a00175aa1e73f52d48fdfb4",
   "baselineMigrationCount": 51,
@@ -16,6 +15,12 @@
     "20261206090002_owner_portfolio_listing_choices.sql",
     "20261206090003_support_ticket_closure.sql"
   ],
+  "migrationHashes": {
+    "20261206090000_authoritative_rental_pricing.sql": "e233d94f73a10ee7ad66cf2995b765b025ee0ef56e7da7ae4f8c463581af2037",
+    "20261206090001_secure_handover_eligibility.sql": "42ddaf0a70281330f0de4d28489b1d5c57962995a9fe57d706419c314c2ddbd7",
+    "20261206090002_owner_portfolio_listing_choices.sql": "a99ab50e0ba562de55e75099f1bb9de3eba259febfcd82be0dd8e2f7afa1f647",
+    "20261206090003_support_ticket_closure.sql": "1932707bdd27e8fd5f1d1589e2b66a12ca0b3c6bc6f9c6c129a244ddbadc2b85"
+  },
   "workerFiles": [
     "index.ts",
     "templates.mjs",

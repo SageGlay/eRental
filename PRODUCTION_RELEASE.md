@@ -6,7 +6,7 @@ This controller provides a manual, approval-gated release path for the current e
 
 The QA frontend calls RPCs introduced by this release. Before an authorized merge, arrange to keep the verified baseline frontend live through the database stage. This can require a separately authorized hold on the Cloudflare production deployment. The runner verifies the served assets against the reviewed deployments. It stops when the new frontend is live and migrations are pending. If that happens, arrange an authorized rollback to the verified frontend, then run preflight again. Preserve the release branch and existing data during recovery.
 
-The manifest pins the 51-version predecessor and compatible frontend `fd5fa61a6d2161dd7a00175aa1e73f52d48fdfb4`, the Supabase project `bxduvuhplhjznddieacr`, and the four reviewed forward migrations. Preflight confirms the current hosted state against these exact checkpoints.
+The manifest pins the 51-version predecessor and compatible frontend `fd5fa61a6d2161dd7a00175aa1e73f52d48fdfb4`, the Supabase project `bxduvuhplhjznddieacr`, and the names and SHA-256 digests of the four reviewed forward migrations. Preflight confirms the current hosted state against these exact checkpoints.
 
 | Hosted state | Migrations already applied from this release | Expected pending |
 | --- | ---: | ---: |

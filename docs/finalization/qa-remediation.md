@@ -31,6 +31,23 @@ Pricing, handover, the owner selector and ticket closure preserve existing Auth 
 | 20261206090002 | Lightweight owner calendar and history listing choices |
 | 20261206090003 | Atomic terminal support closure at the cap |
 
-The release controller verifies exactly 51 baseline versions or all 55 versions. Only the four listed files can be pending. The existing protection, exact SHA, manual approvals, backup and recovery requirements still apply. Preflight and database stages can verify the known prior frontend while it remains live. Production smoke requires the exact upgraded frontend. [Production release runbook](../../PRODUCTION_RELEASE.md)
+The release controller verifies exactly 51 baseline versions or all 55 versions. Only the four listed files can be pending, and their SQL must match the reviewed SHA-256 digests. The existing protection, exact SHA, manual approvals, backup and recovery requirements still apply. Preflight and database stages can verify the known prior frontend while it remains live. Production smoke requires the exact upgraded frontend. [Production release runbook](../../PRODUCTION_RELEASE.md)
 
-Full run results and their final tested revision are recorded in the pull request checks. The native rehearsal uses the local Supabase PostgreSQL, Auth and PostgREST images plus a Storage schema adapter. Hosted Storage transport, Realtime, Edge Runtime and Cloudflare settings require the designated release environment.
+## Verification results
+
+The complete application and SQL at `ebe73f377f46ff72832fcd9eaba7625226717ca8` passed the following local checks. The final controller-only changes are covered by the pull request checks on the updated branch.
+
+| Check | Result |
+| --- | --- |
+| Locked application and Supabase CLI dependency installs | Passed. The release CLI reports 3.5.0. |
+| Unit tests | 168 passed |
+| PostgreSQL fixtures | 157 passed, including upgraded pricing, participant handover, owner portfolio and private support checks |
+| Chromium with default flags | 326 passed, 16 simulated self-service checkout cases skipped by configuration |
+| Chromium with simulated self-service checkout enabled | 17 passed, including all 16 complementary cases. The default-only checkout test was skipped in this run. |
+| Vite production build and bundle inventory | Both passed |
+| Immutable migration history | All 51 baseline files match exactly and the four new versions are ordered |
+| Native disposable upgrade | All 55 migration versions verified. Existing agreement fingerprints matched. All 10 post-upgrade Auth and Data API smoke checks passed. |
+
+The native rehearsal uses Supabase PostgreSQL, Auth and PostgREST images with a Storage schema adapter and local-only mail. Hosted Storage transport, Realtime and Edge Runtime require verification in the designated release environment. The database and Cloudflare production settings were left untouched during QA.
+
+The release operator must independently verify the main review rule and production environment approvals, production credential provisioning, a recoverable database backup with separate Storage coverage, and the served Cloudflare baseline before releasing. The reviewed database, Edge and frontend sequence is in the runbook. Cross-session draft-photo recovery remains in its separate pull request. [QA pull request and changed files](https://github.com/SageGlay/eRental/pull/27/files)

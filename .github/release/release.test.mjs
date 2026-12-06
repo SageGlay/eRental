@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { release, safeJson } from './common.mjs'
 import { validateApproval, validateDispatch, validatePredecessor, validateProtection } from './github.mjs'
-import { availableRecovery, classifyMigrationState, confirmRecovery, validateDryRun, validateMigrationChain, verifyLedger } from './supabase.mjs'
+import { availableRecovery, classifyMigrationState, confirmRecovery, validateDryRun, validateMigrationChain, validateMigrationContents, verifyLedger } from './supabase.mjs'
 import { checkLiveSite, deploymentPreview, legacyAnonKey, siteAssets, verifyDeploymentOrder } from './smoke.mjs'
 
 const dispatch = {
   GITHUB_REPOSITORY: release.repository, GITHUB_REF: 'refs/heads/main',
   GITHUB_WORKFLOW_REF: release.repository + '/.github/workflows/production-preflight.yml@refs/heads/main',
   GITHUB_EVENT_NAME: 'workflow_dispatch', REF_IS_PROTECTED: 'true', GITHUB_RUN_ATTEMPT: '1',
-  GITHUB_SHA: release.applicationCommit, RELEASE_SHA: release.applicationCommit,
+  GITHUB_SHA: release.baseline, RELEASE_SHA: release.baseline,
 }
 
 test('only the exact current protected-main commit and matching workflow can dispatch', () => {
@@ -121,6 +122,15 @@ test('migration gates enforce immutable history, exact target, approved checkpoi
   }
   verifyLedger({ funding: 5, releases: 2 }, { funding: 6, releases: 2 })
   assert.throws(() => verifyLedger({ funding: 5, releases: 2 }, { funding: 4, releases: 2 }))
+})
+
+test('a reviewed migration filename cannot be reused with different SQL', () => {
+  for (const file of release.migrations) {
+    const reviewed = readFileSync(new URL('../../supabase/migrations/' + file, import.meta.url))
+    validateMigrationContents(file, reviewed)
+    assert.throws(() => validateMigrationContents(file, Buffer.concat([reviewed, Buffer.from('\n')])),
+      /SQL contents differ/)
+  }
 })
 
 test('database stages allow the verified prior frontend and smoke requires the exact new frontend', async () => {

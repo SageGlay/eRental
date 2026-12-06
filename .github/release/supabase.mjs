@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,11 +20,17 @@ export function validateMigrationChain(previous, approved, changed) {
   'The release source no longer matches the reviewed migration chain.')
 }
 
+export function validateMigrationContents(file, bytes) {
+  const actual = createHash('sha256').update(bytes).digest('hex')
+  requireCondition(actual === release.migrationHashes[file],
+    'The SQL contents differ from the reviewed migration: ' + file)
+}
+
 export function stageRelease(runnerTemp, sourceSha) {
   requireCondition(runnerTemp?.startsWith('/') && /^[a-f0-9]{40}$/.test(sourceSha),
     'The hosted runner directory or reviewed source commit is invalid.')
   try {
-    git('merge-base', '--is-ancestor', release.applicationCommit, sourceSha)
+    git('merge-base', '--is-ancestor', release.baseline, sourceSha)
   } catch {
     throw new Error('The source commit does not contain the reviewed application release.')
   }
@@ -35,13 +42,21 @@ export function stageRelease(runnerTemp, sourceSha) {
     .split('\n').filter(Boolean).map(path => path.slice(migrationDirectory.length))
   validateMigrationChain(previous, approved, changed)
 
+  const readSource = path => execFileSync('git', ['show', sourceSha + ':' + path],
+    { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 })
+  const reviewedSql = new Map()
+  for (const file of release.migrations) {
+    const path = migrationDirectory + file
+    const bytes = readSource(path)
+    validateMigrationContents(file, bytes)
+    reviewedSql.set(path, bytes)
+  }
   const workdir = mkdtempSync(join(runnerTemp, 'erental-reviewed-'))
   try {
     for (const directory of [migrationDirectory, functionDirectory]) mkdirSync(join(workdir, directory), { recursive: true })
     for (const path of [...approved.map(name => migrationDirectory + name),
       ...release.workerFiles.map(name => functionDirectory + name)]) {
-      const bytes = execFileSync('git', ['show', sourceSha + ':' + path],
-        { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 })
+      const bytes = reviewedSql.get(path) ?? readSource(path)
       writeFileSync(join(workdir, path), bytes, { mode: 0o600 })
     }
     writeFileSync(join(workdir, 'supabase/config.toml'),
