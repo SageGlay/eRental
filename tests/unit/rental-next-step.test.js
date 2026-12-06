@@ -27,7 +27,7 @@ test('pending checkout never appears as confirmed funding',()=>{
 const funded={...s,summary:{mutual:true,readyForHandoverReview:true}}
 const pendingRow={review_status:'pending',renter_ack_at:null,owner_confirmed_at:null}
 const approvedRow={review_status:'approved',renter_ack_at:'yes',owner_confirmed_at:'yes'}
-const evidence=(row=null,returned=null,extra={})=>({handover:{row,rejected:[],hold:null},returns:{approved:row?.review_status==='approved',returnRecord:returned,cancellation:null},disputes:[],...extra})
+const evidence=(row=null,returned=null,extra={})=>({handover:{row,rejected:[],hold:null,eligibility:{status:'open'}},returns:{approved:row?.review_status==='approved',returnRecord:returned,cancellation:null},disputes:[],...extra})
 const next=(l,owner=false)=>rentalNextStep(b,funded,owner,false,l)
 test('handover and return use confirmed evidence, not calendar or payment assumptions',()=>{
  assert.equal(next(null).stage,'unavailable')
@@ -52,4 +52,22 @@ test('return instructions differ for owner and renter',()=>{
  const l=evidence(approvedRow,{renter_response:null})
  assert.match(next(l,true).detail,/renter needs/)
  assert.match(next(l,false).detail,/Review the return evidence/)
+})
+
+test('initial funding does not grant physical handover eligibility',()=>{
+ const l=evidence()
+ l.handover.eligibility={status:'scheduled',opens_on:'2028-02-29'}
+ assert.deepEqual(next(l,true),{stage:'handover',title:'Handover scheduled',detail:'Initial funding is confirmed. Handover opens on',date:'2028-02-29'})
+ for(const [status,title] of [['ended','Handover dates ended'],['requirements','Handover requirements pending'],['unknown','Handover eligibility pending']]){
+  l.handover.eligibility={status}
+  assert.equal(next(l,true).title,title)
+ }
+ l.handover.eligibility={status:'paused'}
+ assert.equal(next(l,true).stage,'review')
+})
+
+test('a closed handover window does not hide recorded administrator review',()=>{
+ const l=evidence({...pendingRow,renter_ack_at:'yes',owner_confirmed_at:'yes'})
+ l.handover.eligibility={status:'ended'}
+ assert.equal(next(l,true).title,'Awaiting handover review')
 })

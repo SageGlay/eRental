@@ -68,6 +68,7 @@ export function saveOwnerDraftPhoto(ownerId, draftId, task) {
     blob: file.slice(0, file.size, file.type),
     sort_order: task.sort_order,
     storage_path: task.storage_path,
+    rowDeleted: task.rowDeleted === true,
     uploaded: task.uploaded === true,
     rowAttempted: task.rowAttempted === true,
     attempted: task.attempted === true,
@@ -105,7 +106,7 @@ export function loadOwnerDraftPhotos(ownerId, draftId) {
           if (record.done || !record.blob || record.blob.size !== record.size ||
               !TYPES[record.type] || record.size < 1 || record.size > MAX_BYTES ||
               record.storage_path !== ownerId + '/' + draftId + '/' + record.id + '.' + TYPES[record.type] ||
-              !UUID.test(record.id)) {
+              !UUID.test(record.id) || !Number.isSafeInteger(record.sort_order) || record.sort_order < 0) {
             store.delete(record.key)
             continue
           }
@@ -114,6 +115,7 @@ export function loadOwnerDraftPhotos(ownerId, draftId) {
             file: new File([record.blob], record.name, { type: record.type, lastModified: record.lastModified }),
             sort_order: record.sort_order,
             storage_path: record.storage_path,
+            rowDeleted: record.rowDeleted === true,
             uploaded: record.uploaded,
             rowAttempted: record.rowAttempted,
             attempted: record.attempted,

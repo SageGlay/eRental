@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
-import { test, mockMarketplace, apiError, calls, json, LISTING_ID, USER_ID } from './fixtures.js'
+import { test, mockMarketplace, apiError, calls, json, LISTING_ID } from './fixtures.js'
 
-const bookingPath = '/rest/v1/bookings'
+const bookingPath = '/rest/v1/rpc/request_standard_rental'
 const screeningQuery = url => url.pathname === '/rest/v1/listings' && url.searchParams.get('select') === 'application_requirement_mask,terms'
 
 test('screening failures block submission and retry retains entered rental dates', async ({ page }) => {
@@ -23,6 +23,7 @@ test('screening failures block submission and retry retains entered rental dates
   expect(calls(model, bookingPath, 'POST')).toHaveLength(0)
   invalid = false
   await form.getByRole('button', { name: 'Try again' }).click()
+  await form.getByRole('button', { name: 'Check current quote' }).click()
   await expect(form.getByRole('button', { name: 'Send request' })).toBeEnabled()
   await expect(form.getByLabel('From', { exact: true })).toHaveValue('2099-01-10')
   await expect(form.getByLabel('Until (inclusive)')).toHaveValue('2099-01-11')
@@ -34,9 +35,10 @@ test('language switch preserves application fields, canonical answers and the ow
   model.listing.terms = 'Return the camera in its original case.'
   await page.goto('/listings/' + LISTING_ID)
   const form = page.locator('.request-form')
-  await expect(form.getByRole('button', { name: 'Submit application' })).toBeEnabled()
   await form.getByLabel('From', { exact: true }).fill('2099-01-10')
   await form.getByLabel('Until (inclusive)').fill('2099-01-11')
+  await form.getByRole('button', { name: 'Check current quote' }).click()
+  await expect(form.getByRole('button', { name: 'Submit application' })).toBeEnabled()
   await form.getByLabel('Rental purpose', { exact: true }).selectOption('personal')
   await form.getByLabel('Number of users or occupants').fill('2')
   await form.getByLabel('I acknowledge the rental rules shown above.').check()
@@ -52,9 +54,10 @@ test('language switch preserves application fields, canonical answers and the ow
   const submitted = calls(model, bookingPath, 'POST')
   expect(submitted).toHaveLength(1)
   expect(submitted[0].body).toMatchObject({
-    listing_id: LISTING_ID, renter_id: USER_ID, start_date: '2099-01-10', end_date: '2099-01-11',
-    message: 'Please keep my original message.',
-    application_answers: { purpose: 'personal', people_count: 2, rules_acknowledged: true, rules_text: model.listing.terms },
+    p_listing: LISTING_ID, p_start: '2099-01-10', p_end: '2099-01-11',
+    p_message: 'Please keep my original message.',
+    p_answers: { purpose: 'personal', people_count: 2, rules_acknowledged: true, rules_text: model.listing.terms },
+    p_quote: { listing_id: LISTING_ID, total_centavos: 40000 },
   })
   await page.reload()
   await expect(page.getByLabel('Wika ng interface')).toHaveValue('fil')
@@ -75,9 +78,10 @@ test('restricted account retains access to the application form but a rejected r
   await page.goto('/listings/' + LISTING_ID)
   await expect(page.getByRole('status').filter({ hasText: 'New marketplace activity is restricted' })).toBeVisible()
   const form = page.locator('.request-form')
-  await expect(form.getByRole('button', { name: 'Send request' })).toBeEnabled()
   await form.getByLabel('From', { exact: true }).fill('2099-01-10')
   await form.getByLabel('Until (inclusive)').fill('2099-01-11')
+  await form.getByRole('button', { name: 'Check current quote' }).click()
+  await expect(form.getByRole('button', { name: 'Send request' })).toBeEnabled()
   await form.getByRole('button', { name: 'Send request' }).click()
   await expect(form.getByRole('alert')).toContainText('Marketplace activity is restricted.')
   await expect(page.getByText('Request sent!', { exact: false })).toHaveCount(0)

@@ -1,0 +1,29 @@
+name: Production smoke testing
+run-name: Production smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Exact current main commit to verify (full SHA)
+        required: true
+        type: string
+      predecessor_run_id:
+        description: Successful Edge Function deployment run ID for the same main commit
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  deployments: read
+  pull-requests: read
+
+jobs:
+  release:
+    uses: ./.github/workflows/production-runner.yml
+    with:
+      stage: smoke
+      release_sha: ${{ inputs.release_sha }}
+      predecessor_run_id: ${{ inputs.predecessor_run_id }}

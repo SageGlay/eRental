@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const path = 'supabase/migrations'
-const released = '87dfa78114c59e15d8eb31ef1044c3dee41e3b8c'
+const released = 'fd5fa61a6d2161dd7a00175aa1e73f52d48fdfb4'
 const migrationName = /^(\d{14})_[a-z0-9_]+\.sql$/
 
 export function checkMigrationHistory(repo, baseRef) {

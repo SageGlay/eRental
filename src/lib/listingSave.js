@@ -30,6 +30,7 @@ export async function savePhotoChanges(client, { listingId, uploads, removals, o
         const { error } = await client.from('listing_photos').delete().eq('id', task.id).eq('listing_id', listingId)
         if (error) throw error
         task.rowDeleted = true
+        if (persistTask) await persistTask(task)
       }
       const { error } = await bucket.remove([task.storage_path])
       if (error) throw error
@@ -51,9 +52,11 @@ export async function savePhotoChanges(client, { listingId, uploads, removals, o
           continue
         }
         task.attempted = true
+        if (persistTask) await persistTask(task)
         const { error } = await bucket.upload(task.storage_path, task.file, { contentType: task.file.type, upsert: true })
         if (error) throw error
         task.uploaded = true
+        if (persistTask) await persistTask(task)
       }
       const row = { id: task.id, listing_id: listingId, storage_path: task.storage_path, sort_order: task.sort_order }
       if (task.rowAttempted) {
@@ -69,6 +72,7 @@ export async function savePhotoChanges(client, { listingId, uploads, removals, o
         }
       }
       task.rowAttempted = true
+      if (persistTask) await persistTask(task)
       const { error } = await client.from('listing_photos').insert(row)
       if (error?.code === '23505') {
         const existing = await client.from('listing_photos').select('id')

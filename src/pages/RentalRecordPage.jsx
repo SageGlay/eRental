@@ -154,7 +154,7 @@ function RentalRecord({id}) {
    {heading}
    {lease && !owner && b.status === 'accepted' && b.listing_id && <LeaseMaintenance listingId={b.listing_id} renterId={user.id} />}
    <SecureRentalContract key={b.id+'-'+user.id} booking={b} owner={owner}/>
-   {['accepted','cancelled','completed'].includes(b.status) && <RentalAmendments key={b.id + '-' + user.id} bookingId={b.id} viewerId={user.id} onApplied={load} />}
+   {['accepted','cancelled','completed'].includes(b.status) && <RentalAmendments key={'amendments-' + b.id + '-' + user.id} bookingId={b.id} viewerId={user.id} onApplied={load} />}
    <RentalTimeline bookingId={b.id} />
    {lease && <LeaseRenewal booking={b} owner={owner} />}
  </section>

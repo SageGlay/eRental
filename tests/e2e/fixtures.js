@@ -52,6 +52,9 @@ export async function mockMarketplace(page, override = async () => false, { sign
     if (url.pathname === '/rest/v1/rpc/rental_amendments' && method === 'POST') {
       return json(route, { booking_id: body.p_booking, start_date: '2026-01-01', end_date: '2026-01-02', can_propose: false, has_more: false, proposals: [] })
     }
+    if (url.pathname === '/rest/v1/rpc/secure_handover_eligibility' && method === 'POST') {
+      return json(route, { status: 'requirements', as_of: '2026-12-14', opens_on: '2026-12-14', closes_on: '2026-12-16', action: null, evidence_id: null })
+    }
     // Match the newer marketplace API contracts explicitly. Overrides above
     // can exercise denied/failed/invalid responses. Unknown endpoints still fail.
     if (url.pathname === '/rest/v1/rpc/my_marketplace_restriction' && method === 'POST') return json(route, false)
@@ -77,6 +80,23 @@ export async function mockMarketplace(page, override = async () => false, { sign
       })
     }
     if (url.pathname === '/rest/v1/rpc/listing_booked_ranges') return json(route, [])
+    if (url.pathname === '/rest/v1/rpc/standard_rental_quote' && method === 'POST') {
+      const days = (Date.parse(body.p_end) - Date.parse(body.p_start)) / 86_400_000 + 1
+      const units = { hour: days * 24, day: days, week: Math.ceil(days / 7), month: Math.ceil(days / 30), year: Math.ceil(days / 365) }[model.listing.price_period]
+      const priceCentavos = Math.round(model.listing.price * 100)
+      const depositCentavos = Math.round((model.listing.deposit ?? 0) * 100)
+      return json(route, {
+        listing_id: body.p_listing, start_date: body.p_start, end_date: body.p_end,
+        currency: 'PHP', unit_price_centavos: priceCentavos, price_period: model.listing.price_period,
+        rental_centavos: priceCentavos * units, deposit_centavos: depositCentavos,
+        total_centavos: priceCentavos * units + depositCentavos,
+      })
+    }
+    if (url.pathname === '/rest/v1/rpc/request_standard_rental' && method === 'POST') {
+      if (!body.p_request || body.p_quote?.listing_id !== body.p_listing || body.p_quote?.start_date !== body.p_start || body.p_quote?.end_date !== body.p_end)
+        return apiError(route, 'Rental charges changed. Check the current quote before applying.', 409, '40001')
+      return json(route, '55555555-5555-4555-8555-555555555555')
+    }
     if (url.pathname === '/rest/v1/rpc/search_listings') return json(route, [])
     if (['marketplace_listing_suggestions', 'marketplace_listing_comparison', 'marketplace_similar_listings']
       .some(rpc => url.pathname === '/rest/v1/rpc/' + rpc) && method === 'POST') return json(route, [])

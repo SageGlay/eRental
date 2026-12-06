@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { asUser, disposableDatabase, uuid } from './helpers/disposable-database.js'
+import { asUser, disposableDatabase, read, uuid } from './helpers/disposable-database.js'
 import { applyLeaseChain } from './helpers/lease-chain.js'
 
 const db = disposableDatabase('erental_lease_continuation')
@@ -34,6 +34,7 @@ async function fund(booking, key, initialOnly = false) {
 before(async () => {
   await db.start()
   await applyLeaseChain(db.query, '20261205090002_rental_record_timeline.sql')
+  await db.query(read('supabase/migrations/20261206090001_secure_handover_eligibility.sql'))
   await db.query(
     "INSERT INTO auth.users(id) VALUES ('" + owner + "'),('" + renter + "'),('" + outsider + "'),('" + admin + "');" +
     "INSERT INTO auth.sessions(id,user_id) VALUES ('" + session + "','" + renter + "');" +
@@ -90,6 +91,9 @@ test('requires actual custody provenance, separate funding, and current particip
   await assert.rejects(sql(owner, confirm(continuity)), /fully reconciled/i)
   await fund(successor, 210, true)
   assert.equal((await status(renter)).eligible, true)
+  const physical = JSON.parse(await sql(owner, "SELECT public.secure_handover_eligibility('" + successor + "')"))
+  assert.equal(physical.status, 'continued_occupancy')
+  assert.equal(physical.action, null)
   await assert.rejects(sql(renter, confirm(continuity)), /current acknowledgment/i)
   await assert.rejects(sql(owner, "SELECT public.submit_secure_handover('" + successor + "','" + uuid(119) +
     "','good','No physical transfer')"), /dates must qualify/i)

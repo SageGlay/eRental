@@ -5,6 +5,8 @@ import { agreementAcceptance } from '../lib/agreementPresentation.js'
 import { continuationText } from '../lib/leaseContinuationCopy.js'
 import { formatPrice } from '../lib/format.js'
 import { supabase } from '../lib/supabaseClient.js'
+import { manilaToday } from '../lib/businessDate.js'
+import { useManilaDay } from '../hooks/useManilaDay.js'
 import SecureHandover from './SecureHandover.jsx'
 
 const unavailable = 'Continued occupancy could not be checked. Refresh the record to retry.'
@@ -24,6 +26,7 @@ async function rpc(name, args, controller) {
 export default function LeaseContinuation({ booking, owner, ready, onProgress }) {
   const { locale } = useLocale()
   const tr = message => continuationText(locale, message)
+  const businessDay = useManilaDay()
   const [record, setRecord] = useState(null)
   const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -36,12 +39,13 @@ export default function LeaseContinuation({ booking, owner, ready, onProgress })
     read.current?.abort()
     const controller = new AbortController()
     read.current = controller
+    const checkedOn = manilaToday()
     try {
       const data = await rpc('lease_continuation_status', { p_booking: booking.id }, controller)
       if (!data || !['physical', 'continued_occupancy'].includes(data.method)
           || !Number.isSafeInteger(data.deposit_centavos) || data.deposit_centavos < 0) throw Error('Unavailable')
       if (read.current !== controller) return
-      setRecord(data)
+      setRecord({ ...data, checkedOn })
       if (data.method === 'continued_occupancy') {
         onProgress?.({ method: data.method, row: data.evidence, hold: data.hold })
       }
@@ -58,6 +62,8 @@ export default function LeaseContinuation({ booking, owner, ready, onProgress })
 
   useEffect(() => {
     load()
+  }, [businessDay, load])
+  useEffect(() => {
     return () => {
       read.current?.abort()
       write.current?.abort()
@@ -67,12 +73,16 @@ export default function LeaseContinuation({ booking, owner, ready, onProgress })
   }, [load])
 
   const evidence = record?.evidence
-  const canConfirm = booking.status === 'accepted' && record?.eligible
+  const canConfirm = booking.status === 'accepted' && record?.checkedOn === businessDay && record.eligible
     && (owner ? !evidence : evidence?.review_status === 'pending' && !evidence.renter_ack_at)
 
   async function acknowledge(event) {
     event.preventDefault()
     if (!canConfirm || !checked || write.current) return
+    if (record.checkedOn !== manilaToday()) {
+      await load()
+      return
+    }
     const id = owner ? requestId.current ?? crypto.randomUUID() : evidence.id
     requestId.current = id
     const controller = new AbortController()

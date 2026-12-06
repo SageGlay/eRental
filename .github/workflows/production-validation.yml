@@ -1,0 +1,45 @@
+name: Validate production workflows without credentials
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/release/**'
+      - '.github/workflows/production-*.yml'
+  pull_request:
+    paths:
+      - '.github/release/**'
+      - '.github/workflows/production-*.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Check production workflow syntax
+        run: |
+          curl -fsSL --max-time 60 -o "$RUNNER_TEMP/actionlint.tar.gz" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.11/actionlint_1.7.11_linux_amd64.tar.gz
+          printf '%s  %s\n' 900919a84f2229bac68ca9cd4103ea297abc35e9689ebb842c6e34a3d1b01b0a \
+            "$RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+      - name: Verify the locked CLI version
+        env:
+          SUPABASE_TELEMETRY_DISABLED: '1'
+        run: |
+          npm ci --prefix .github/release/tools --ignore-scripts --no-audit --no-fund
+          test "$(.github/release/tools/node_modules/.bin/supabase --version)" = '3.5.0'
+      - name: Verify release controls and disposable database contracts
+        run: node --test --test-concurrency=1 .github/release/*.test.mjs
