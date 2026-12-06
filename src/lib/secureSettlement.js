@@ -50,7 +50,7 @@ export function settlementBlocker(row, outcome, day) {
  if (Number(row.pending_attempts) > 0) return 'Reconciliation required'
  if (outcome === 'cancelled') return row.cancellation?.confirmed_at ? null : 'Mutual cancellation not confirmed'
  if (outcome !== 'completed' || !['accept','dispute'].includes(row.return_record?.renter_response)) return 'Return acknowledgment required'
- if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(row.end_date ?? '') || !/^\\d{4}-\\d{2}-\\d{2}$/.test(day ?? '')) return 'Settlement requirements not confirmed'
+ if (!/^\d{4}-\d{2}-\d{2}$/.test(row.end_date ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(day ?? '')) return 'Settlement requirements not confirmed'
  return row.end_date > day ? 'Awaiting rental end date' : null
 }
 
