@@ -60,7 +60,7 @@
 .finance-metrics {
   display: grid;
   /* Size metric tracks to their available container, including embedded views. */
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   gap: var(--s2);
   margin: 0;
 }
