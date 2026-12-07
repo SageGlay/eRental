@@ -14,11 +14,17 @@ Baseline: main at c66b8a9. This is a focused frontend increment, not completion 
 - Existing mobile account menu retains its destinations and keyboard behavior, with separated groups and improved wrapping. The dock reserves more vertical space for readable labels and touch targets.
 - Shared action center links use distinct button surfaces and expand on narrow screens.
 
+## Third implementation increment
+- Rental record: separate agreement terms from participant acknowledgments, add visible section header boundaries, strengthen checkout/receipt/download and refresh action affordances, and make narrow payment rows stack rather than squeeze amounts beside text.
+- Handover, return and dispute forms inherit clearer section headers, mobile field sizes and full-width submission controls. In-page evidence is no longer restricted to a small internally scrolling review box; dialog reviews remain bounded.
+- Rental progress and timeline: distinct stage boundaries, clearer next-step links and event records with mobile pagination.
+- Financial center: bounded scope and record sections, mobile filter/action reflow, readable references, single-column metrics below 360px and internal table scrolling. Amounts, permissions, state transitions and RPC arguments are unchanged.
+
 ## Verification
-New Playwright coverage uses synthetic fixtures, checks both routes for overflow at 320, 390, 768, 1024 and 1440px, checks confirmed versus pending actions and checks investigation dialog behavior. Tests also emit desktop/mobile screenshots. The first database job passed; its browser job was cancelled after newer commits. Added a 320px mobile menu test in both themes, including access to dashboard/payments/listings, dock spacing, and Escape focus restoration. Current-head CI and visual inspection remain pending. No claim of complete accessibility compliance or system-wide mobile acceptance.
+New Playwright coverage uses synthetic fixtures, checks both routes for overflow at 320, 390, 768, 1024 and 1440px, checks confirmed versus pending actions and checks investigation dialog behavior. Tests also emit desktop/mobile screenshots. The first database job passed; its browser job was cancelled after newer commits. Added a 320px mobile menu test in both themes, including access to dashboard/payments/listings, dock spacing, and Escape focus restoration. Second increment database job also passed; browser job was cancelled after further development. Added a synthetic financial center regression for large amounts, narrow and desktop layout, and view switching. Current-head CI and visual inspection remain pending. No claim of complete accessibility compliance or system-wide mobile acceptance.
 
 ## Remaining scope
-Audit and refine remaining marketplace, dashboard, rental details, listing forms, messages, notifications, financial center and administrative pages; inspect navigation and dashboard changes in actual rendered views. Review light/dark and Filipino layouts, keyboard/touch behavior, long data, loading/error states and device testing. Capture and inspect representative rendered screenshots. Avoid broad styling overrides without route-specific verification.
+Audit and refine remaining marketplace, listing forms, messages, notifications and administrative pages; inspect all changed routes (including rental records, handover, return and finance) in actual rendered views. Review light/dark and Filipino layouts, keyboard/touch behavior, long data, loading/error states and device testing. Capture and inspect representative rendered screenshots. Avoid broad styling overrides without route-specific verification.
 
 ## Release boundaries
 Do not merge until verification and owner review. No production database writes, migrations, live payment/email/reminder changes or changes to the Milestone 20 recovery gates. The wider deferred Milestone 21 is not marked complete.
