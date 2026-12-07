@@ -55,3 +55,13 @@
   .action-center__list > li { grid-template-columns: auto minmax(0, 1fr) auto; }
   .action-center .action-center__link { grid-column: auto; align-self: center; max-width: 12rem; }
 }
+
+/* Actions must be distinguishable from supporting text on either theme. */
+.action-center .action-center__link { border: 1px solid var(--border); background: var(--surface-elevated); max-width: 100%; overflow-wrap: anywhere; }
+.action-center .action-center__link:hover { border-color: var(--input-border); background: var(--surface); }
+.action-center__meta > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .action-center { padding: var(--s3); }
+  .action-center .action-center__link { justify-self: stretch; justify-content: space-between; text-align: start; }
+  .action-center__list > li { column-gap: var(--s2); }
+}
