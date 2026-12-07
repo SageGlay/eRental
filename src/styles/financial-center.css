@@ -59,7 +59,8 @@
 }
 .finance-metrics {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Size metric tracks to their available container, including embedded views. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   gap: var(--s2);
   margin: 0;
 }
@@ -179,7 +180,7 @@
 .finance-records__controls .btn[aria-disabled='true'] { opacity: .55; cursor: not-allowed; transform: none; }
 
 @media (min-width: 620px) {
-  .finance-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+  .finance-metrics { gap: var(--s3); }
 }
 @media (min-width: 960px) {
   .finance-table { display: block; }
