@@ -40,3 +40,25 @@
   .availability-calendar__grid { border-spacing: 1px; }
   .availability-calendar__day { font-size: .69rem; }
 }
+
+/* Owner booking schedule: structured records, not a text-only event list. */
+.owner-rental-schedule { padding: var(--s4); }
+.owner-rental-schedule h3 { font-size: 1.125rem; }
+.owner-rental-schedule .availability-calendar__navigation { padding-block: var(--s2); border-bottom: 1px solid var(--border); }
+.owner-rental-schedule .availability-calendar__navigation .btn { font-size: 1.25rem; }
+.owner-rental-schedule .detail__meta { margin: var(--s3) 0; line-height: 1.5; }
+.owner-rental-schedule__list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.owner-rental-schedule__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, auto); align-items: center; gap: var(--s2) var(--s4); min-width: 0; padding: var(--s3); }
+.owner-rental-schedule__row + .owner-rental-schedule__row { border-top: 1px solid var(--border); }
+.owner-rental-schedule__identity { display: grid; min-width: 0; gap: var(--s1); overflow-wrap: anywhere; }
+.owner-rental-schedule__dates { color: var(--muted); font-size: .875rem; }
+.owner-rental-schedule__status { justify-self: start; width: fit-content; max-width: 100%; border: 1px solid var(--border); border-radius: var(--r-sm); padding: var(--s1) var(--s2); font-size: .8125rem; font-weight: 650; overflow-wrap: anywhere; }
+.owner-rental-schedule__status--confirmed { background: var(--success-bg); color: var(--success-text); border-color: var(--success-border); }
+.owner-rental-schedule__status--pending { background: var(--warning-bg); color: var(--warning-text); border-color: var(--warning-border); }
+.owner-rental-schedule__action { min-width: 0; overflow-wrap: anywhere; }
+.owner-rental-schedule__empty { padding: var(--s4); border: 1px dashed var(--border); border-radius: var(--r-sm); margin: 0; color: var(--muted); }
+@media (max-width: 640px) {
+  .owner-rental-schedule { padding: var(--s3); }
+  .owner-rental-schedule__row { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+  .owner-rental-schedule__action { justify-self: start; }
+}
