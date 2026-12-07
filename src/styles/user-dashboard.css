@@ -6,8 +6,8 @@
 .dashboard-metric>strong{font-family:var(--font-display);font-size:1.65rem;overflow-wrap:anywhere}
 .dashboard-metric p{color:var(--muted);font-size:.9rem;margin:var(--s2) 0 0}
 .dashboard-recent{list-style:none;padding:0;margin:0}
-.dashboard-recent li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s3);padding:var(--s3) 0;border-top:1px solid var(--border)}
-.dashboard-recent li>div{min-width:0;overflow-wrap:anywhere}
+.dashboard-recent > li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s3);padding:var(--s3) 0;border-top:1px solid var(--border)}
+.dashboard-recent > li>div{min-width:0;overflow-wrap:anywhere}
 
 .dashboard-section{margin-block:var(--s5)}
 .dashboard-metric .dashboard-value{display:block;font-family:var(--font-display);font-size:1.65rem;overflow-wrap:anywhere}
@@ -39,7 +39,7 @@
   .dashboard-tools fieldset { width: 100%; margin-inline: 0; padding-inline: var(--s2); }
   .dashboard-tools input:not([type="checkbox"]):not([type="radio"]),
   .dashboard-tools select { width: 100%; min-width: 0; }
-  .dashboard-recent li > .btn { max-width: 100%; }
+  .dashboard-recent > li > .btn { max-width: 100%; }
 }
 
 .user-dashboard .page-heading { margin-bottom: var(--s4); }
@@ -156,7 +156,7 @@
   overflow-wrap: anywhere;
 }
 .user-dashboard :is(.dashboard-lane > p:last-child, .dashboard-tools:last-child) { margin-bottom: 0; }
-.user-dashboard .dashboard-recent li {
+.user-dashboard .dashboard-recent > li {
   align-items: start;
   gap: var(--s2);
 }
@@ -205,4 +205,39 @@
   .user-dashboard .dashboard-overview > div { padding-inline: var(--s3); }
   .user-dashboard .dashboard-filter { width: 100%; }
   .user-dashboard .dashboard-filter select { width: 100%; }
+}
+
+/* Dashboard rental lifecycle: separate identity, period, status and action. */
+.user-dashboard .dashboard-rail { align-items: stretch; padding: var(--s3); }
+.user-dashboard .dashboard-shortcuts { align-items: center; gap: var(--s2); }
+.user-dashboard .dashboard-shortcuts a { justify-content: center; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-elevated); padding: var(--s2) var(--s3); text-decoration: none; }
+.user-dashboard .dashboard-shortcuts a:hover { border-color: var(--input-border); text-decoration: underline; }
+.user-dashboard .dashboard-shortcuts a:first-child { border-color: var(--input-border); }
+.user-dashboard .dashboard-recent > li > div:first-child { flex: 1 1 16rem; }
+.user-dashboard .dashboard-recent > li > div:first-child > strong { display: block; font-size: 1rem; line-height: 1.4; }
+.dashboard-rental-period { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin-top: var(--s2); }
+.dashboard-rental-status { display: inline-flex; padding: var(--s1) var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); background: var(--surface); font-size: .8125rem; font-weight: 650; overflow-wrap: anywhere; }
+.dashboard-rental-status[data-status='pending'] { color: var(--warning-text); background: var(--warning-bg); border-color: var(--warning-border); }
+.dashboard-rental-status:is([data-status='accepted'],[data-status='completed']) { color: var(--success-text); background: var(--success-bg); border-color: var(--success-border); }
+.dashboard-rental-status[data-status='rejected'] { color: var(--danger-text); background: var(--danger-bg); border-color: var(--danger-border); }
+.dashboard-rental-facts { display: flex; flex-wrap: wrap; gap: var(--s2); list-style: none; margin: var(--s3) 0 0; padding: 0; }
+.dashboard-rental-facts li { min-width: 0; padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font-size: .875rem; overflow-wrap: anywhere; }
+.user-dashboard .dashboard-recent .dashboard-rental-alert { margin-top: var(--s2); color: var(--warning-text); font-weight: 650; }
+.user-dashboard .dashboard-lane .dashboard-tools { justify-content: space-between; align-items: center; padding-top: var(--s3); border-top: 1px solid var(--border); }
+.user-dashboard form.dashboard-tools { padding: var(--s4); background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--r-md); }
+.user-dashboard form.dashboard-tools .field { flex: 1 1 10rem; min-width: 0; margin: 0; }
+.user-dashboard form.dashboard-tools :is(input,select) { width: 100%; }
+@media (max-width: 600px) {
+  .user-dashboard .dashboard-shortcuts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
+  .user-dashboard .dashboard-shortcuts a { text-align: center; line-height: 1.35; }
+  .user-dashboard .dashboard-lane { padding: var(--s3); }
+  .user-dashboard .dashboard-recent > li > .btn { width: 100%; }
+  .dashboard-rental-facts { display: grid; grid-template-columns: minmax(0,1fr); }
+  .user-dashboard form.dashboard-tools { padding: var(--s3); }
+  .user-dashboard form.dashboard-tools > .field, .user-dashboard form.dashboard-tools > .btn { flex: 1 1 100%; }
+  .user-dashboard form.dashboard-tools :is(input,select), .user-dashboard .dashboard-filter select { font-size: 1rem; }
+  .user-dashboard .dashboard-overview .dashboard-balance__context { font-size: .875rem; }
+}
+@media (max-width: 359px) {
+  .user-dashboard .dashboard-overview { grid-template-columns: minmax(0,1fr); }
 }
