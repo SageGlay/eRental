@@ -130,3 +130,16 @@
 .footer__language label { display: grid; gap: var(--s1); }
 .footer__language select { min-height: 44px; max-width: 100%; color: var(--footer-text); background: var(--footer-bg); border-color: var(--footer-border); }
 .footer__language p { margin: var(--s1) 0 0; font-size: .75rem; }
+
+/* Shared feedback: clearly bounded retry action and readable empty content. */
+.load-error { min-width: 0; margin-block: var(--s3); padding: var(--s3); border: 1px solid var(--danger-border); border-radius: var(--r-sm); background: var(--surface-elevated); }
+.load-error > .form-error { margin-bottom: var(--s2); overflow-wrap: anywhere; }
+.load-error > .btn-ghost { border-color: var(--border); }
+.empty-state { min-width: 0; overflow-wrap: anywhere; }
+.empty-state > .btn { max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .empty-state { padding: var(--s5) var(--s3); gap: var(--s2); }
+  .empty-state__icon { width: 48px; height: 48px; margin-bottom: var(--s1); }
+  .empty-state p { margin-bottom: var(--s2); }
+  .load-error > .btn { width: 100%; }
+}
