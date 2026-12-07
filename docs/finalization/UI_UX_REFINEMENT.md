@@ -43,3 +43,6 @@ Inspect all changed routes in rendered views, including communication and admin 
 
 ## Release boundaries
 Do not merge until verification and owner review. No production database writes, migrations, live payment/email/reminder changes or changes to the Milestone 20 recovery gates. The wider deferred Milestone 21 is not marked complete.
+
+## Merged implementation and sixth increment
+PR #33 merged at 9887de3 after owner authorization and successful run 47790558048 (336 browser tests passed, 16 skipped, database and builds passed). No screenshot artifacts were listed; independent visual acceptance remains pending. This follow-up branch refines owner inventory filters and card terms, listing management records and controls, and viewing appointment schedules and mobile actions. Added synthetic 320–1440px inventory and viewing interaction tests. Fresh verification required. No backend changes. Shared feedback/dialog review and full visual acceptance remain open.
