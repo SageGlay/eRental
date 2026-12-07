@@ -77,3 +77,17 @@
   .profile-form, .profile-settings { padding: var(--s4); }
   .profile-save .btn { width: 100%; }
 }
+
+.profile-sidebar { border: 1px solid var(--border); border-radius: var(--r-md); overflow: clip; background: var(--surface-elevated); }
+.profile-identity > div { min-width: 0; overflow-wrap: anywhere; }
+.profile-verification-note { padding: var(--s3); border: 1px solid var(--warning-border); border-inline-start-width: 3px; border-radius: var(--r-sm); background: var(--warning-bg); }
+.profile-verification-note p { color: var(--warning-text); }
+@media (max-width: 599px) {
+  .profile-layout, .profile-editor { gap: var(--s4); }
+  .profile-form, .profile-settings { padding: var(--s3); }
+  .profile-index { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--s1); padding: var(--s2); }
+  .profile-index a { padding: var(--s2); min-width: 0; overflow-wrap: anywhere; font-size: .875rem; border: 1px solid var(--border); border-radius: var(--r-sm); }
+  .profile-settings__row > div { flex: 1 1 100%; }
+  .profile-settings__row > .btn { width: 100%; }
+  .profile-form .field :is(input,select,textarea), .profile-settings select { font-size: 1rem; }
+}
