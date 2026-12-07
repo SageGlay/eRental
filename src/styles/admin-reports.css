@@ -88,3 +88,15 @@
   .admin-transaction-panel .moderation-card__content { padding: var(--s3); }
   .admin-transaction-panel .admin-record-actions > .btn { flex: 1 1 100%; }
 }
+
+/* Moderation records share a bounded surface and visible action area. */
+.moderation-workspace__body > .moderation-queue, .moderation-workspace__body > section > .moderation-queue { border: 1px solid var(--border); border-radius: var(--r-md); }
+.moderation-workspace__body .moderation-queue > .moderation-card:first-child { border-top: 0; }
+.moderation-card__content h3 { font-size: 1.125rem; line-height: 1.4; }
+.moderation-card__content .btn-ghost { border-color: var(--border); }
+.moderation-card__actions .btn-ghost:not(.moderation-remove) { border-color: var(--border); }
+@media (max-width: 599px) {
+  .moderation-card__content, .moderation-card__actions { padding: var(--s3); }
+  .moderation-card__buttons > .btn { flex: 1 1 100%; }
+  .moderation-toolbar > .field { min-width: 0; }
+}
