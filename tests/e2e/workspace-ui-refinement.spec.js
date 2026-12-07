@@ -172,3 +172,35 @@ test('marketplace filters and listing cards remain usable across mobile and desk
   await expect(card).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('marketplace-mobile.png'), fullPage: true })
 })
+
+test('inbox preserves long conversation names and mobile search controls', async ({ page }) => {
+  await mockMarketplace(page, async (route, { url }) => {
+    if (url.pathname === '/rest/v1/conversations') {
+      await json(route, [{ id: 'synthetic-thread', renter_id: USER_ID,
+        listings: { title: 'Synthetic photography equipment and accessories with a long title' },
+        owner: { display_name: 'Synthetic marketplace participant' },
+        last_message_at: '2026-11-01T10:00:00Z' }])
+      return true
+    }
+    if (url.pathname === '/rest/v1/messages' && url.searchParams.get('select') === 'conversation_id') {
+      await json(route, [{ conversation_id: 'synthetic-thread' }])
+      return true
+    }
+    return false
+  })
+  await page.goto('/messages')
+  const panel = page.locator('.inbox-panel')
+  const conversation = panel.getByRole('link', { name: /Synthetic marketplace participant/ })
+  await expect(conversation).toBeVisible()
+  await expect(conversation).toHaveAttribute('href', '/messages/synthetic-thread')
+  await fits(page, panel)
+  await page.screenshot({ path: test.info().outputPath('inbox-desktop.png'), fullPage: true })
+  await page.setViewportSize({ width: 320, height: 780 })
+  const search = page.getByLabel('Search conversations')
+  await search.fill('no matching synthetic result')
+  await expect(page.getByRole('heading', { name: 'No matching conversations' })).toBeVisible()
+  await page.getByRole('button', { name: 'Clear search', exact: true }).click()
+  await expect(search).toBeFocused()
+  await expect(conversation).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('inbox-mobile.png'), fullPage: true })
+})
