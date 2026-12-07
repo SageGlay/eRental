@@ -1,67 +1,120 @@
-# eRental 3.0
+# eRental
 
-Rent gear, vehicles and spaces around Iligan City with one renter and owner account. The React/Vite app uses Supabase Auth, PostgreSQL and Storage. Payments are simulated.
+eRental is a web-based rental marketplace for Iligan City. We developed it as an academic project to make it easier for renters to find available items and spaces, and for rental owners and businesses to manage their listings and bookings in one place.
 
-The new marketplace includes photo-led discovery, shareable filters, a listing editor with draft review, owner inventory, booking estimates, a searchable inbox, email password recovery, private verification and admin review. Theme preference follows the system or a saved light/dark override. Bricolage Grotesque and DM Sans ship with the app.
+Users can browse without an account. A registered user can rent items and manage their own listings using the same account.
 
-[3.0 handoff and screenshots](ERENTAL_3_HANDOFF.md) · [Design system](DESIGN.md) · [UX strategy](ERENTAL_3_UX_STRATEGY.md) · [Interaction contract](UX-CONTRACT.md) · [Local setup and testing](LOCAL_SETUP_AND_TESTING.md)
+## Features
 
-## Develop
+**Renters**
+- Search, filter, compare and save rental listings.
+- Check availability, request rentals and arrange viewing appointments.
+- Review rental agreements, complete simulated checkout and track rental progress.
+- Message owners, submit handover and return evidence, and leave eligible reviews.
 
-Use Node.js 22 or newer (Node 24 and npm 11 were validated).
+**Rental owners**
+- Create, edit and manage listings, photos, drafts and availability.
+- Review rental applications and manage bookings, agreements and fixed-term leases.
+- Track rental schedules, payment records and listing activity.
 
-```sh
+**Administrators**
+- Review individual and business verification requests.
+- Manage reports, listings, account restrictions and support tickets.
+- Review rental disputes and eligible settlement requests.
+
+The website also includes in-app notifications, a financial center, and light and dark appearance settings.
+
+## Built with
+
+- React, Vite and React Router
+- Supabase (Authentication, PostgreSQL, Storage and Realtime)
+- CSS
+- Cloudflare Pages for hosting
+- Playwright and Node.js for testing
+
+## Running the project locally
+
+Install Git and Node.js 22 or newer.
+
+Clone the repository and install its dependencies:
+
+```bash
+git clone https://github.com/SageGlay/eRental.git
+cd eRental
 npm ci
-cp .env.example .env
-# Fill in the public Supabase project URL and publishable/anon key.
+```
+
+Copy `.env.example` to `.env` and fill in the public configuration for an authorized eRental Supabase environment.
+
+```env
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
+```
+
+Use the public publishable or anon key only. Never use a service-role key or database password in the frontend. Do not commit the `.env` file.
+
+Start the development server:
+
+```bash
 npm run dev
 ```
 
-The app reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the environment or a local `.env` file. Use the plain project URL from Supabase Connect, without a query string or credentials, and the matching public publishable or anon key. Restart Vite after changing settings. Validated public values are available in the browser bundle. Keep service-role keys, secret keys and database passwords out of frontend settings. `.env` files are ignored by Git.
+Open the local URL shown in the terminal (usually http://localhost:5173).
 
-```sh
-npm run build
-npm run preview
-```
+For more detailed setup instructions, including Windows PowerShell, see [Local setup and testing](LOCAL_SETUP_AND_TESTING.md).
 
-Production hosting must serve `index.html` for SPA deep links, including `/reset-password`. Add the exact deployed origin plus `/reset-password` to the allowed redirect URLs in Supabase Authentication → URL Configuration. The recovery flow uses the standard Supabase recovery email confirmation link. Confirm delivery and callback handling using a dedicated staging account before enabling the workflow for users.
+## Testing the system
 
-## Regression checks
+For the academic demonstration, use the dedicated test accounts provided separately by the project team. Renter, owner, business and administrator credentials are not included in this public repository.
 
-```sh
-npm ci
-npx playwright install chromium  # when Chromium is not already installed
+A typical rental demonstration follows these steps:
+
+1. Browse a listing and submit a rental request.
+2. Sign in as the owner and review the request.
+3. Once accepted, prepare and acknowledge the rental agreement.
+4. Complete the eligible simulated payment.
+5. Follow the handover, rental, return and settlement steps as they become available.
+
+Some actions require verified accounts, eligible rental dates or administrator review.
+
+To run the automated checks:
+
+```bash
+npx playwright install chromium
+npm run test:unit
 npm test
+npm run test:db
+npm run build
 ```
 
-The browser suite starts its own Vite server on port 4174 with fictional Supabase settings and intercepts API requests. It exercises retry/partial-save behavior, availability failures and overlaps, stale search pages, session/permission recovery, and listing/category reads. It never needs real Supabase credentials or writes live data. The configuration uses `/usr/bin/chromium` when available; set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use another installed Chromium binary.
+The browser tests use simulated API responses. The database tests require Docker and run against disposable PostgreSQL environments. These checks do not replace testing with authorized accounts against the hosted backend.
 
-These tests validate frontend behavior against controlled API responses. They do not establish deployed RLS, database constraints or real authenticated end-to-end behavior.
+## Project structure
 
-## Current implementation
+| Folder | Contents |
+| --- | --- |
+| `src/pages/` | Application pages |
+| `src/components/` | Shared interface components |
+| `src/hooks/` and `src/context/` | Application state and reusable logic |
+| `src/lib/` | Supabase client and application utilities |
+| `src/styles/` | Styles and design tokens |
+| `supabase/` | Database migrations, contracts and Edge Functions |
+| `tests/` | Unit, browser and database tests |
 
-- Email/password accounts with email recovery, editable individual/business profiles and administrator route checks.
-- Create/edit listings with category details, prices/deposits/terms, up to ten photographs, availability status and soft removal.
-- Keyword/category/text-location/price search and sorting.
-- Rental requests, owner decisions, booking schedule/history, simulated payments and reviews.
-- Text conversations, unread message counts, listing reports and administrator report resolution.
-- Private individual/business verification requests, administrator approval/rejection, and protected-profile verified badges.
-- Persistent saved rentals, clearable recent history and category recommendations. The homepage features available, photographed rentals from real owners.
-- An account notification center for booking activity, messages, simulated payments and verification decisions, with an independent unread count and read controls.
-- Public draft terms and privacy information.
-- Participant-scoped Realtime messaging, editable quick responses, mutual contact restrictions, viewing appointments and targeted conversation reports.
-- Public owner reputation, owner review replies and audited moderation of review disputes.
+## Notes and limitations
 
-The saved, history and notification features depend on the reviewed marketplace essentials migration. [Milestone handoff](MARKETPLACE_ESSENTIALS_HANDOFF.md) · [Staging and rollout](MARKETPLACE_ESSENTIALS_DEPLOYMENT.md)
+eRental is an academic prototype. Payments, deposits, refunds and payouts are simulated; no actual money is transferred. Live transactional email and automatic rental reminders are outside the enabled release scope. Password recovery depends on the configured authentication email service.
 
-The existing architecture is in `src/pages`, `src/components`, `src/hooks`, `src/context` and `src/lib`; visual tokens live in `src/styles/tokens.css`.
+The system supports the recording of rental agreements and physical handover or return evidence, but the actual exchange of items takes place between the renter and owner.
 
-## Supabase schema and live validation
+Existing Supabase environments must follow the reviewed migration history. Do not reset or replay the foundation schema against an existing hosted database. Follow the [production release guide](PRODUCTION_RELEASE.md) for database and deployment changes, including recovery and approval checks.
 
-The checked-in migration records the foundation tables, privileges/RLS, category seed and `listing-photos` bucket. It does not contain the later definitions used by bookings, conversations/messages, reviews, reports, simulated payments or search/availability/resolution RPCs. The separately exported verification definitions are recorded in `supabase/contracts/verification.json`; later booking/messaging/search definitions still need repository records. The verification hardening and marketplace essentials migrations require the corresponding existing database objects. Compare the deployed definitions and migration history before applying either version. Do not replay the foundation migration against an existing project as a repair.
+## Documentation
 
-Live verification also requires network access to the configured project hostname and appropriate test users. Preserve database enforcement: frontend route checks and date checks are usability defenses, not substitutes for RLS, transactional booking constraints or authorized RPCs.
-
-[Initial integration handoff](MILESTONE_3_HANDOFF.md) · [Verification contract and acceptance](VERIFICATION_TESTING.md) · [Release readiness](RELEASE_READINESS.md)
-
-[Communication and Trust handoff](COMMUNICATION_TRUST_HANDOFF.md) · [Staging and migration order](COMMUNICATION_TRUST_DEPLOYMENT.md)
+- [Design system](DESIGN.md)
+- [Interaction and UX guidelines](UX-CONTRACT.md)
+- [Interface screenshots and handoff](ERENTAL_3_HANDOFF.md)
+- [Verification testing](VERIFICATION_TESTING.md)
+- [QA remediation](docs/finalization/qa-remediation.md)
+- [Release readiness](RELEASE_READINESS.md)
+- [Production release guide](PRODUCTION_RELEASE.md)
