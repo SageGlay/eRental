@@ -126,3 +126,27 @@
   .owner-editor__section, .owner-editor__submit { padding: var(--s4); }
   .owner-editor__index .icon { display: none; }
 }
+
+/* Form sections stay independently legible in create and edit flows. */
+.owner-editor__index ol { border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-elevated); }
+.owner-editor__index a { min-height: 44px; }
+.owner-editor .listing-form > .form-controls { display: grid; gap: var(--s3); }
+.owner-editor__section, .owner-editor__section:first-of-type, .owner-editor__submit { border: 1px solid var(--border); border-radius: var(--r-md); }
+.owner-editor .listing-form > .owner-editor__section { margin-bottom: var(--s3); }
+.owner-editor__submit { margin-top: var(--s3); }
+.owner-editor__section h2, .owner-editor__submit h2 { font-size: clamp(1.25rem,2.4vw,1.6rem); margin: 0 0 var(--s4); }
+.owner-editor__section-heading { flex-wrap: wrap; }
+.owner-editor__section-heading h2 { margin-bottom: var(--s2); }
+.owner-editor__section .field__hint { overflow-wrap: anywhere; }
+.owner-review__summary > div { min-width: 0; }
+.owner-review__summary img { flex: 0 0 64px; }
+@media (max-width: 599px) {
+  .owner-editor__layout { gap: var(--s4); }
+  .owner-editor__section, .owner-editor__submit { padding: var(--s3); }
+  .owner-editor__index a { padding: var(--s2); }
+  .owner-editor__index strong { font-size: .875rem; }
+  .owner-editor .field :is(input,select,textarea) { font-size: 1rem; }
+  .owner-editor .property-lease-fields, .owner-editor__upload, .owner-review { padding: var(--s3); min-width: 0; }
+  .owner-review dl > div { grid-template-columns: minmax(0,1fr); gap: var(--s1); }
+  .owner-editor__section > .btn { max-width: 100%; overflow-wrap: anywhere; }
+}
