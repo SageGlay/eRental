@@ -203,5 +203,6 @@ test('viewing schedule and private details reflow without hiding participant act
   await expect(page.getByRole('dialog', { name: 'Accept new time' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(card.getByRole('button', { name: 'Accept new time' })).toBeFocused()
-  await page.screenshot({ path: test.info().outputPath('viewings-mobile.png'), fullPage: true })
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await page.screenshot({ path: test.info().outputPath('viewings-mobile.png'), fullPage: true, animations: 'disabled' })
 })
