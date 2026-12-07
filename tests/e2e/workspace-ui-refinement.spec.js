@@ -144,7 +144,7 @@ test('marketplace filters and listing cards remain usable across mobile and desk
   await mockMarketplace(page, async (route, { url, method }) => {
     if (method !== 'POST' || url.pathname !== '/rest/v1/rpc/search_listings') return false
     await json(route, [{
-      id, title: 'Synthetic camera equipment with a long rental title', price: 1234.50,
+      id, title: 'Synthetic camera equipment with a long rental title', price: 1234.56,
       price_period: 'day', deposit: 500, location_text: 'Tibanga, Iligan City',
       status: 'available', category_slug: 'electronics-gadgets', category_name: 'Electronics and Gadgets',
       total_count: 1,
@@ -157,7 +157,7 @@ test('marketplace filters and listing cards remain usable across mobile and desk
   const card = page.locator('.browse-results .rental-card')
   await expect(card).toBeVisible()
   await expect(card).toHaveAttribute('href', '/listings/' + id)
-  await expect(card.locator('.listing-card__price')).toContainText('1,234.50')
+  await expect(card.locator('.listing-card__price')).toContainText('1,234.56')
   const toggle = filters.locator('.browse-filters__toggle')
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()
