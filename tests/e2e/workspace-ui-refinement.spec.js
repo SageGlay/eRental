@@ -1,0 +1,74 @@
+import { expect } from '@playwright/test'
+import { test, mockMarketplace, json, USER_ID } from './fixtures.js'
+import { manilaToday } from '../../src/lib/secureDashboard.js'
+
+async function fits(page, region) {
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(region).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), { message: 'Page overflow at ' + width }).toBeLessThanOrEqual(1)
+    await expect.poll(() => region.evaluate(el => el.scrollWidth - el.clientWidth), { message: 'Region overflow at ' + width }).toBeLessThanOrEqual(1)
+  }
+}
+
+test('owner schedule separates dates, statuses and permitted actions across viewport sizes', async ({ page }) => {
+  const today = manilaToday()
+  const end = new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10)
+  const rows = ['accepted', 'pending'].map((status, i) => ({
+    id: '55555555-5555-4555-8555-55555555555' + i,
+    status, start_date: today, end_date: end, price: 200, price_period: 'day',
+    deposit: 0, listings: { id: '33333333-3333-4333-8333-333333333333', title: i ? 'Pending camera' : 'Confirmed equipment with a very long rental listing title' },
+  }))
+  await mockMarketplace(page, async (route, { url, method }) => {
+    if (method === 'GET' && url.pathname === '/rest/v1/bookings' && url.searchParams.get('owner_id') === 'eq.' + USER_ID) {
+      await json(route, rows)
+      return true
+    }
+    return false
+  })
+  // The schedule is intentionally independent of the booking status filter.
+  await page.goto('/bookings?tab=incoming&status=rejected')
+  const schedule = page.getByRole('region', { name: 'Owner rental schedule' })
+  const confirmed = schedule.getByRole('listitem').filter({ hasText: 'Confirmed equipment' })
+  const pending = schedule.getByRole('listitem').filter({ hasText: 'Pending camera' })
+  await expect(confirmed.getByText('Confirmed', { exact: true })).toBeVisible()
+  await expect(confirmed.getByRole('link', { name: 'Rental record' })).toHaveAttribute('href', '/rentals/' + rows[0].id)
+  await expect(pending.getByText('Pending request', { exact: true })).toBeVisible()
+  await expect(pending.getByRole('link')).toHaveCount(0)
+  await expect(schedule.getByRole('button', { name: 'Previous schedule month' })).toBeDisabled()
+  await fits(page, schedule)
+  await page.screenshot({ path: test.info().outputPath('bookings-desktop.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: test.info().outputPath('bookings-mobile.png'), fullPage: true })
+})
+
+test('admin investigation and independent review queues remain distinct and accessible', async ({ page }) => {
+  await mockMarketplace(page, async (route, { url, method }) => {
+    if (method !== 'POST') return false
+    const rpc = url.pathname.split('/').at(-1)
+    if (rpc === 'is_admin') { await json(route, true); return true }
+    if (rpc === 'secure_dispute_queue' || rpc === 'secure_settlement_appeal_queue') { await json(route, []); return true }
+    if (rpc === 'secure_recovery_queue') {
+      await json(route, [{ booking_id: '55555555-5555-4555-8555-555555555555', title: 'Synthetic equipment', held: false, cancellation_requested: false, handover_unverified: true, return_unverified: false, overdue: 0, failed: 0, balanced: true, stale_attempts: [] }])
+      return true
+    }
+    return false
+  })
+  await page.goto('/admin/transactions/disputes')
+  const recovery = page.getByRole('region', { name: 'Recovery triage' })
+  const reviews = page.getByRole('region', { name: 'Post-settlement review queue' })
+  await expect(recovery.getByText('Handover unverified')).toBeVisible()
+  await expect(recovery.getByText('Overdue obligations')).toBeVisible()
+  await expect(recovery.getByRole('button', { name: 'Open investigation' })).toBeEnabled()
+  await expect(reviews.getByText('No independently reviewable requests on this page.')).toBeVisible()
+  await expect(reviews.getByRole('button', { name: 'Refresh review queue' })).toBeEnabled()
+  await fits(page, recovery)
+  await fits(page, reviews)
+  await page.screenshot({ path: test.info().outputPath('disputes-desktop.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: test.info().outputPath('disputes-mobile.png'), fullPage: true })
+  await recovery.getByRole('button', { name: 'Open investigation' }).click()
+  await expect(page.getByRole('dialog', { name: 'Open administrative investigation' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(recovery.getByRole('button', { name: 'Open investigation' })).toBeFocused()
+})
