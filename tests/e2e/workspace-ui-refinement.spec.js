@@ -103,3 +103,38 @@ test('mobile account navigation remains reachable at narrow widths in both theme
     await expect(toggle).toBeFocused()
   }
 })
+
+test('financial center retains record amounts and actions across narrow and desktop layouts', async ({ page }) => {
+  const today = manilaToday()
+  const bookingId = '55555555-5555-4555-8555-555555555555'
+  await mockMarketplace(page, async (route, { url, method, body }) => {
+    if (method !== 'POST' || url.pathname !== '/rest/v1/rpc/secure_finance_records') return false
+    const row = {
+      booking_id: bookingId, title: 'Synthetic rental with a long listing name',
+      reference: '66666666-6666-4666-8666-666666666666',
+      kind: 'rental', installment_no: 1, amount_centavos: 123456789,
+      day: today, restricted: false, event_type: 'obligation', state: 'due_today', recorded_at: null,
+    }
+    await json(route, {
+      role: body.p_role, view: body.p_view, from: body.p_from, through: body.p_to,
+      as_of: today, balanced: true, overflow: false, legacy: 0,
+      rows: body.p_view === 'schedule' && body.p_from <= today && body.p_to >= today ? [row] : [],
+    })
+    return true
+  })
+  await page.goto('/payments')
+  const records = page.locator('.finance-records')
+  await expect(records.getByRole('heading', { name: 'Payment schedule' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(records.locator('.finance-record-list')).toBeVisible()
+  await expect(records.locator('.finance-record-list .finance-amount')).toContainText('1,234,567.89')
+  await fits(page, records)
+  await expect(records.locator('.finance-table')).toBeVisible()
+  await expect(records.locator('.finance-table tbody .finance-amount')).toContainText('1,234,567.89')
+  await page.screenshot({ path: test.info().outputPath('finance-desktop.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: test.info().outputPath('finance-mobile.png'), fullPage: true })
+  await page.getByRole('tab', { name: 'Transaction history' }).click()
+  await expect(records.getByRole('heading', { name: 'Transaction history' })).toBeVisible()
+  await expect(records.getByText('No matching records.', { exact: true })).toBeVisible()
+})
