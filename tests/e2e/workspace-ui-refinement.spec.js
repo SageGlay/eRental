@@ -138,3 +138,37 @@ test('financial center retains record amounts and actions across narrow and desk
   await expect(records.getByRole('heading', { name: 'Transaction history' })).toBeVisible()
   await expect(records.getByText('No matching records.', { exact: true })).toBeVisible()
 })
+
+test('marketplace filters and listing cards remain usable across mobile and desktop widths', async ({ page }) => {
+  const id = '33333333-3333-4333-8333-333333333333'
+  await mockMarketplace(page, async (route, { url, method }) => {
+    if (method !== 'POST' || url.pathname !== '/rest/v1/rpc/search_listings') return false
+    await json(route, [{
+      id, title: 'Synthetic camera equipment with a long rental title', price: 1234.50,
+      price_period: 'day', deposit: 500, location_text: 'Tibanga, Iligan City',
+      status: 'available', category_slug: 'electronics-gadgets', category_name: 'Electronics and Gadgets',
+      total_count: 1,
+    }])
+    return true
+  }, { signedIn: false })
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto('/listings')
+  const filters = page.locator('.browse-filters')
+  const card = page.locator('.browse-results .rental-card')
+  await expect(card).toBeVisible()
+  await expect(card).toHaveAttribute('href', '/listings/' + id)
+  await expect(card.locator('.listing-card__price')).toContainText('1,234.50')
+  const toggle = filters.locator('.browse-filters__toggle')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(filters.locator('#min')).toBeVisible()
+  await filters.locator('#min').fill('100')
+  await filters.locator('.browse-filters__apply').click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('min')).toBe('100')
+  await fits(page, filters)
+  await fits(page, card)
+  await page.screenshot({ path: test.info().outputPath('marketplace-desktop.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(card).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('marketplace-mobile.png'), fullPage: true })
+})
