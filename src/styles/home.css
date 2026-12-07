@@ -52,3 +52,18 @@
 @media (min-width: 1080px) {
   .home-page .discovery-featured-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Preserve the brand hero while giving phone-sized text the full reading width. */
+.home-guide__side > section { padding: var(--s4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-elevated); }
+.home-guide__side .home-text-link { margin-top: var(--s2); }
+.home-category-list { overscroll-behavior-inline: contain; }
+@media (max-width: 559px) {
+  .home-hero__layout { grid-template-columns: minmax(0,1fr); }
+  .home-hero__content { padding: var(--s5) var(--s4); }
+  .home-hero__content h1 { font-size: clamp(2rem,8vw,2.75rem); line-height: 1.08; }
+  .home-hero__content p { font-size: .9375rem; }
+  .home-hero__photo { min-height: 0; aspect-ratio: 3 / 1; }
+  .home-category { font-size: .875rem; }
+  .home-guide { gap: var(--s4); }
+  .home-guide__side { gap: var(--s3); }
+}
