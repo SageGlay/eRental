@@ -136,3 +136,25 @@
 .admin-control-row input { width: 1.125rem; height: 1.125rem; }
 .admin-review-links strong { font-variant-numeric: tabular-nums; color: var(--primary); }
 .admin-record-actions .moderation-remove { color: var(--danger-text); border-color: var(--danger-border); }
+
+/* Keep the existing administrator navigation and controls; clarify section surfaces. */
+.admin-overview-section { min-width: 0; padding: var(--s4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-elevated); }
+.admin-overview-section h2 { margin: 0 0 var(--s3); }
+.admin-metric { background: var(--surface); }
+.admin-metric dd { overflow-wrap: anywhere; }
+.admin-record-facts { border: 1px solid var(--border); }
+.admin-record-facts > div, .admin-record-head > * { min-width: 0; overflow-wrap: anywhere; }
+.admin-record-status { border: 1px solid var(--border); }
+.admin-record-status--confirmed { border-color: var(--success-border); }
+.admin-record-status--pending { border-color: var(--warning-border); }
+.admin-record-status--attention { border-color: var(--danger-border); }
+.admin-financial-note { background: var(--surface-elevated); border: 1px solid var(--border); border-inline-start: 3px solid var(--input-border); border-radius: var(--r-sm); }
+.admin-workspace-tabs .btn { border-color: var(--border); }
+@media (max-width: 640px) {
+  .admin-overview-section { padding: var(--s3); }
+  .admin-filter .field, .admin-filter > .btn { flex: 1 1 100%; }
+  .admin-filter .field input, .moderation-workspace__body .moderation-toolbar :is(input,select) { font-size: 1rem; }
+  .admin-record-actions > .btn { flex: 1 1 100%; }
+  .admin-review-links > li, .admin-review-links a { width: 100%; }
+  .admin-section-nav__links > * { min-width: 0; }
+}
