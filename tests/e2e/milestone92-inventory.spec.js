@@ -181,3 +181,22 @@ for (const [locale, colorScheme, cardView, tableView] of [['en', 'light', 'Card 
     })).toBe(true)
   })
 }
+
+test('inventory filters and listing actions fit narrow phone widths', async ({ page }) => {
+  await inventoryFixture(page)
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto('/my-listings')
+  const cards = page.getByRole('list', { name: 'Your listings' })
+  await expect(cards.getByRole('listitem')).toHaveCount(3)
+  const toolbar = page.locator('.owner-inventory__toolbar')
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    await expect.poll(() => toolbar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.getByLabel('Rental arrangement', { exact: true }).selectOption('fixed_term')
+  await expect(cards.getByRole('listitem')).toHaveCount(2)
+  await expect(cards.getByRole('link', { name: 'Manage listing' }).first()).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('inventory-mobile.png'), fullPage: true })
+})

@@ -29,6 +29,17 @@ jobs:
       - run: npm run test:unit
       - run: npx playwright install --with-deps chromium
       - run: npm test
+      - name: Retain synthetic UI refinement screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-refinement-screenshots
+          path: |
+            test-results/workspace-ui-refinement-*/*.png
+            test-results/milestone92-inventory-*/inventory-mobile.png
+            test-results/trust-viewings-*/viewings-mobile.png
+          if-no-files-found: warn
+          retention-days: 7
       - run: npm run build
         if: ${{ !cancelled() }}
       - run: npm run report:build

@@ -43,3 +43,14 @@ Inspect all changed routes in rendered views, including communication and admin 
 
 ## Release boundaries
 Do not merge until verification and owner review. No production database writes, migrations, live payment/email/reminder changes or changes to the Milestone 20 recovery gates. The wider deferred Milestone 21 is not marked complete.
+
+## Merged implementation and sixth increment
+PR #33 merged at 9887de3 after owner authorization and successful run 47790558048 (336 browser tests passed, 16 skipped, database and builds passed). No screenshot artifacts were listed; independent visual acceptance remains pending. This follow-up branch refines owner inventory filters and card terms, listing management records and controls, and viewing appointment schedules and mobile actions. Added synthetic 320–1440px inventory and viewing interaction tests. Fresh verification required. No backend changes. Shared feedback/dialog review and full visual acceptance remain open.
+
+## Shared feedback, dialog and visual evidence follow-up
+- Shared empty states now honor the supplied icon instead of always rendering a box; icons remain decorative and headings unchanged.
+- Native dialog focus, busy-state and Escape handling are unchanged. Shared modal styling adds a visible close control, narrow-screen action wrapping, readable input sizes and bounded scrolling.
+- Error recovery gets a bounded panel and visible retry control; empty states use more compact mobile spacing. Existing reduced-motion behavior and semantic colors retained.
+- Added rendered error/empty text contrast checks (4.5:1) and keyboard retry checks at 320px in both themes, supplementing existing token contrast and reduced-motion tests. This is not a full WCAG conformance assessment; other criteria and device/browser combinations remain unverified.
+- CI now retains only explicitly named synthetic refinement PNGs for seven days. No production records or credentials, traces, or other artifacts are included by this upload. Screenshot inspection requires a completed run and access to the resulting archive.
+- No deployment, database, role or transaction behavior change. Current-head checks and independent visual inspection remain pending. Do not mark the milestone complete based on CSS changes or automated checks alone.

@@ -62,3 +62,21 @@
 .viewing-form input { max-width: 100%; min-width: 0; }
 .viewing-form__actions { justify-content: end; }
 .rental-request__viewing { margin-block-start: var(--s3); }
+
+/* Viewing appointment information stays private and retains its existing actions. */
+.viewings-toolbar { padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-elevated); }
+.viewing-tabs .btn-ghost, .viewing-card__actions .btn-ghost, .viewing-pagination .btn-ghost { border-color: var(--border); }
+.viewing-card__heading > * { min-width: 0; }
+.viewing-schedule { padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); }
+.viewing-note { padding-block: var(--s2); border-bottom: 1px solid var(--border); }
+.viewing-status { border: 1px solid var(--border); }
+.viewing-card__history { padding-top: var(--s2); border-top: 1px solid var(--border); }
+.viewing-card__history summary { line-height: 1.5; min-height: 44px; align-content: center; }
+@media (max-width: 560px) {
+  .viewing-card { padding: var(--s3); }
+  .viewings-toolbar .field, .viewings-toolbar select, .viewing-tabs { width: 100%; }
+  .viewing-tabs .btn { flex: 1 1 auto; min-width: 0; }
+  .viewing-schedule { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--s2); }
+  .viewing-card__actions .btn { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+  .viewing-form .field :is(input,select,textarea), .viewings-toolbar select { font-size: 1rem; }
+}

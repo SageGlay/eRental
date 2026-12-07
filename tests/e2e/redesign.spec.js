@@ -723,3 +723,42 @@ test('Escape closes the unsaved-profile dialog without removing its mobile navig
   await expect(name).toHaveValue('A profile draft worth keeping')
   await expect(page).toHaveURL(/\/profile$/)
 })
+
+for (const theme of THEMES) {
+  test(`shared feedback and mobile recovery remain readable in ${theme}`, async ({ page }) => {
+    let fail = true
+    await setTheme(page, theme)
+    await mockRedesign(page, {
+      override: async (route, { url }) => {
+        if (!url.pathname.endsWith('/search_listings')) return false
+        if (fail) await apiError(route)
+        else await json(route, [])
+        return true
+      },
+    })
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto('/listings')
+    const error = page.locator('.load-error')
+    await expect(error.getByRole('alert')).toBeVisible()
+    const retry = error.getByRole('button', { name: 'Try again', exact: true })
+    await expect(retry).toBeVisible()
+    await retry.focus()
+    await expect(retry).toBeFocused()
+    const errorPair = await error.getByRole('alert').evaluate(el => {
+      const style = getComputedStyle(el)
+      return [style.color, style.backgroundColor]
+    })
+    expect(contrastRatio(...errorPair)).toBeGreaterThanOrEqual(4.5)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    fail = false
+    await page.keyboard.press('Enter')
+    const empty = page.locator('.browse-results .empty-state')
+    await expect(empty.getByRole('heading', { name: 'No listings match your search' })).toBeVisible()
+    const emptyPair = await empty.evaluate(el => [
+      getComputedStyle(el.querySelector('p')).color,
+      getComputedStyle(el).backgroundColor,
+    ])
+    expect(contrastRatio(...emptyPair)).toBeGreaterThanOrEqual(4.5)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  })
+}

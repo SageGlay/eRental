@@ -170,3 +170,19 @@
   .owner-inventory__controls .btn { padding-inline: var(--s2); }
   .owner-inventory__metric dt { align-items: flex-start; }
 }
+
+/* Keep inventory controls and record actions distinct at narrow widths. */
+.owner-inventory__controls { padding-bottom: var(--s2); border-bottom: 1px solid var(--border); }
+.owner-inventory__controls .btn-ghost:not([aria-pressed='true']), .owner-inventory__actions .btn-ghost { border-color: var(--border); }
+.owner-inventory__status { border: 1px solid var(--border); }
+.owner-inventory__status--available { border-color: var(--success-border); }
+.owner-inventory__card .owner-inventory__terms { padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); }
+.owner-inventory__metric dd { overflow-wrap: anywhere; }
+.owner-inventory__card .owner-inventory__rate { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 400px) {
+  .owner-inventory__metrics { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .owner-inventory__fields { grid-template-columns: minmax(0,1fr); }
+  .owner-inventory__filter :is(input,select) { font-size: 1rem; }
+  .owner-inventory__card .owner-inventory__actions > .btn:first-child { flex: 1 1 100%; }
+  .owner-inventory__card .owner-inventory__actions > .btn { min-width: 0; overflow-wrap: anywhere; }
+}
