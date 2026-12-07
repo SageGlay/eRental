@@ -198,5 +198,6 @@ test('inventory filters and listing actions fit narrow phone widths', async ({ p
   await page.getByLabel('Rental arrangement', { exact: true }).selectOption('fixed_term')
   await expect(cards.getByRole('listitem')).toHaveCount(2)
   await expect(cards.getByRole('link', { name: 'Manage listing' }).first()).toBeVisible()
-  await page.screenshot({ path: test.info().outputPath('inventory-mobile.png'), fullPage: true })
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await page.screenshot({ path: test.info().outputPath('inventory-mobile.png'), fullPage: true, animations: 'disabled' })
 })

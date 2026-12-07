@@ -158,3 +158,9 @@
   .admin-review-links > li, .admin-review-links a { width: 100%; }
   .admin-section-nav__links > * { min-width: 0; }
 }
+
+/* Align page-level queue controls with the bordered actions inside records. */
+.moderation-workspace__body .page-heading__actions > .btn-ghost,
+.moderation-workspace__body .admin-queue-pagination > .btn-ghost { border-color: var(--border); background: var(--surface-elevated); }
+.moderation-workspace__body .page-heading__actions > .btn-ghost:hover:not(:disabled),
+.moderation-workspace__body .admin-queue-pagination > .btn-ghost:hover:not(:disabled) { border-color: var(--input-border); background: var(--surface); }

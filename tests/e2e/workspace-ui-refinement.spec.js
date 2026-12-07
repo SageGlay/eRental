@@ -2,6 +2,14 @@ import { expect } from '@playwright/test'
 import { test, mockMarketplace, json, USER_ID } from './fixtures.js'
 import { manilaToday } from '../../src/lib/secureDashboard.js'
 
+async function capture(page, options) {
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await page.screenshot({ ...options, animations: 'disabled' })
+  if (options.fullPage && page.viewportSize().width <= 430) {
+    await page.screenshot({ path: options.path.replace('.png', '-viewport.png'), animations: 'disabled' })
+  }
+}
+
 async function fits(page, region) {
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
@@ -37,9 +45,9 @@ test('owner schedule separates dates, statuses and permitted actions across view
   await expect(pending.getByRole('link')).toHaveCount(0)
   await expect(schedule.getByRole('button', { name: 'Previous schedule month' })).toBeDisabled()
   await fits(page, schedule)
-  await page.screenshot({ path: test.info().outputPath('bookings-desktop.png'), fullPage: true })
+  await capture(page, { path: test.info().outputPath('bookings-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: test.info().outputPath('bookings-mobile.png'), fullPage: true })
+  await capture(page, { path: test.info().outputPath('bookings-mobile.png'), fullPage: true })
 })
 
 test('admin investigation and independent review queues remain distinct and accessible', async ({ page }) => {
@@ -64,9 +72,9 @@ test('admin investigation and independent review queues remain distinct and acce
   await expect(reviews.getByRole('button', { name: 'Refresh review queue' })).toBeEnabled()
   await fits(page, recovery)
   await fits(page, reviews)
-  await page.screenshot({ path: test.info().outputPath('disputes-desktop.png'), fullPage: true })
+  await capture(page, { path: test.info().outputPath('disputes-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: test.info().outputPath('disputes-mobile.png'), fullPage: true })
+  await capture(page, { path: test.info().outputPath('disputes-mobile.png'), fullPage: true })
   await recovery.getByRole('button', { name: 'Open investigation' }).click()
   await expect(page.getByRole('dialog', { name: 'Open administrative investigation' })).toBeVisible()
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -97,7 +105,7 @@ test('mobile account navigation remains reachable at narrow widths in both theme
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     await expect.poll(() => menu.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     await expect.poll(() => dock.evaluate(el => el.getBoundingClientRect().height - parseFloat(getComputedStyle(document.body).paddingBottom))).toBeLessThanOrEqual(1)
-    await page.screenshot({ path: test.info().outputPath('mobile-menu-' + scheme + '.png') })
+    await capture(page, { path: test.info().outputPath('mobile-menu-' + scheme + '.png') })
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
     await expect(toggle).toBeFocused()
@@ -131,9 +139,9 @@ test('financial center retains record amounts and actions across narrow and desk
   await fits(page, records)
   await expect(records.locator('.finance-table')).toBeVisible()
   await expect(records.locator('.finance-table tbody .finance-amount')).toContainText('1,234,567.89')
-  await page.screenshot({ path: test.info().outputPath('finance-desktop.png'), fullPage: true })
+  await capture(page, { path: test.info().outputPath('finance-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: test.info().outputPath('finance-mobile.png'), fullPage: true })
+  await capture(page, { path: test.info().outputPath('finance-mobile.png'), fullPage: true })
   await page.getByRole('tab', { name: 'Transaction history' }).click()
   await expect(records.getByRole('heading', { name: 'Transaction history' })).toBeVisible()
   await expect(records.getByText('No matching records.', { exact: true })).toBeVisible()
@@ -167,10 +175,10 @@ test('marketplace filters and listing cards remain usable across mobile and desk
   await expect.poll(() => new URL(page.url()).searchParams.get('min')).toBe('100')
   await fits(page, filters)
   await fits(page, card)
-  await page.screenshot({ path: test.info().outputPath('marketplace-desktop.png'), fullPage: true })
+  await capture(page, { path: test.info().outputPath('marketplace-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(card).toBeVisible()
-  await page.screenshot({ path: test.info().outputPath('marketplace-mobile.png'), fullPage: true })
+  await capture(page, { path: test.info().outputPath('marketplace-mobile.png'), fullPage: true })
 })
 
 test('inbox preserves long conversation names and mobile search controls', async ({ page }) => {
@@ -194,7 +202,7 @@ test('inbox preserves long conversation names and mobile search controls', async
   await expect(conversation).toBeVisible()
   await expect(conversation).toHaveAttribute('href', '/messages/synthetic-thread')
   await fits(page, panel)
-  await page.screenshot({ path: test.info().outputPath('inbox-desktop.png'), fullPage: true })
+  await capture(page, { path: test.info().outputPath('inbox-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 320, height: 780 })
   const search = page.getByLabel('Search conversations')
   await search.fill('no matching synthetic result')
@@ -202,5 +210,5 @@ test('inbox preserves long conversation names and mobile search controls', async
   await page.getByRole('button', { name: 'Clear search', exact: true }).click()
   await expect(search).toBeFocused()
   await expect(conversation).toBeVisible()
-  await page.screenshot({ path: test.info().outputPath('inbox-mobile.png'), fullPage: true })
+  await capture(page, { path: test.info().outputPath('inbox-mobile.png'), fullPage: true })
 })
