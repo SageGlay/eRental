@@ -182,3 +182,26 @@ test('viewing request login returns to the rental and honors unavailable listing
   await expect(page.getByRole('button', { name: 'Request a viewing' })).toHaveCount(0)
   expect(calls(model, '/rest/v1/rpc/request_viewing', 'POST')).toHaveLength(0)
 })
+
+test('viewing schedule and private details reflow without hiding participant actions', async ({ page }) => {
+  await mockViewings(page, { items: [appointment({
+    status: 'reschedule_proposed', revision: 3, confirmed_start_at: previousTime,
+    confirmed_end_at: '2035-07-21T02:30:00Z', proposed_start_at: alternativeTime,
+    proposed_details: 'Synthetic private meeting details with a long location description for testing responsive wrapping.',
+  })] })
+  await page.goto('/viewings')
+  const card = page.locator('.viewing-card')
+  await expect(card).toBeVisible()
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(card.getByRole('button', { name: 'Accept new time' })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    await expect.poll(() => card.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+  await page.setViewportSize({ width: 320, height: 800 })
+  await card.getByRole('button', { name: 'Accept new time' }).click()
+  await expect(page.getByRole('dialog', { name: 'Accept new time' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card.getByRole('button', { name: 'Accept new time' })).toBeFocused()
+  await page.screenshot({ path: test.info().outputPath('viewings-mobile.png'), fullPage: true })
+})
