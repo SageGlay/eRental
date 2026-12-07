@@ -103,7 +103,7 @@
 }
 
 /* Marketplace: clear pricing and filter groups, with consistent touch targets. */
-.rental-card .listing-card__body { padding: var(--s4); gap: var(--s2); min-width: 0; }
+.rental-card .listing-card__body { padding: var(--s3); gap: var(--s2); min-width: 0; }
 .rental-card .listing-card__body h3 { font-size: 1.0625rem; }
 .rental-card .listing-card__price strong { font-size: 1.25rem; }
 .rental-card .listing-card__category, .rental-card .listing-card__location { font-size: .875rem; }
