@@ -173,3 +173,18 @@
   .managed-listing__rentals > li > a { justify-self: start; }
   .managed-listing__report-filter .field { flex: 1 1 100%; }
 }
+
+/* The selected workspace and each rental record remain easy to distinguish. */
+.managed-listing__nav .btn-ghost:not([aria-current='page']), .managed-listing__filters .btn-ghost:not([aria-pressed='true']), .managed-listing__rentals .btn-ghost { border-color: var(--border); }
+.managed-listing__panel > h2 { font-size: clamp(1.2rem,2.3vw,1.55rem); padding-bottom: var(--s3); border-bottom: 1px solid var(--border); }
+.managed-listing__rentals { border: 1px solid var(--border); border-radius: var(--r-sm); }
+.managed-listing__rentals > li { min-width: 0; padding: var(--s3); }
+.managed-listing__rentals > li:first-child { border-top: 0; }
+.managed-listing__rentals > li > * { min-width: 0; overflow-wrap: anywhere; }
+.managed-listing__report-filter { padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); }
+@media (max-width: 42rem) {
+  .managed-listing__header, .managed-listing__panel { padding: var(--s3); }
+  .managed-listing__nav a { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .managed-listing__rentals > li > a, .managed-listing__report-filter > .btn { width: 100%; }
+  .managed-listing__report-filter input { width: 100%; font-size: 1rem; }
+}
