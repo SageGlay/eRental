@@ -274,15 +274,19 @@ function Dashboard({ userId }) {
                   <li key={booking.id}>
                     <div>
                       <strong>{booking.title || tr('Rental listing')}</strong>
-                      <p>{formatRange(booking.start_date, booking.end_date)} · {tr(STATUS_LABELS[booking.status] || booking.status)}</p>
-                      {booking.secure_payment_required && hasRecord && <p>
-                        {tr('Contract')}: {booking.contract_accepted ? tr('Accepted') : tr('Not mutually accepted')} · {tr('Handover')}: {handover} · {tr('Return')}: {returned}
-                        {booking.disputed ? ' · ' + tr('Open dispute') : booking.frozen ? ' · ' + tr('Release hold') : ''}
-                        {booking.settlement_outcome && <> · {tr('Settled')}: {tr(STATUS_LABELS[booking.settlement_outcome] || booking.settlement_outcome)}</>}
-                      </p>}
+                      <div className="dashboard-rental-period"><p>{formatRange(booking.start_date, booking.end_date)}</p><span className="dashboard-rental-status" data-status={booking.status}>{tr(STATUS_LABELS[booking.status] || booking.status)}</span></div>
+                      {booking.secure_payment_required && hasRecord && <>
+                        <ul className="dashboard-rental-facts" role="list">
+                          <li><strong>{tr('Contract')}:</strong> {booking.contract_accepted ? tr('Accepted') : tr('Not mutually accepted')}</li>
+                          <li><strong>{tr('Handover')}:</strong> {handover}</li>
+                          <li><strong>{tr('Return')}:</strong> {returned}</li>
+                          {booking.settlement_outcome && <li><strong>{tr('Settled')}:</strong> {tr(STATUS_LABELS[booking.settlement_outcome] || booking.settlement_outcome)}</li>}
+                        </ul>
+                        {(booking.disputed || booking.frozen) && <p className="dashboard-rental-alert">{tr(booking.disputed ? 'Open dispute' : 'Release hold')}</p>}
+                      </>}
                       {!booking.secure_payment_required && <p>{tr('Legacy rental')}</p>}
                     </div>
-                    <Link className="btn btn-ghost" to={hasRecord ? '/rentals/' + booking.id : '/bookings' + (owner ? '?tab=incoming' : '') + '#booking-' + booking.id}>
+                    <Link className="btn btn-small" to={hasRecord ? '/rentals/' + booking.id : '/bookings' + (owner ? '?tab=incoming' : '') + '#booking-' + booking.id}>
                       {tr(booking.secure_payment_required && hasRecord ? 'Contract, payments & receipts' : 'View record')}
                     </Link>
                   </li>
@@ -291,9 +295,9 @@ function Dashboard({ userId }) {
             </ul>
           )}
           <div className="dashboard-tools">
-            <button type="button" className="btn btn-ghost" disabled={page === 0} onClick={() => changePage(page - 1)}>{tr('Previous')}</button>
+            <button type="button" className="btn btn-small" disabled={page === 0} onClick={() => changePage(page - 1)}>{tr('Previous')}</button>
             <span>{tr('Page')} {page + 1}</span>
-            <button type="button" className="btn btn-ghost" disabled={!data.has_more || page === 10000} onClick={() => changePage(page + 1)}>{tr('Next')}</button>
+            <button type="button" className="btn btn-small" disabled={!data.has_more || page === 10000} onClick={() => changePage(page + 1)}>{tr('Next')}</button>
           </div>
         </>}
       </section>
