@@ -44,3 +44,28 @@
   .inbox-search, .inbox-search input { width: 100%; }
   .inbox-mailboxes button { padding-inline: var(--s2); }
 }
+
+/* Inbox: distinct filters and conversation list, with readable mobile search. */
+.inbox-mailboxes { padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-elevated); }
+.inbox-mailboxes button:not([aria-pressed='true']), .inbox-bookings { border-color: var(--border); }
+.inbox-mailboxes button { min-width: 0; overflow-wrap: anywhere; }
+.inbox-panel { min-width: 0; padding: var(--s4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-elevated); }
+.inbox-panel__tools { gap: var(--s3); }
+.inbox-search { min-width: 0; max-width: 100%; }
+.inbox-search input { min-width: 0; }
+.inbox-search button { min-width: 44px; }
+.inbox-list { border: 1px solid var(--border); border-radius: var(--r-sm); }
+.inbox-list li:last-child { border-block-end: 0; }
+.inbox-row { min-width: 0; border-radius: inherit; }
+.inbox-row__trailing { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .inbox-layout { gap: var(--s3); }
+  .inbox-panel, .inbox-mailboxes { padding: var(--s3); }
+  .inbox-row { padding: var(--s3); gap: var(--s2); }
+  .inbox-row__main strong { font-size: 1rem; }
+  .inbox-panel__tools .inbox-search { width: 100%; }
+  .inbox-search input { flex: 1; width: 100%; font-size: 1rem; }
+}
+@media (max-width: 359px) {
+  .inbox-avatar { width: 36px; height: 36px; }
+}

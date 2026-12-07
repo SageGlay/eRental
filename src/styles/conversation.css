@@ -71,3 +71,27 @@
   .conversation-context a { margin-left: 0; }
   .conversation-bubble { max-width: 93%; }
 }
+
+/* Conversation remains a normal document with a dedicated scrollable message log. */
+.conversation-thread, .conversation-person, .conversation-composer, .conversation-actions { min-width: 0; }
+.conversation-context a { border: 1px solid var(--border); border-radius: var(--r-sm); padding-inline: var(--s3); background: var(--surface-elevated); max-width: 100%; overflow-wrap: anywhere; }
+.conversation-messages { background: var(--surface-elevated); }
+.conversation-bubble:not(.bubble--mine) { border: 1px solid var(--border); }
+.conversation-bubble { min-width: 0; }
+.conversation-date { text-align: center; overflow-wrap: anywhere; }
+.conversation-date::before, .conversation-date::after { flex: 0 1 var(--s7); }
+.conversation-compose-heading { flex-wrap: wrap; }
+.conversation-quick-responses > summary { border-color: var(--border); }
+.conversation-composer { background: var(--surface); border-radius: 0 0 var(--r-md) var(--r-md); }
+.conversation-composer textarea { font-size: 1rem; }
+.conversation-composer__footer > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .conversation-heading, .conversation-messages, .conversation-composer { padding: var(--s3); }
+  .conversation-heading { gap: var(--s2); }
+  .conversation-avatar { width: 36px; height: 36px; }
+  .conversation-person h1 { font-size: 1.2rem; }
+  .conversation-context { padding: var(--s2) var(--s3); }
+  .conversation-messages { height: clamp(12rem, 36dvh, 24rem); }
+  .conversation-bubble { padding: var(--s2) var(--s3); }
+  .conversation-composer__footer > .btn { width: 100%; }
+}

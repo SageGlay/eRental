@@ -363,3 +363,32 @@
   .rental-jumps a { padding-inline: var(--s1); }
   .listing-detail__meta { gap: var(--s1) var(--s3); }
 }
+
+/* Make listing information and rental decisions distinct without hiding details. */
+.listing-detail__actions .btn-ghost { border-color: var(--border); background: var(--surface-elevated); }
+.listing-detail__actions .btn-ghost:hover { border-color: var(--input-border); background: var(--surface); }
+.listing-detail__content { display: grid; gap: var(--s4); }
+.listing-detail__section, .listing-detail .rental-owner { min-width: 0; padding: var(--s4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-elevated); }
+.listing-detail__section h2 { margin: 0 0 var(--s3); font-size: clamp(1.125rem,2vw,1.375rem); }
+.listing-detail__section > .prewrap { line-height: 1.65; max-width: 75ch; }
+.listing-detail__section .specs > div:last-child { border-bottom: 0; }
+.listing-detail .rental-safety { max-width: none; }
+.rental-request__deposit { padding: var(--s3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); }
+.rental-request .request-form .booked-list { display: grid; gap: var(--s1); margin: var(--s2) 0 var(--s4); padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); list-style: none; background: var(--surface); }
+.rental-request .request-form .booked-list li { overflow-wrap: anywhere; }
+.rental-request .request-form .booked-list li + li { border-top: 1px solid var(--border); padding-top: var(--s1); }
+.rental-request .request-form .btn-ghost { border-color: var(--border); }
+.rental-jumps a { border: 1px solid transparent; }
+.rental-jumps a:hover { border-color: var(--border); }
+@media (max-width: 559px) {
+  .listing-detail__layout, .listing-detail__content { gap: var(--s3); }
+  .listing-detail__section, .listing-detail .rental-owner, .rental-request { padding: var(--s3); }
+  .listing-detail__actions { max-width: 100%; }
+  .listing-detail__actions .btn { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .listing-detail .specs > div { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--s1); }
+  .listing-detail .specs dd { text-align: start; }
+  .rental-request .field :is(input,select,textarea) { font-size: 1rem; }
+  .rental-request .lease-estimate-controls > .btn { width: 100%; }
+  .rental-gallery__navigation { gap: var(--s1); }
+  .listing-detail .gallery__thumbs button { width: 60px; height: 52px; }
+}

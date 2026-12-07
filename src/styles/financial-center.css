@@ -198,3 +198,38 @@
   color: var(--muted);
   font-size: .875rem;
 }
+
+/* Separate scope, controls and transaction results without altering ledger data. */
+.finance-workspace, .finance-content, .finance-records { min-width: 0; }
+.finance-scope { padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); overflow-wrap: anywhere; }
+.finance-records { padding: var(--s4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-elevated); }
+.finance-records__heading { padding-bottom: var(--s3); border-bottom: 1px solid var(--border); }
+.finance-records__controls, .finance-record-actions { min-width: 0; }
+.finance-records__controls .btn, .finance-record-actions .btn, .finance-filter-shortcuts .btn { max-width: 100%; overflow-wrap: anywhere; }
+.finance-records__controls .btn-ghost, .finance-record-actions .btn-ghost { border-color: var(--border); }
+.finance-status { border: 1px solid var(--border); overflow-wrap: anywhere; }
+.finance-status[data-tone='success'] { border-color: var(--success-border); }
+.finance-status[data-tone='warning'] { border-color: var(--warning-border); }
+.finance-status[data-tone='danger'] { border-color: var(--danger-border); }
+.finance-table { overflow-x: auto; }
+.finance-table :is(th,td) { overflow-wrap: anywhere; }
+.finance-record__heading > .finance-amount { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.finance-pagination { padding-top: var(--s3); border-top: 1px solid var(--border); }
+.finance-pagination .btn { border-color: var(--border); }
+@media (max-width: 600px) {
+  .finance-records, .finance-filters, .finance-record { padding: var(--s3); }
+  .finance-content { gap: var(--s4); }
+  .finance-records__controls, .finance-record-actions { width: 100%; }
+  .finance-records__controls > .btn, .finance-record-actions > .btn, .finance-filter-fields > .btn { flex: 1 1 100%; }
+  .finance-filter-fields .field { flex: 1 1 100%; }
+  .finance-filter-fields input { font-size: 1rem; }
+  .finance-record__heading { display: grid; grid-template-columns: minmax(0,1fr); }
+  .finance-record__details { padding-block: var(--s2); border-top: 1px solid var(--border); }
+  .finance-reference { font-size: .8125rem; }
+}
+@media (max-width: 359px) {
+  .finance-metrics { grid-template-columns: minmax(0,1fr); }
+  .finance-metric { padding: var(--s3); }
+  .finance-pagination { gap: var(--s1); }
+  .finance-pagination .btn { padding-inline: var(--s2); }
+}

@@ -54,3 +54,14 @@
   .verification-workbench { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--s7); }
   .verification-user__form > .btn { width: auto; }
 }
+
+.verification-user__form, .verification-user__history-section, .verification-user__guide { padding: var(--s4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-elevated); }
+.verification-user__status-card { border-inline-end: 1px solid var(--border); border-radius: var(--r-md); }
+.verification-user__upload { padding: var(--s3); border: 1px dashed var(--input-border); border-radius: var(--r-sm); background: var(--surface); }
+.verification-user__request-body { min-width: 0; }
+@media (max-width: 599px) {
+  .verification-workbench { gap: var(--s3); }
+  .verification-user__status-card, .verification-user__form, .verification-user__history-section, .verification-user__guide { padding: var(--s3); }
+  .verification-user__status-card { margin-bottom: var(--s4); }
+  .verification-user__form .field :is(input,select,textarea) { font-size: 1rem; }
+}

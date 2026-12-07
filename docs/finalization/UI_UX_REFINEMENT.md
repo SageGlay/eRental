@@ -1,0 +1,45 @@
+# Desktop and mobile UI/UX refinement
+
+Baseline: main at c66b8a9. This is a focused frontend increment, not completion of the full product acceptance milestone.
+
+## Implemented in this increment
+- Incoming bookings: owner schedule uses structured, responsive list rows with distinct listing identity, dates, status and confirmed-only rental-record actions. Existing month bounds, booking filter independence and reservation semantics are preserved.
+- Booking cards: visible cost summary and section boundaries, wrapping labels and narrow-screen action layouts.
+- Transaction disputes: recovery and independent settlement review queues have bounded surfaces, header/action groups, structured facts, explicit statuses, empty states and separate pagination. Existing authorization, review restrictions and RPC parameters are unchanged.
+- Existing theme tokens and mobile admin navigation are reused; no dependencies or database changes.
+
+## Second implementation increment
+- Renter and owner dashboard activity now separates rental dates, status, contract, handover, return, settlement and dispute/hold information rather than combining them into a paragraph.
+- Dashboard shortcuts, record actions, and pagination are visibly bounded. Analytics filters become full-width controls on narrow screens; overview metrics use one column below 360px.
+- Existing mobile account menu retains its destinations and keyboard behavior, with separated groups and improved wrapping. The dock reserves more vertical space for readable labels and touch targets.
+- Shared action center links use distinct button surfaces and expand on narrow screens.
+
+## Third implementation increment
+- Rental record: separate agreement terms from participant acknowledgments, add visible section header boundaries, strengthen checkout/receipt/download and refresh action affordances, and make narrow payment rows stack rather than squeeze amounts beside text.
+- Handover, return and dispute forms inherit clearer section headers, mobile field sizes and full-width submission controls. In-page evidence is no longer restricted to a small internally scrolling review box; dialog reviews remain bounded.
+- Rental progress and timeline: distinct stage boundaries, clearer next-step links and event records with mobile pagination.
+- Financial center: bounded scope and record sections, mobile filter/action reflow, readable references, single-column metrics below 360px and internal table scrolling. Amounts, permissions, state transitions and RPC arguments are unchanged.
+
+## Fourth implementation increment
+- Marketplace cards: clearer rental rate, deposit, estimate and status hierarchy, more readable labels and a separate status area.
+- Browse: distinct filter surface, visible expanded-filter boundary, readable mobile inputs and stacked search/price controls below 360px.
+- Homepage: stack hero copy and image on phone widths, and bound guidance sections.
+- Listing details: separate overview, specifications, rental terms, owner, reviews and safety sections; clarify deposits, quote totals, unavailable dates and request actions.
+- Create/edit editor: independent bordered sections, mobile-friendly fields and preview details, visible section navigation. Existing drafts, uploads, form validation and rental rules unchanged.
+
+## Fifth implementation increment
+- Restored established 12px marketplace card padding after three existing card regressions identified an unintended 16px override; existing tests unchanged.
+- Inbox and conversation: bounded mailboxes and conversation list, readable mobile search, longer visible message log, distinct composer and rental context actions.
+- Notifications: grouped activity surface, clear read controls, full-width mobile filters and readable preferences.
+- Profile and verification: bounded account navigation, verification warning, document submission, request history and privacy guidance.
+- Admin dashboards and moderation queues: clearer overview boundaries, record facts and statuses, mobile action and filter reflow.
+- Support: clearer ticket records, reply text, pagination and mobile input layout.
+
+## Verification
+New Playwright coverage uses synthetic fixtures, checks both routes for overflow at 320, 390, 768, 1024 and 1440px, checks confirmed versus pending actions and checks investigation dialog behavior. Tests also emit desktop/mobile screenshots. The first database job passed; its browser job was cancelled after newer commits. Added a 320px mobile menu test in both themes, including access to dashboard/payments/listings, dock spacing, and Escape focus restoration. Second increment database job also passed; browser job was cancelled after further development. Added a synthetic financial center regression for large amounts, narrow and desktop layout, and view switching. Third increment head f96286a passed both database and browser jobs (run 47780885437). Added a synthetic marketplace regression for filter application and listing reflow at 320–1440px. Fourth-increment CI run 47785081507: database job passed; 332 browser tests passed, 16 skipped, 3 failed on the same 12px card-padding assertion. All five new workspace refinement tests passed. Padding corrected in f2bc671 without modifying test expectations. Added a synthetic inbox reflow and mobile search regression. Latest-head verification and independent screenshot inspection remain pending. No claim of complete accessibility compliance or system-wide mobile acceptance.
+
+## Remaining scope
+Inspect all changed routes in rendered views, including communication and admin flows. Audit remaining owner inventory, viewing appointments, verification administrator details, shared dialog/error/empty states and any untouched routes. Do not treat source changes as proof of visual acceptance. Listing detail and editor-specific mobile interaction coverage still needs expansion. Review light/dark and Filipino layouts, keyboard/touch behavior, long data, loading/error states and device testing. Capture and inspect representative rendered screenshots. Avoid broad styling overrides without route-specific verification.
+
+## Release boundaries
+Do not merge until verification and owner review. No production database writes, migrations, live payment/email/reminder changes or changes to the Milestone 20 recovery gates. The wider deferred Milestone 21 is not marked complete.

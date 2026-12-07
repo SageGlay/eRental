@@ -34,3 +34,18 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.support-workspace { min-width: 0; }
+.support-workspace .rental-section { margin-block: var(--s3); }
+.support-list > li > h2 { font-size: 1.125rem; }
+.support-list > li > h2 a { text-underline-offset: .2em; }
+.support-list > li > p { margin-block: var(--s1); overflow-wrap: anywhere; }
+.support-list .rental-agreement-version { background: var(--surface); padding: var(--s3); }
+.support-list .rental-agreement-version > p:not(.support-message) { color: var(--muted); font-size: .875rem; }
+.support-list .support-message { line-height: 1.6; }
+.support-controls { padding-block: var(--s3); border-top: 1px solid var(--border); justify-content: space-between; }
+.support-controls .btn { border-color: var(--border); }
+@media (max-width: 560px) {
+  .support-workspace .field :is(input,select,textarea) { min-width: 0; width: 100%; font-size: 1rem; }
+  .support-workspace form button[type='submit'] { width: 100%; }
+}

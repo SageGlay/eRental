@@ -42,3 +42,13 @@
   border-top: 1px solid var(--border);
 }
 .lease-estimate__schedule small { display: block; color: var(--muted); }
+
+/* Rental estimates retain the full server-confirmed amounts and billing details. */
+.lease-estimate { min-width: 0; overflow-wrap: anywhere; }
+.lease-estimate dl > div, .lease-listing__terms > div { align-items: baseline; }
+.lease-estimate dd, .lease-listing__terms dd { min-width: 0; max-width: 100%; font-variant-numeric: tabular-nums; }
+.lease-estimate__initial { padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-elevated); }
+.lease-estimate__schedule li > * { min-width: 0; max-width: 100%; }
+@media (max-width: 359px) {
+  .lease-estimate dl > div, .lease-listing__terms > div { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--s1); }
+}

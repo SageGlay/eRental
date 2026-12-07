@@ -26,3 +26,12 @@
 .rental-evidence-provenance {
   overflow-wrap: anywhere;
 }
+
+.rental-timeline__events li { padding: var(--s3); border: 1px solid var(--border); border-inline-start: 3px solid var(--input-border); border-radius: var(--r-sm); background: var(--surface-elevated); }
+.rental-timeline__events li > strong { font-size: 1rem; line-height: 1.4; }
+.rental-timeline__events li > span { min-width: 0; }
+.rental-timeline .rental-workspace__actions > .btn { border-color: var(--border); }
+.rental-inspection { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .rental-timeline .rental-workspace__actions { display: grid; grid-template-columns: minmax(0,1fr); }
+}

@@ -231,7 +231,7 @@ export default function SecureRentalContract({booking,owner}){
    <div className="rental-workspace__feedback" ref={feedback}>
     {error && <p role="alert" tabIndex={-1} className="form-error">{leaseLabel(tr(error))}</p>}
     {notice && <p role="status" tabIndex={-1} className="form-success">{tr(notice)}</p>}
-    <button type="button" className="btn btn-ghost" disabled={busy || !state} onClick={() => { setError(''); load() }}>
+    <button type="button" className="btn" disabled={busy || !state} onClick={() => { setError(''); load() }}>
      <Icon name="refresh" size={16} />
      {tr('Refresh rental record')}
     </button>
@@ -261,7 +261,7 @@ export default function SecureRentalContract({booking,owner}){
         <RentalMetric label={tr('Total agreement amount')} value={money(s.rent + s.deposit)} />
         <RentalMetric label={tr('Initial payment required')} value={money(s.initialDue)} />
        </dl>}
-       <section aria-labelledby="secure-agreement-terms">
+       <section className="secure-agreement__terms" aria-labelledby="secure-agreement-terms">
         <h3 id="secure-agreement-terms">{tr('Rental terms and responsibilities')}</h3>
         <p className="prewrap">{a.terms}</p>
        </section>
@@ -296,7 +296,7 @@ export default function SecureRentalContract({booking,owner}){
          </button>
         )}
         {s.mutual && (
-         <button type="button" className="btn btn-ghost" onClick={() => { try { downloadContract(a, state.obligations) } catch (e) { setError(e.message) } }}>
+         <button type="button" className="btn" onClick={() => { try { downloadContract(a, state.obligations) } catch (e) { setError(e.message) } }}>
           {tr('Download accepted contract (printable HTML)')}
          </button>
         )}
@@ -354,7 +354,7 @@ export default function SecureRentalContract({booking,owner}){
            )}
            {mayCheckout && ['failed', 'unfunded'].includes(status) && (
             <div className="rental-workspace__actions">
-             <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => {
+             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => {
               if (selfService) openCheckout(o)
               else setDecision({ kind: 'checkout', id: crypto.randomUUID(), obligation: o.id, amount: Number(o.amount_centavos) })
              }}>{tr(status === 'failed' ? 'Retry payment' : 'Proceed to checkout')}</button>
@@ -391,7 +391,7 @@ export default function SecureRentalContract({booking,owner}){
              </div>
              <strong>{money(r.amount_centavos)}</strong>
             </div>
-            <button type="button" className="btn btn-ghost" onClick={() => { try { setReceipt({ row: r, text: receiptText(r) }) } catch (e) { setError(e.message) } }}>{tr('View receipt')}</button>
+            <button type="button" className="btn btn-small" onClick={() => { try { setReceipt({ row: r, text: receiptText(r) }) } catch (e) { setError(e.message) } }}>{tr('View receipt')}</button>
            </li>
           ))}
          </ul>

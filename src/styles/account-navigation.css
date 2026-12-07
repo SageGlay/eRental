@@ -113,3 +113,26 @@
 @media (prefers-reduced-motion: reduce) {
   .account-menu > summary .icon:last-child { transition: none; }
 }
+
+/* Keep the mobile shell compact while retaining every existing destination. */
+@media (max-width: 1199px) {
+  :root { --dock-h: 76px; }
+  .navbar .mobile-menu { overscroll-behavior-y: contain; scroll-padding-block: var(--s3); padding-bottom: var(--s4); }
+  .mobile-menu > a:not(.btn) { border: 1px solid var(--nav-border); margin-bottom: var(--s1); }
+  .mobile-account .account-menu__groups { gap: var(--s3); }
+  .mobile-account .account-menu__group { border: 1px solid var(--nav-border); border-radius: var(--r-sm); padding: var(--s1); }
+  .mobile-account .account-menu__group a { padding: var(--s2); line-height: 1.4; }
+  .mobile-account .account-menu__group a span { min-width: 0; overflow-wrap: anywhere; }
+  .mobile-account .account-preferences select { font-size: 1rem; }
+  .mobile-shortcuts a { line-height: 1.2; padding-block: var(--s1); }
+  .mobile-shortcuts a > .icon { flex: 0 0 auto; }
+  .mobile-shortcuts a > span:not(.nav-badge) { max-width: 100%; }
+}
+@media (max-width: 420px) {
+  .mobile-account .account-menu__groups { grid-template-columns: minmax(0,1fr); }
+  .mobile-account .account-menu__group a { gap: var(--s3); }
+}
+@media (max-width: 359px) {
+  .mobile-account .account-preferences { grid-template-columns: minmax(0,1fr); }
+  .mobile-shortcuts a { font-size: .75rem; }
+}
