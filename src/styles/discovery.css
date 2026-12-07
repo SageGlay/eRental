@@ -101,3 +101,33 @@
 @media (max-width: 767px) {
   .rental-search__field { min-height: 44px; border-bottom: 1px solid var(--border); }
 }
+
+/* Marketplace: clear pricing and filter groups, with consistent touch targets. */
+.rental-card .listing-card__body { padding: var(--s4); gap: var(--s2); min-width: 0; }
+.rental-card .listing-card__body h3 { font-size: 1.0625rem; }
+.rental-card .listing-card__price strong { font-size: 1.25rem; }
+.rental-card .listing-card__category, .rental-card .listing-card__location { font-size: .875rem; }
+.rental-card .rental-card__estimate { font-size: .875rem; }
+.rental-card .rental-card__meta { width: 100%; padding-top: var(--s2); border-top: 1px solid var(--border); margin-top: auto; }
+.rental-card__status { font-weight: 600; }
+.rental-card__status--open { color: var(--success-text); }
+.filters.browse-filters { background: var(--surface-elevated); }
+.browse-filters .field :is(input,select) { background: var(--input-bg); }
+.browse-filters .field label { font-size: .875rem; }
+.browse-filters__options.is-expanded { margin-top: var(--s3); border-top: 1px solid var(--border); }
+.browse-filters .filters__actions { padding-top: var(--s3); border-top: 1px solid var(--border); }
+.browse-filters .filters__actions .btn { min-width: 0; overflow-wrap: anywhere; }
+.browse-chips button { min-height: 44px; }
+.browse-results__heading { padding-bottom: var(--s3); border-bottom: 1px solid var(--border); margin-bottom: var(--s3); }
+@media (max-width: 767px) {
+  .browse-layout { gap: var(--s4); }
+  .filters.browse-filters { padding: var(--s3); }
+  .browse-filters .field :is(input,select), .searchbar.rental-search input { font-size: 1rem; }
+  .browse-results .listing-grid { gap: var(--s3); }
+  .browse-results .load-more .btn { width: 100%; min-width: 0; }
+}
+@media (max-width: 359px) {
+  .browse-filters__price { grid-template-columns: minmax(0,1fr); gap: 0; }
+  .browse-filters__keywords { grid-template-columns: minmax(0,1fr); }
+  .browse-filters .filters__actions .btn { flex: 1 1 100%; }
+}
