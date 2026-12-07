@@ -93,3 +93,15 @@
   .rental-progress { padding: var(--s4); }
   .rental-progress__steps { grid-template-columns: 1fr; gap: var(--s1); }
 }
+
+/* Put the next step ahead of supporting history and make its link actionable. */
+.rental-progress .rental-workspace__actions > .btn { border-color: var(--border); background: var(--surface); }
+.rental-progress .rental-workspace__actions > .btn:hover { border-color: var(--input-border); }
+.rental-progress__steps li { border: 1px solid var(--border); }
+.rental-progress__steps li[data-state='current'] { border-color: var(--input-border); }
+.rental-progress__steps li[data-state='past'] { border-color: var(--success-border); }
+@media (max-width: 560px) {
+  .rental-progress { padding: var(--s3); }
+  .rental-progress .rental-workspace__actions > .btn { width: 100%; }
+  .rental-progress__steps li { padding: var(--s2) var(--s3); }
+}
