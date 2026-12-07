@@ -76,3 +76,16 @@
   .booking-card__footer .booking__actions > button { flex: 1 1 auto; }
 }
 .review-form__fields { display: grid; gap: var(--s3); min-width: 0; margin: 0; padding: 0; border: 0; }
+
+/* Narrow bookings screens: readable labels and a predictable action area. */
+.booking-costs { border: 1px solid var(--border); }
+.booking-card__note { overflow-wrap: anywhere; }
+.bookings-section > h2 { padding-bottom: var(--s2); border-bottom: 1px solid var(--border); }
+@media (max-width: 520px) {
+  .bookings-workspace { gap: var(--s4); }
+  .bookings-tabs button { min-width: 0; overflow-wrap: anywhere; }
+  .bookings-toolbar .field select { width: 100%; font-size: 1rem; }
+  .booking-card__details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+  .booking-card__footer > .btn, .booking-card__footer .booking__actions > .btn { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .booking-card__footer .booking__actions > .btn { flex: 1 1 100%; }
+}
