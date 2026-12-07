@@ -136,6 +136,16 @@ test('financial center retains record amounts and actions across narrow and desk
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(records.locator('.finance-record-list')).toBeVisible()
   await expect(records.locator('.finance-record-list .finance-amount')).toContainText('1,234,567.89')
+  const totals = page.locator('.finance-metric dd').filter({ hasText: '1,234,567.89' })
+  await expect(totals).toHaveCount(2)
+  for (const width of [320, 360, 390, 430, 620, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => totals.evaluateAll(elements => elements.every(el => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth + 1
+    })), { message: 'Keep each large financial total on one readable line at ' + width }).toBe(true)
+  }
   await fits(page, records)
   await expect(records.locator('.finance-table')).toBeVisible()
   await expect(records.locator('.finance-table tbody .finance-amount')).toContainText('1,234,567.89')
