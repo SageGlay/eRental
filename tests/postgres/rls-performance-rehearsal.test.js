@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
+import { readdirSync } from 'node:fs'
 import { asUser, disposableDatabase, read, uuid } from './helpers/disposable-database.js'
 import { applyLeaseChain } from './helpers/lease-chain.js'
 
@@ -20,7 +21,8 @@ let booking
 
 before(async () => {
   await db.start()
-  await applyLeaseChain(db.query)
+  // Keep the before/after experiment on the reviewed pre-optimization baseline.
+  await applyLeaseChain(db.query, '20261206090003_support_ticket_closure.sql')
   await db.query(`
     INSERT INTO auth.users(id) VALUES ('${owner}'), ('${renter}'), ('${outsider}'), ('${admin}');
     INSERT INTO public.admin_users(user_id) VALUES ('${admin}');
@@ -86,7 +88,17 @@ test('eight proposed initplan policies preserve permissions and visible record i
   assert.equal(prior[4].secure_payment_obligations.length,0)
   const policyMetadata = await db.query(catalog)
   const grants = await db.query("SELECT jsonb_agg(to_jsonb(t) ORDER BY table_name,grantee,privilege_type) FROM information_schema.table_privileges t WHERE table_schema='public'")
-  await db.query(read('supabase/proposals/rls_initplan_candidate.sql'))
+  const versions = readdirSync(new URL('../../supabase/migrations', import.meta.url))
+    .filter(name => /^\d{14}_m20_rls_and_workload_indexes\.sql$/.test(name))
+  assert.ok(versions.length <= 1, 'Only one combined forward migration')
+  if (process.env.ERENTAL_M20_REQUIRE_MIGRATION === '1') assert.equal(versions.length, 1)
+  if (versions.length) {
+    await db.query(read('supabase/migrations/'+versions[0]))
+    assert.equal(await db.query(`SELECT count(*) FROM pg_indexes WHERE schemaname='public'
+      AND indexname IN ('secure_dispute_statements_case_author_idx','secure_dispute_proposals_case_time_idx','secure_terminal_allocations_booking_idx')`), '3')
+  } else {
+    await db.query(read('supabase/proposals/rls_initplan_candidate.sql'))
+  }
   assert.equal(await db.query(catalog),policyMetadata)
   assert.equal(await db.query("SELECT jsonb_agg(to_jsonb(t) ORDER BY table_name,grantee,privilege_type) FROM information_schema.table_privileges t WHERE table_schema='public'"),grants)
   for(let i=0;i<actors.length;i++) assert.deepEqual(await visible(...actors[i]),prior[i])
