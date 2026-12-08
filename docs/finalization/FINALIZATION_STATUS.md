@@ -72,3 +72,17 @@ The original hero photo is 175,600 bytes. Chromium at a 360-pixel viewport loade
 December 7 hosted read-only review: migration history still reports the 55-version baseline; performance advisors report eight auth RLS initplan findings, 36 unindexed foreign keys and 29 unused indexes. These are advisory observations, not proof of production latency or permission defects. No indexes are removed. Hosted relation estimates show very small dispute and allocation tables; the source paths nevertheless justify testing selective access at larger synthetic scale.
 
 Candidate indexes cover dispute statements by case and author (evidence retrieval/limits), dispute proposals by case and proposal timestamp (review queue/latest proposal), and terminal allocations by booking (settlement reconciliation). Existing primary/unique indexes do not cover those leading keys. Evidence: SecureDispute.jsx and the secure_dispute_recovery / secure_transaction_audit migrations. The candidate SQL is deliberately outside migrations. The disposable test replays the tracked schema, seeds 20,000 non-operational synthetic rows per table with trigger/FK bypass only inside the local fixture, and compares exact result identities, catalog policy/grant metadata and EXPLAIN ANALYZE plans before/after. This is a planner experiment, not lifecycle fixture validation or a hosted benchmark. Fresh CI must pass before advancing. No production DDL, data mutations, or integrations changed. The eight RLS policy candidates and any selected indexes require CLI-generated forward migration, native Supabase rehearsal and separately authorized recovery gate before hosted rollout.
+
+### Verified rehearsal and forward migration preparation
+
+PR #37 merged at `4c24b6c` after run 47840146361 passed all checks (340 browser tests passed; 16 skipped). The isolated planner test measured these results on 20,000 synthetic rows per table:
+
+| Query | Estimated cost before / after | Shared blocks before / after |
+| --- | --- | --- |
+| Dispute statements | 586.07 / 22.50 | 289 / 10 |
+| Latest dispute proposal | 558.05 / 4.70 | 311 / 3 |
+| Settlement allocation by booking | 437.19 / 37.74 | 190 / 15 |
+
+The measured queries returned identical results and preserved policy/grant metadata. These costs and block counts are from an isolated synthetic benchmark, not hosted latency measurements. The remaining 33 reported FK indexes and 29 unused indexes are not automatically changed.
+
+The follow-up draft adds `scripts/prepare-m20-migration.mjs`, which requires the exact 55-file checkpoint and uses the CLI to create a single new filename in an unlinked temporary directory. It combines eight reviewed policy changes and three reviewed index definitions in one transaction with a five-second lock timeout. The branch-only GitHub Actions rehearsal installs the previously used pinned CLI, creates the forward migration in the disposable checkout, checks immutable history, replays the full database suite and retains the generated SQL only if verification passes. The RLS test compares before/after at the historical baseline and exercises the actual combined migration when present. The independent index benchmark also remains anchored to that baseline. The generator does not run link, push, apply or any hosted command. A committed migration, native Supabase Auth/Storage rehearsal and separately approved recoverable backup/isolated restore are still required. The local execution environment lacks the Supabase CLI and cannot resolve the npm registry; runner verification is pending.
