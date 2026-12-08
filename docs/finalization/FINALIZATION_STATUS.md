@@ -3,7 +3,7 @@
 ## Current release baseline
 
 As of the December 7, 2026 (Philippine time) development review, main is at
-`95e4151122b4462fafd3fad41b1e5c29a09f8af2` after PR #30. The hosted and tracked
+`e6aea8f1ab834484e7350cad559a083595e24707` after PR #36. The hosted and tracked
 migration baseline is 55. PRs #27, #28, #25, #29 and #30 delivered the original QA
 corrections, settlement/navigation stabilization, same-browser draft-photo
 recovery, duplicate-session UI stabilization and security-boundary regression checks.
@@ -13,17 +13,16 @@ cause; the original hosted symptom still requires confirmation.
 ## Remaining milestones and release gates
 
 Complete one milestone as a coherent release package. Avoid starting unrelated
-feature PRs while its necessary fixes and verification remain unresolved. Existing
-PRs #31 and #32 are increments of Milestone 20, not independent feature milestones.
+feature PRs while its necessary fixes and verification remain unresolved. PRs #31 and #32 are merged increments of Milestone 20; PRs #33–#36 complete the separately authorized focused UI/UX implementation.
 Keep separately approved production database rollout gates intact.
 
 | Milestone | Scope | Completion gate | Status at review |
 | --- | --- | --- | --- |
 | 17 · Workflow stabilization | Original QA corrections, settlement eligibility and actionable failures, rental step navigation, duplicate-session rendering. | Regression suites pass and changes merge; confirm reported hosted UI symptom through acceptance testing. | Implemented and merged; hosted confirmation outstanding. |
-| 18 · Owner workspace | Draft photo recovery, upload retry checkpoints, pricing and owner filters. | Draft recovery test, owner inventory/availability regressions and production build pass. | Implemented and merged; intermittent inventory filter test under investigation. |
+| 18 · Owner workspace | Draft photo recovery, upload retry checkpoints, pricing and owner filters. | Draft recovery test, owner inventory/availability regressions and production build pass. | Implemented and merged; inventory URL-filter regression corrected in PR #32. |
 | 19 · Rental flexibility | Changes to signed/funded agreements, early termination and deposit carryover beyond existing supported flows. | Explicit product and financial policy approval before implementation; ledger and consent tests if authorized. | Deferred; not required for current release. |
-| 20 · Security, performance and recovery | Actor-level RPC authorization review; verified RLS optimizations; workload-driven index review; recovery runbook and backup/restore rehearsal; preserve disabled live integrations. | Review and test prioritized RPCs; all applicable policy and permission equivalence tests pass; measured query-plan evidence; any migration generated and rehearsed with current 55-version baseline; separate approved database/Storage recovery point and isolated restore before hosted changes. | Active. PR #30 merged; PR #31 tests authorization; PR #32 rehearses RLS candidate SQL. Neither draft is released. |
-| 21 · Product polish and acceptance | Consistent responsive UI, role-aware next actions, keyboard/focus, error recovery and localization, full renter/owner/admin workflow smoke and UAT. | Agreed acceptance checklist, manual screen-reader and Filipino review, hosted smoke with synthetic authorized accounts, all critical defects resolved, release checks recorded. | Pending Milestone 20. |
+| 20 · Security, performance and recovery | Actor-level RPC authorization review; verified RLS optimizations; workload-driven index review; recovery runbook and backup/restore rehearsal; preserve disabled live integrations. | Review and test prioritized RPCs; all applicable policy and permission equivalence tests pass; measured query-plan evidence; any migration generated and rehearsed with current 55-version baseline; separate approved database/Storage recovery point and isolated restore before hosted changes. | Active. PRs #30–#32 merged; eight RLS candidates rehearsed but not migrated. Workload index candidates under disposable verification. Hosted backup/restore and separately approved migration rollout remain open. |
+| 21 · Product polish and acceptance | Consistent responsive UI, role-aware next actions, keyboard/focus, error recovery and localization, full renter/owner/admin workflow smoke and UAT. | Agreed acceptance checklist, manual screen-reader and Filipino review, hosted smoke with synthetic authorized accounts, all critical defects resolved, release checks recorded. | Broad milestone deferred by owner. Focused desktop/mobile implementation merged in PRs #33–#36; production and full accessibility/UAT acceptance outstanding. |
 
 Do not treat a green preview or test run as proof of live authenticated behavior.
 Do not merge unverified revisions. Before production schema changes, establish the
@@ -67,3 +66,9 @@ Apply the versions in order after verifying hosted history, a recoverable Postgr
 ## Build measurements
 
 The original hero photo is 175,600 bytes. Chromium at a 360-pixel viewport loaded the 15,038-byte asset at 1× and used the 64,594-byte asset on desktop. The vendor split permits the React and Supabase assets to stay cached across app-only builds. The aggregate first-load JavaScript still includes both vendor chunks. The new workflows add JavaScript compared with the Milestone 10 baseline.
+
+## Milestone 20 resumed — workload-driven index rehearsal
+
+December 7 hosted read-only review: migration history still reports the 55-version baseline; performance advisors report eight auth RLS initplan findings, 36 unindexed foreign keys and 29 unused indexes. These are advisory observations, not proof of production latency or permission defects. No indexes are removed. Hosted relation estimates show very small dispute and allocation tables; the source paths nevertheless justify testing selective access at larger synthetic scale.
+
+Candidate indexes cover dispute statements by case and author (evidence retrieval/limits), dispute proposals by case and proposal timestamp (review queue/latest proposal), and terminal allocations by booking (settlement reconciliation). Existing primary/unique indexes do not cover those leading keys. Evidence: SecureDispute.jsx and the secure_dispute_recovery / secure_transaction_audit migrations. The candidate SQL is deliberately outside migrations. The disposable test replays the tracked schema, seeds 20,000 non-operational synthetic rows per table with trigger/FK bypass only inside the local fixture, and compares exact result identities, catalog policy/grant metadata and EXPLAIN ANALYZE plans before/after. This is a planner experiment, not lifecycle fixture validation or a hosted benchmark. Fresh CI must pass before advancing. No production DDL, data mutations, or integrations changed. The eight RLS policy candidates and any selected indexes require CLI-generated forward migration, native Supabase rehearsal and separately authorized recovery gate before hosted rollout.
