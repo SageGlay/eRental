@@ -1,0 +1,46 @@
+name: Milestone 20 forward migration rehearsal
+
+on:
+  push:
+    branches:
+      - codex/m20-forward-migration
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m20-forward-migration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate-and-rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install reviewed Supabase CLI in temporary runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/m20-cli" --no-save supabase@2.122.1
+          echo "$RUNNER_TEMP/m20-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Generate one local forward migration
+        run: node scripts/prepare-m20-migration.mjs
+      - name: Check immutable migration history
+        run: node scripts/check-migration-history.mjs
+        env:
+          ERENTAL_MIGRATION_BASE: origin/main
+      - name: Replay full migration chain and regression tests
+        run: npm run test:db
+        env:
+          ERENTAL_M20_REQUIRE_MIGRATION: '1'
+      - name: Retain generated and verified migration
+        uses: actions/upload-artifact@v4
+        with:
+          name: m20-reviewed-forward-migration
+          path: supabase/migrations/*_m20_rls_and_workload_indexes.sql
+          if-no-files-found: error
+          retention-days: 7
