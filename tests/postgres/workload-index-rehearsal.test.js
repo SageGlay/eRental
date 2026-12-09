@@ -16,7 +16,8 @@ const queries = [
 
 before(async () => {
   await db.start()
-  await applyLeaseChain(db.query)
+  // Keep the before/after experiment on the reviewed pre-optimization baseline.
+  await applyLeaseChain(db.query, '20261206090003_support_ticket_closure.sql')
   // Scaled, deliberately non-operational planner fixtures: the isolated
   // PostgreSQL container has no network and no hosted connection settings.
   // Bypass FK/trigger execution only for synthetic INSERTs; CHECK and unique

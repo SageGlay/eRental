@@ -55,7 +55,95 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      # Generate only in the isolated migration-preparation PR/branch.
+      # No project link or hosted credentials are used.
+      - name: Install pinned CLI for Milestone 20
+        if: github.head_ref == 'codex/m20-forward-migration' || github.ref == 'refs/heads/codex/m20-forward-migration'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/m20-cli" --no-save supabase@2.122.1
+          echo "$RUNNER_TEMP/m20-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Generate reviewed migration in runner checkout
+        if: github.head_ref == 'codex/m20-forward-migration' || github.ref == 'refs/heads/codex/m20-forward-migration'
+        run: |
+          if ! compgen -G 'supabase/migrations/*_m20_rls_and_workload_indexes.sql' > /dev/null; then
+            node scripts/prepare-m20-migration.mjs
+          fi
       - run: node scripts/check-migration-history.mjs
         env:
           ERENTAL_MIGRATION_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/main' }}
       - run: npm run test:db
+        env:
+          ERENTAL_M20_REQUIRE_MIGRATION: ${{ (github.head_ref == 'codex/m20-forward-migration' || github.ref == 'refs/heads/codex/m20-forward-migration') && '1' || '0' }}
+      - name: Retain verified Milestone 20 forward migration
+        if: github.head_ref == 'codex/m20-forward-migration' || github.ref == 'refs/heads/codex/m20-forward-migration'
+        uses: actions/upload-artifact@v4
+        with:
+          name: m20-reviewed-forward-migration
+          path: supabase/migrations/*_m20_rls_and_workload_indexes.sql
+          if-no-files-found: error
+          retention-days: 7
+
+  native-supabase-rehearsal:
+    if: github.head_ref == 'codex/m20-forward-migration' || github.ref == 'refs/heads/codex/m20-forward-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Install reviewed local CLI
+        run: |
+          npm install --prefix "$RUNNER_TEMP/m20-cli" --no-save supabase@2.122.1
+          echo "$RUNNER_TEMP/m20-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Verify committed migration bytes and history
+        run: |
+          echo 'f3c98d2579309260d14c680a2657708fd05566d4dc740d1bdffc1f202c6bb61d  supabase/migrations/20261208173439_m20_rls_and_workload_indexes.sql' | sha256sum --check
+          node scripts/check-migration-history.mjs
+        env:
+          ERENTAL_MIGRATION_BASE: origin/main
+      - name: Start unlinked disposable native stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e supabase/config.toml
+          test ! -e supabase/.temp/project-ref
+          supabase init --help
+          supabase init
+          sed -i 's/^project_id = .*/project_id = "erental-rehearsal"/' supabase/config.toml
+          sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
+          grep -qx 'project_id = "erental-rehearsal"' supabase/config.toml
+          grep -qx 'major_version = 17' supabase/config.toml
+          supabase start --help
+          # Runner-only keys are not written to artifacts or ordinary output.
+          supabase start > "$RUNNER_TEMP/m20-native-start.log" 2>&1 || {
+            echo "Local Supabase startup failed; inspect the runner's service health."
+            docker ps -a --format '{{.Names}} {{.Status}}'
+            exit 1
+          }
+      - name: Verify native migration history
+        shell: bash
+        run: |
+          set -euo pipefail
+          git ls-files supabase/migrations | sed -E 's|.*/([0-9]{14})_.*|\1|' | sort > "$RUNNER_TEMP/m20-expected-versions"
+          test "$(wc -l < "$RUNNER_TEMP/m20-expected-versions")" -eq 56
+          docker exec supabase_db_erental-rehearsal psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d postgres -c 'select version from supabase_migrations.schema_migrations order by version' > "$RUNNER_TEMP/m20-actual-versions"
+          diff -u "$RUNNER_TEMP/m20-expected-versions" "$RUNNER_TEMP/m20-actual-versions"
+          echo 'Native stack: exact 56-version history verified.'
+      - name: Native Auth, PostgREST and private Storage smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase status -o json | node scripts/verify-local-api.mjs
+      - name: Stop disposable stack
+        if: always()
+        shell: bash
+        run: |
+          if grep -qx 'project_id = "erental-rehearsal"' supabase/config.toml 2>/dev/null && test ! -e supabase/.temp/project-ref; then
+            supabase stop --no-backup > /dev/null
+          fi
+          rm -f "$RUNNER_TEMP/m20-native-start.log"
